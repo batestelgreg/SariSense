@@ -6,16 +6,32 @@
   paintChrome();
 
   const $ = (id) => document.getElementById(id);
+  const restockCache = new Map();
   let trendChart = null;
+  let horizon = 7;
+  let restockSeq = 0;
+
+  function paintHorizonButtons() {
+    document.querySelectorAll("[data-horizon]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.horizon) === horizon);
+    });
+  }
 
   /* ---------------- data ---------------- */
-  async function load() {
+  async function load(force = false) {
+    if (force) restockCache.clear();
+    paintHorizonButtons();
+    const seq = ++restockSeq;
     try {
       const [dash, restock] = await Promise.all([
         api("/api/dashboard"),
-        api("/api/restock?days=" + ($("horizon")?.value || 7)),
+        restockCache.has(horizon)
+          ? Promise.resolve(restockCache.get(horizon))
+          : api(`/api/restock?days=${horizon}`),
       ]);
-      renderKpis(dash);
+      restockCache.set(horizon, restock);
+      if (seq !== restockSeq) return;
+      renderKpis(dash, restock.summary);
       renderTrend(dash.trend);
       renderTop(dash.top_products);
       renderLowStock(dash.low_stock);
@@ -28,8 +44,33 @@
     }
   }
 
+  async function loadRestock() {
+    if (restockCache.has(horizon)) {
+      const cached = restockCache.get(horizon);
+      renderRestock(cached);
+      renderRestockKpi(cached.summary);
+      return;
+    }
+    const seq = ++restockSeq;
+    try {
+      const restock = await api(`/api/restock?days=${horizon}`);
+      restockCache.set(horizon, restock);
+      if (seq !== restockSeq) return;
+      renderRestock(restock);
+      renderRestockKpi(restock.summary);
+    } catch (e) {
+      if (seq === restockSeq) toast(e.message);
+    }
+  }
+
   /* ---------------- KPIs ---------------- */
-  function renderKpis(d) {
+  function renderRestockKpi(summary) {
+    $("kpiCapital").textContent = pesoShort(summary.total_capital);
+    $("kpiCapitalFoot").textContent =
+      `${summary.critical_count} critical · ${summary.high_count} high`;
+  }
+
+  function renderKpis(d, restockSummary) {
     $("kpiRevenue").textContent = peso(d.today.revenue);
     $("kpiRevenueFoot").textContent = `${d.today.transactions} transaction(s) today`;
 
@@ -39,9 +80,7 @@
     $("kpiWeek").textContent = pesoShort(d.week.revenue);
     $("kpiWeekFoot").textContent = `${d.week.units} items in the last 7 days`;
 
-    $("kpiCapital").textContent = pesoShort(d.restock.total_capital);
-    $("kpiCapitalFoot").textContent =
-      `${d.restock.critical_count} critical · ${d.restock.high_count} high`;
+    renderRestockKpi(restockSummary || d.restock);
   }
 
   /* ---------------- trend chart ---------------- */
@@ -234,13 +273,21 @@
     $(id)?.addEventListener("click", (e) => {
       const row = e.target.closest("tr[data-forecast-id]");
       if (!row) return;
-      const days = $("horizon")?.value || 7;
-      location.href = `forecast.html?product=${encodeURIComponent(row.dataset.forecastId)}&days=${encodeURIComponent(days)}`;
+      location.href = `forecast.html?product=${encodeURIComponent(row.dataset.forecastId)}&days=${encodeURIComponent(horizon)}`;
     });
   });
 
-  $("horizon")?.addEventListener("change", load);
-  $("refreshBtn")?.addEventListener("click", load);
+  document.querySelectorAll("[data-horizon]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const next = Number(btn.dataset.horizon);
+      if (next === horizon) return;
+      horizon = next;
+      paintHorizonButtons();
+      loadRestock();
+    });
+  });
+
+  $("refreshBtn")?.addEventListener("click", () => load(true));
 
   load();
 })();
