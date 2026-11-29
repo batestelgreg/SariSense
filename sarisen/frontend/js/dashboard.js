@@ -39,6 +39,7 @@
       renderModel(dash.model);
       $("alertBadge").textContent = dash.unverified_alerts || 0;
       $("alertBadge").style.display = dash.unverified_alerts ? "inline-block" : "none";
+      setAlertBadgeCount(dash.unverified_alerts || 0);
     } catch (e) {
       toast(e.message);
     }

@@ -58,6 +58,7 @@ function requireLogin() {
 
 function logout() {
   sessionStorage.removeItem("sarisen_sidebar_hover");
+  sessionStorage.removeItem("sarisen_alert_badge");
   Token.clear();
   location.href = "index.html";
 }
@@ -564,6 +565,50 @@ function refreshProfileChrome() {
   });
 }
 
+const ALERT_BADGE_KEY = "sarisen_alert_badge";
+const ALERT_BADGE_TTL = 60 * 1000;
+
+function renderAlertBadge(count) {
+  const n = Math.max(0, Number(count || 0));
+  const text = n > 99 ? "99+" : String(n);
+  document.querySelectorAll("[data-nav-alert-badge]").forEach((el) => {
+    el.textContent = text;
+    el.classList.toggle("show", n > 0);
+  });
+  document.querySelectorAll("[data-burger-dot]").forEach((el) => {
+    el.classList.toggle("show", n > 0);
+  });
+}
+
+function setAlertBadgeCount(count) {
+  const n = Math.max(0, Number(count || 0));
+  try {
+    sessionStorage.setItem(ALERT_BADGE_KEY, JSON.stringify({ n, t: Date.now() }));
+  } catch { /* ignore storage quota */ }
+  renderAlertBadge(n);
+}
+
+async function syncAlertBadge() {
+  let cached = null;
+  try {
+    cached = JSON.parse(sessionStorage.getItem(ALERT_BADGE_KEY) || "null");
+  } catch { cached = null; }
+
+  if (cached && typeof cached.n === "number") {
+    renderAlertBadge(cached.n);
+    if ((Date.now() - cached.t) < ALERT_BADGE_TTL) return;
+  }
+
+  // Dashboard and Alerts pages fetch fresh unverified counts via their own endpoints.
+  const page = location.pathname.split("/").pop();
+  if (page === "dashboard.html" || page === "alerts.html") return;
+
+  try {
+    const res = await api("/api/alerts/count");
+    setAlertBadgeCount(res.unverified_count || 0);
+  } catch { /* ignore background badge check failure */ }
+}
+
 /** Paint the unified floating sidebar, mobile burger topbar, popovers, and auto-scroll. */
 function paintChrome() {
   const store = Store.get() || {};
@@ -596,6 +641,7 @@ function paintChrome() {
     bar.innerHTML =
       `<button type="button" class="burger-btn" id="mobileBurgerBtn" aria-label="Open menu" aria-expanded="false">` +
         `<i class="bi bi-list"></i>` +
+        `<span class="burger-dot" data-burger-dot></span>` +
       `</button>` +
       `<div class="mobile-store-title" data-store-name>${escapeHtml(store.name || "My Store")}</div>`;
     main.prepend(bar);
@@ -624,6 +670,13 @@ function paintChrome() {
           link.replaceChild(span, textNode);
         }
         if (labelText && !link.title) link.title = labelText;
+      }
+      if (link.getAttribute("href") === "alerts.html" && !link.querySelector("[data-nav-alert-badge]")) {
+        const badge = document.createElement("span");
+        badge.className = "nav-badge";
+        badge.setAttribute("data-nav-alert-badge", "");
+        badge.setAttribute("aria-label", "Unverified alerts");
+        link.appendChild(badge);
       }
       link.addEventListener("click", () => {
         if (isMobile()) {
@@ -709,6 +762,7 @@ function paintChrome() {
 
   refreshProfileChrome();
   syncStoreInBackground();
+  syncAlertBadge();
 
   document.querySelectorAll("[data-open-settings]").forEach((el) => {
     el.addEventListener("click", () => openSettingsModal(el.dataset.openSettings || "profile"));
