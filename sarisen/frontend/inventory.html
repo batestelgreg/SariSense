@@ -97,15 +97,23 @@
             <label class="label-x">Product name</label>
             <input class="input-x" id="pName" placeholder="e.g. Lucky Me Pancit Canton" required minlength="2" />
           </div>
+          <div class="mb-3">
+            <label class="label-x">Category</label>
+            <div class="d-flex gap-2">
+              <select class="input-x" id="pCategory" aria-label="Product category"></select>
+              <button type="button" class="btn-x btn-ghost-x" id="newCatBtn" title="Add new category" style="flex-shrink:0;padding:0 13px">
+                <i class="bi bi-plus-lg"></i>
+              </button>
+            </div>
+            <div id="newCatWrap" class="mt-2" style="display:none">
+              <div class="d-flex gap-2">
+                <input class="input-x" id="pCategoryCustom" placeholder="New category (e.g. Frozen Goods)" maxlength="40" />
+                <button type="button" class="btn-x btn-accent-x btn-sm-x" id="saveCatBtn" style="flex-shrink:0">Add</button>
+                <button type="button" class="btn-x btn-ghost-x btn-sm-x" id="cancelCatBtn" style="flex-shrink:0">Cancel</button>
+              </div>
+            </div>
+          </div>
           <div class="row g-2">
-            <div class="col-6 mb-3">
-              <label class="label-x">Category</label>
-              <input class="input-x" id="pCategory" placeholder="Snacks" />
-            </div>
-            <div class="col-6 mb-3">
-              <label class="label-x">Stock on hand</label>
-              <input type="number" class="input-x" id="pStock" value="0" min="0" step="1" />
-            </div>
             <div class="col-6 mb-3">
               <label class="label-x">Cost price (₱)</label>
               <input type="number" class="input-x" id="pCost" value="0" min="0" step="0.01" />
@@ -113,6 +121,10 @@
             <div class="col-6 mb-3">
               <label class="label-x">Selling price (₱)</label>
               <input type="number" class="input-x" id="pPrice" value="0" min="0" step="0.01" />
+            </div>
+            <div class="col-6 mb-3">
+              <label class="label-x">Stock on hand</label>
+              <input type="number" class="input-x" id="pStock" value="0" min="0" step="1" />
             </div>
             <div class="col-6 mb-3">
               <label class="label-x">Lead time (days)</label>
