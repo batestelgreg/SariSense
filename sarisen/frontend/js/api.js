@@ -168,6 +168,154 @@ function profileSubtext(store) {
   return store?.owner_name ? `${store.owner_name} · ${lang}` : lang;
 }
 
+function renderAvatarEl(el, store, overrideUrl = undefined) {
+  const url = overrideUrl !== undefined ? overrideUrl : store?.avatar_url;
+  if (url) {
+    el.innerHTML = `<img src="${escapeHtml(url)}" alt="" />`;
+  } else {
+    el.textContent = initialsFor(store);
+  }
+}
+
+function compressAvatar(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("Please choose a PNG, JPG, or WebP image."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read that image."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const size = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        let dataUrl = canvas.toDataURL("image/webp", 0.85);
+        if (!dataUrl.startsWith("data:image/webp")) {
+          dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        }
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function closePopovers() {
+  document.querySelectorAll(".pop-panel.open").forEach((el) => el.classList.remove("open"));
+}
+
+function positionPopover(pop, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  const margin = 10;
+  pop.style.left = "";
+  pop.style.right = "";
+  pop.style.top = "";
+  pop.style.bottom = "";
+
+  if (window.innerWidth >= 992) {
+    pop.style.left = `${Math.max(12, rect.left)}px`;
+    pop.style.bottom = `${window.innerHeight - rect.top + margin}px`;
+  } else {
+    pop.style.right = "12px";
+    pop.style.top = `${Math.min(window.innerHeight - 260, rect.bottom + 8)}px`;
+  }
+}
+
+function ensurePopovers() {
+  if (document.getElementById("ssAccountPop")) return;
+
+  const acc = document.createElement("div");
+  acc.id = "ssAccountPop";
+  acc.className = "pop-panel";
+  acc.setAttribute("role", "dialog");
+  acc.setAttribute("aria-label", "Account menu");
+  acc.innerHTML =
+    `<div class="acc-head">` +
+      `<div class="d-flex align-items-center gap-2 min-w-0">` +
+        `<div class="profile-avatar sm" data-profile-avatar></div>` +
+        `<span class="acc-email" data-store-email>—</span>` +
+      `</div>` +
+      `<button type="button" class="acc-close" data-pop-close aria-label="Close">&times;</button>` +
+    `</div>` +
+    `<div class="acc-store-card">` +
+      `<div class="profile-avatar lg" data-profile-avatar></div>` +
+      `<div class="min-w-0">` +
+        `<div class="acc-store-title" data-store-name>My Store</div>` +
+        `<div class="acc-store-sub" data-profile-sub>English</div>` +
+      `</div>` +
+    `</div>` +
+    `<button type="button" class="pop-item" data-open-settings="photo"><i class="bi bi-camera"></i><span>Change profile photo</span></button>` +
+    `<button type="button" class="pop-item" data-open-settings="profile"><i class="bi bi-person-gear"></i><span>Manage store profile</span></button>` +
+    `<div class="pop-divider"></div>` +
+    `<button type="button" class="pop-item danger" data-logout><i class="bi bi-box-arrow-right"></i><span>Sign out</span></button>`;
+
+  const set = document.createElement("div");
+  set.id = "ssSettingsPop";
+  set.className = "pop-panel";
+  set.setAttribute("role", "menu");
+  set.setAttribute("aria-label", "Settings menu");
+  set.innerHTML =
+    `<div class="pop-sec-label">Account</div>` +
+    `<button type="button" class="pop-item" data-open-settings="profile"><i class="bi bi-shop"></i><span>Store profile</span><i class="bi bi-chevron-right pop-hint"></i></button>` +
+    `<button type="button" class="pop-item" data-open-settings="password"><i class="bi bi-shield-lock"></i><span>Change password</span><i class="bi bi-chevron-right pop-hint"></i></button>` +
+    `<div class="pop-sec-label">Preferences</div>` +
+    `<button type="button" class="pop-item" data-open-settings="photo"><i class="bi bi-person-bounding-box"></i><span>Profile photo</span><i class="bi bi-chevron-right pop-hint"></i></button>` +
+    `<button type="button" class="pop-item" data-open-settings="profile"><i class="bi bi-translate"></i><span>Assistant language</span><span class="pop-hint" data-store-lang>EN</span></button>` +
+    `<div class="pop-sec-label">Shortcuts</div>` +
+    `<a class="pop-item" href="assistant.html"><i class="bi bi-stars"></i><span>AI Chat history</span><i class="bi bi-chevron-right pop-hint"></i></a>` +
+    `<a class="pop-item" href="inventory.html"><i class="bi bi-box-seam"></i><span>Manage inventory</span><i class="bi bi-chevron-right pop-hint"></i></a>`;
+
+  document.body.append(acc, set);
+
+  [acc, set].forEach((pop) => {
+    pop.addEventListener("click", (e) => e.stopPropagation());
+  });
+  acc.querySelector("[data-pop-close]").addEventListener("click", closePopovers);
+  document.addEventListener("click", closePopovers);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closePopovers();
+  });
+}
+
+function togglePopover(popId, anchor) {
+  ensurePopovers();
+  const pop = document.getElementById(popId);
+  const willOpen = !pop.classList.contains("open");
+  closePopovers();
+  if (!willOpen) return;
+  positionPopover(pop, anchor);
+  pop.classList.add("open");
+  syncStoreInBackground();
+}
+
+let _storeSynced = false;
+async function syncStoreInBackground() {
+  if (_storeSynced) return;
+  const store = Store.get() || {};
+  if (store.email !== undefined && store.avatar_url !== undefined) {
+    _storeSynced = true;
+    return;
+  }
+  try {
+    const res = await api("/api/me");
+    if (res.store) {
+      _storeSynced = true;
+      Store.set(res.store);
+      refreshProfileChrome();
+    }
+  } catch { /* ignore background sync failure */ }
+}
+
 function ensureSettingsModal() {
   let modal = document.getElementById("ssSettingsModal");
   if (modal) return modal;
@@ -181,13 +329,14 @@ function ensureSettingsModal() {
   modal.innerHTML =
     `<div class="ss-dialog">` +
       `<div class="ss-head">` +
-        `<h5 id="ssModalTitle"><i class="bi bi-gear me-2" style="color:var(--accent)"></i>Account &amp; Store Settings</h5>` +
+        `<h5 id="ssModalTitle"><i class="bi bi-gear me-2" style="color:var(--accent)"></i>Settings</h5>` +
         `<button type="button" class="ss-close" id="ssCloseBtn" aria-label="Close">&times;</button>` +
       `</div>` +
       `<div class="ss-body">` +
         `<div class="auth-tabs mb-3">` +
           `<div class="auth-tab active" data-ss-tab="profile">Store profile</div>` +
-          `<div class="auth-tab" data-ss-tab="password">Change password</div>` +
+          `<div class="auth-tab" data-ss-tab="photo">Photo</div>` +
+          `<div class="auth-tab" data-ss-tab="password">Password</div>` +
         `</div>` +
         `<form id="ssProfileForm">` +
           `<div class="mb-3">` +
@@ -211,6 +360,24 @@ function ensureSettingsModal() {
             `<button type="submit" class="btn-x btn-primary-x" id="ssProfileBtn">Save changes</button>` +
           `</div>` +
         `</form>` +
+        `<div id="ssPhotoPane" style="display:none">` +
+          `<div class="ss-photo-row mb-3">` +
+            `<div class="profile-avatar xl" id="ssPhotoPreview"></div>` +
+            `<div class="flex-grow-1">` +
+              `<div style="font-weight:700;font-size:14px">Store / Owner Photo</div>` +
+              `<div style="font-size:12px;color:var(--muted);margin-bottom:10px">PNG, JPG, or WebP · automatically resized</div>` +
+              `<div class="d-flex gap-2 flex-wrap">` +
+                `<label class="btn-x btn-accent-x btn-sm-x" for="ssAvatarInput" style="margin:0;cursor:pointer">Choose photo</label>` +
+                `<input type="file" id="ssAvatarInput" accept="image/png,image/jpeg,image/webp" hidden />` +
+                `<button type="button" class="btn-x btn-ghost-x btn-sm-x" id="ssRemovePhotoBtn">Remove</button>` +
+              `</div>` +
+            `</div>` +
+          `</div>` +
+          `<div class="d-flex justify-content-end gap-2">` +
+            `<button type="button" class="btn-x btn-ghost-x" data-ss-close>Cancel</button>` +
+            `<button type="button" class="btn-x btn-primary-x" id="ssSavePhotoBtn">Save photo</button>` +
+          `</div>` +
+        `</div>` +
         `<form id="ssPasswordForm" style="display:none">` +
           `<div class="mb-3">` +
             `<label class="label-x" for="ssCurPass">Current password</label>` +
@@ -233,6 +400,7 @@ function ensureSettingsModal() {
     `</div>`;
   document.body.appendChild(modal);
 
+  let pendingAvatar = undefined;
   const close = () => modal.classList.remove("open");
   modal.querySelector("#ssCloseBtn").addEventListener("click", close);
   modal.querySelectorAll("[data-ss-close]").forEach((b) => b.addEventListener("click", close));
@@ -242,18 +410,66 @@ function ensureSettingsModal() {
   });
 
   const tabs = modal.querySelectorAll("[data-ss-tab]");
-  const pForm = modal.querySelector("#ssProfileForm");
-  const pwForm = modal.querySelector("#ssPasswordForm");
-  tabs.forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const target = tab.dataset.ssTab;
-      tabs.forEach((t) => t.classList.toggle("active", t.dataset.ssTab === target));
-      pForm.style.display = target === "profile" ? "block" : "none";
-      pwForm.style.display = target === "password" ? "block" : "none";
+  const panes = {
+    profile: modal.querySelector("#ssProfileForm"),
+    photo: modal.querySelector("#ssPhotoPane"),
+    password: modal.querySelector("#ssPasswordForm"),
+  };
+  modal._switchTab = (target) => {
+    tabs.forEach((t) => t.classList.toggle("active", t.dataset.ssTab === target));
+    Object.entries(panes).forEach(([k, el]) => {
+      el.style.display = k === target ? "block" : "none";
     });
+    if (target === "photo") {
+      pendingAvatar = undefined;
+      renderAvatarEl(modal.querySelector("#ssPhotoPreview"), Store.get() || {});
+    }
+  };
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => modal._switchTab(tab.dataset.ssTab));
   });
 
-  pForm.addEventListener("submit", async (e) => {
+  modal.querySelector("#ssAvatarInput").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      pendingAvatar = await compressAvatar(file);
+      renderAvatarEl(modal.querySelector("#ssPhotoPreview"), Store.get() || {}, pendingAvatar);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  modal.querySelector("#ssRemovePhotoBtn").addEventListener("click", () => {
+    pendingAvatar = "";
+    renderAvatarEl(modal.querySelector("#ssPhotoPreview"), Store.get() || {}, "");
+  });
+
+  modal.querySelector("#ssSavePhotoBtn").addEventListener("click", async () => {
+    if (pendingAvatar === undefined) {
+      close();
+      return;
+    }
+    const btn = modal.querySelector("#ssSavePhotoBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/me", { method: "PATCH", body: { avatar_url: pendingAvatar } });
+      if (res.store) {
+        Store.set(res.store);
+        refreshProfileChrome();
+      }
+      toast(pendingAvatar ? "Profile photo updated." : "Profile photo removed.", "success");
+      close();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  panes.profile.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = modal.querySelector("#ssProfileBtn");
     btn.disabled = true;
@@ -279,7 +495,7 @@ function ensureSettingsModal() {
     }
   });
 
-  pwForm.addEventListener("submit", async (e) => {
+  panes.password.addEventListener("submit", async (e) => {
     e.preventDefault();
     const current_password = modal.querySelector("#ssCurPass").value;
     const new_password = modal.querySelector("#ssNewPass").value;
@@ -295,7 +511,7 @@ function ensureSettingsModal() {
         method: "POST",
         body: { current_password, new_password },
       });
-      pwForm.reset();
+      panes.password.reset();
       toast("Password updated successfully.", "success");
       close();
     } catch (err) {
@@ -309,30 +525,21 @@ function ensureSettingsModal() {
 }
 
 async function openSettingsModal(tabName = "profile") {
+  closePopovers();
   const modal = ensureSettingsModal();
   const store = Store.get() || {};
   modal.querySelector("#ssStoreName").value = store.name || "";
   modal.querySelector("#ssOwnerName").value = store.owner_name || "";
   modal.querySelector("#ssLanguage").value = store.language || "en";
-  modal.querySelectorAll("[data-ss-tab]").forEach((t) => {
-    t.classList.toggle("active", t.dataset.ssTab === tabName);
-  });
-  modal.querySelector("#ssProfileForm").style.display = tabName === "profile" ? "block" : "none";
-  modal.querySelector("#ssPasswordForm").style.display = tabName === "password" ? "block" : "none";
+  modal._switchTab(tabName);
   modal.classList.add("open");
 
-  if (store.owner_name === undefined) {
-    try {
-      const res = await api("/api/me");
-      if (res.store) {
-        Store.set(res.store);
-        refreshProfileChrome();
-        modal.querySelector("#ssStoreName").value = res.store.name || "";
-        modal.querySelector("#ssOwnerName").value = res.store.owner_name || "";
-        modal.querySelector("#ssLanguage").value = res.store.language || "en";
-      }
-    } catch { /* ignore background sync failure */ }
-  }
+  await syncStoreInBackground();
+  const fresh = Store.get() || {};
+  modal.querySelector("#ssStoreName").value = fresh.name || "";
+  modal.querySelector("#ssOwnerName").value = fresh.owner_name || "";
+  modal.querySelector("#ssLanguage").value = fresh.language || "en";
+  if (tabName === "photo") renderAvatarEl(modal.querySelector("#ssPhotoPreview"), fresh);
 }
 
 function refreshProfileChrome() {
@@ -341,75 +548,81 @@ function refreshProfileChrome() {
     el.textContent = store.name || "My Store";
   });
   document.querySelectorAll("[data-profile-avatar]").forEach((el) => {
-    el.textContent = initialsFor(store);
+    renderAvatarEl(el, store);
   });
   document.querySelectorAll("[data-profile-sub]").forEach((el) => {
     el.textContent = profileSubtext(store);
   });
+  document.querySelectorAll("[data-store-email]").forEach((el) => {
+    el.textContent = store.email || store.owner_name || store.name || "Store account";
+  });
+  document.querySelectorAll("[data-store-lang]").forEach((el) => {
+    el.textContent = LANG_LABELS[store.language] || "English";
+  });
 }
 
-/** Paint the store profile footer, mobile topbar, settings modal, and auto-scroll. */
+/** Paint the store profile footer, mobile topbar, popovers, and auto-scroll. */
 function paintChrome() {
   const store = Store.get() || {};
+  ensurePopovers();
+
   const main = document.querySelector("main.main");
   if (main && !main.querySelector(".mobile-topbar")) {
     const bar = document.createElement("div");
     bar.className = "mobile-topbar";
     bar.innerHTML =
-      `<div class="brand-mini">` +
-        `<div class="brand-mark">S</div>` +
+      `<button type="button" class="brand-mini" id="mobileAccBtn" style="border:none;background:transparent;padding:0;cursor:pointer">` +
+        `<div class="profile-avatar sm" data-profile-avatar></div>` +
         `<span data-store-name>${escapeHtml(store.name || "My Store")}</span>` +
-      `</div>` +
-      `<div class="d-flex align-items-center gap-1">` +
-        `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-open-settings title="Settings" aria-label="Settings">` +
-          `<i class="bi bi-gear"></i>` +
-        `</button>` +
-        `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-logout>` +
-          `<i class="bi bi-box-arrow-right"></i> Log out` +
-        `</button>` +
-      `</div>`;
+      `</button>` +
+      `<button type="button" class="btn-x btn-ghost-x btn-xs-x" id="mobileGearBtn" title="Settings" aria-label="Settings">` +
+        `<i class="bi bi-gear"></i> Settings` +
+      `</button>`;
     main.prepend(bar);
+
+    bar.querySelector("#mobileAccBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePopover("ssAccountPop", bar.querySelector("#mobileAccBtn"));
+    });
+    bar.querySelector("#mobileGearBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePopover("ssSettingsPop", bar.querySelector("#mobileGearBtn"));
+    });
   }
 
   const foot = document.querySelector(".sidebar-foot");
   if (foot && !foot.querySelector(".profile-card")) {
     foot.innerHTML =
-      `<div class="profile-menu" id="profileMenu">` +
-        `<button type="button" data-open-settings><i class="bi bi-gear"></i> Settings</button>` +
-        `<button type="button" class="danger" data-logout><i class="bi bi-box-arrow-right"></i> Log out</button>` +
-      `</div>` +
       `<div class="profile-card">` +
-        `<div class="profile-avatar" data-profile-avatar>${escapeHtml(initialsFor(store))}</div>` +
-        `<div class="profile-info">` +
-          `<div class="profile-name" data-store-name>${escapeHtml(store.name || "My Store")}</div>` +
-          `<div class="profile-sub" data-profile-sub>${escapeHtml(profileSubtext(store))}</div>` +
-        `</div>` +
-        `<button type="button" class="profile-gear" id="profileGearBtn" title="Settings & account" aria-label="Settings and account" aria-expanded="false">` +
+        `<button type="button" class="profile-trigger" id="profileAccBtn" title="Account & Sign out">` +
+          `<div class="profile-avatar" data-profile-avatar></div>` +
+          `<div class="profile-info">` +
+            `<div class="profile-name" data-store-name>${escapeHtml(store.name || "My Store")}</div>` +
+            `<div class="profile-sub" data-profile-sub>${escapeHtml(profileSubtext(store))}</div>` +
+          `</div>` +
+        `</button>` +
+        `<button type="button" class="profile-gear" id="profileGearBtn" title="Settings" aria-label="Settings">` +
           `<i class="bi bi-gear"></i>` +
         `</button>` +
       `</div>`;
 
-    const menu = foot.querySelector("#profileMenu");
-    const gear = foot.querySelector("#profileGearBtn");
-    gear.addEventListener("click", (e) => {
+    const accBtn = foot.querySelector("#profileAccBtn");
+    const gearBtn = foot.querySelector("#profileGearBtn");
+    accBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const open = menu.classList.toggle("open");
-      gear.setAttribute("aria-expanded", String(open));
+      togglePopover("ssAccountPop", accBtn);
     });
-    document.addEventListener("click", (e) => {
-      if (!foot.contains(e.target) && menu.classList.contains("open")) {
-        menu.classList.remove("open");
-        gear.setAttribute("aria-expanded", "false");
-      }
+    gearBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePopover("ssSettingsPop", gearBtn);
     });
   }
 
   refreshProfileChrome();
+  syncStoreInBackground();
+
   document.querySelectorAll("[data-open-settings]").forEach((el) => {
-    el.addEventListener("click", () => {
-      document.getElementById("profileMenu")?.classList.remove("open");
-      openSettingsModal("profile");
-    });
+    el.addEventListener("click", () => openSettingsModal(el.dataset.openSettings || "profile"));
   });
   document.querySelectorAll("[data-logout]").forEach((el) => {
     el.addEventListener("click", (e) => {
