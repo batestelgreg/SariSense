@@ -45,6 +45,13 @@
     });
   }
 
+  function statusBadge(p) {
+    if (!p.is_active) return `<span class="badge-x bg-medium">Inactive</span>`;
+    if (p.stock === 0) return `<span class="badge-x bg-critical">Out of stock</span>`;
+    if (p.stock <= 5) return `<span class="badge-x bg-high">Low stock</span>`;
+    return `<span class="badge-x bg-low">In stock</span>`;
+  }
+
   function renderInventory() {
     sortProducts();
     const body = $("inventoryBody");
@@ -56,19 +63,16 @@
 
     const list = filteredProducts();
     if (!products.length) {
-      body.innerHTML = `<tr><td colspan="6"><div class="empty">No products yet. Click "Add product" to add your first item.</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="7"><div class="empty">No products yet. Click "Add product" to add your first item.</div></td></tr>`;
       return;
     }
     if (!list.length) {
-      body.innerHTML = `<tr><td colspan="6"><div class="empty">No matching products found.</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="7"><div class="empty">No matching products found.</div></td></tr>`;
       return;
     }
 
     body.innerHTML = list
       .map((p) => {
-        const statusBadge = p.is_active
-          ? (p.stock <= 5 ? ` <span class="badge-x bg-critical">low</span>` : "")
-          : ` <span class="badge-x bg-medium">inactive</span>`;
         const rowStyle = p.is_active ? "" : ' style="opacity:.68"';
         const toggleBtn = p.is_active
           ? `<button type="button" class="btn-x btn-danger-soft-x btn-xs-x" data-action="deactivate" title="Hide from POS">Deactivate</button>`
@@ -77,13 +81,14 @@
         return `
         <tr data-pid="${escapeHtml(p.id)}"${rowStyle}>
           <td>
-            <strong>${escapeHtml(p.name)}</strong>${p.is_active ? "" : statusBadge}
+            <strong>${escapeHtml(p.name)}</strong>
             <div class="prod-meta">${escapeHtml(p.category || "General")}</div>
           </td>
           <td class="num text-end">${peso(p.cost_price)}</td>
           <td class="num text-end">${peso(p.sell_price)}</td>
-          <td class="num text-end"><strong>${p.stock}</strong>${p.is_active ? statusBadge : ""}</td>
+          <td class="num text-end"><strong>${p.stock}</strong></td>
           <td class="num text-end">${p.lead_time_days} d</td>
+          <td class="text-center" style="white-space:nowrap;padding-left:20px;padding-right:20px">${statusBadge(p)}</td>
           <td class="text-end" style="white-space:nowrap">
             <button type="button" class="btn-x btn-accent-x btn-xs-x" data-action="restock" title="Add incoming stock">+ Stock</button>
             <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-action="edit" title="Edit product">Edit</button>
