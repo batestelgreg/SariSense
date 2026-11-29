@@ -22,9 +22,7 @@ TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7          # 7 days
 _serializer = URLSafeTimedSerializer(SECRET_KEY, salt="sarisen-auth-v1")
 
 
-# ---------------------------------------------------------------------
-# Passwords
-# ---------------------------------------------------------------------
+# Password hashing helpers.
 def hash_password(raw: str) -> str:
     return generate_password_hash(raw, method="pbkdf2:sha256:260000")
 
@@ -36,9 +34,7 @@ def verify_password(raw: str, hashed: str) -> bool:
         return False
 
 
-# ---------------------------------------------------------------------
-# Tokens
-# ---------------------------------------------------------------------
+# Signed bearer token helpers.
 def make_token(user_id: str, store_id: str) -> str:
     return _serializer.dumps({"uid": str(user_id), "sid": str(store_id)})
 

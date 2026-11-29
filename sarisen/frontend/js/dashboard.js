@@ -1,6 +1,4 @@
-/* ==================================================================
-   Dashboard: KPIs, trend chart, top products, restock list, assistant
-   ================================================================== */
+/* Dashboard page script for KPIs, trend chart, restock list, and quick assistant. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();
@@ -17,7 +15,7 @@
     });
   }
 
-  /* ---------------- data ---------------- */
+  /* Load dashboard and restock data. */
   async function load(force = false) {
     if (force) restockCache.clear();
     paintHorizonButtons();
@@ -66,7 +64,7 @@
     }
   }
 
-  /* ---------------- KPIs ---------------- */
+  /* Render KPI summary cards. */
   function renderRestockKpi(summary) {
     $("kpiCapital").textContent = pesoShort(summary.total_capital);
     $("kpiCapitalFoot").textContent =
@@ -86,7 +84,7 @@
     renderRestockKpi(restockSummary || d.restock);
   }
 
-  /* ---------------- trend chart ---------------- */
+  /* Render the 14-day sales trend chart. */
   function renderTrend(trend) {
     const ctx = $("trendChart");
     if (!ctx) return;
@@ -156,7 +154,7 @@
     });
   }
 
-  /* ---------------- top products ---------------- */
+  /* Render top-selling products table. */
   function renderTop(products) {
     const body = $("topBody");
     if (!products || !products.length) {
@@ -175,7 +173,7 @@
       .join("");
   }
 
-  /* ---------------- low stock ---------------- */
+  /* Render low-stock products table. */
   function renderLowStock(items) {
     const body = $("lowStockBody");
     if (!body) return;
@@ -194,7 +192,7 @@
       .join("");
   }
 
-  /* ---------------- recent alerts ---------------- */
+  /* Render recent anomaly alerts list. */
   function renderRecentAlerts(alerts) {
     const body = $("recentAlertsBody");
     if (!body) return;
@@ -221,7 +219,7 @@
       .join("");
   }
 
-  /* ---------------- restock list ---------------- */
+  /* Render the smart restock priority table. */
   function renderRestock(payload) {
     const body = $("restockBody");
     const items = payload.items || [];
@@ -261,7 +259,7 @@
     el.textContent = `Model: ${model.model} · MAPE ${model.mape}% · trained ${model.trained_at?.slice(0, 10)}`;
   }
 
-  /* ---------------- assistant ---------------- */
+  /* Handle quick AI assistant chat interactions. */
   const chat = $("chatBox");
   const input = $("chatInput");
   let quickSessionId = null;

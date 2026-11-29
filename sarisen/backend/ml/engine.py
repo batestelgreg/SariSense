@@ -1,13 +1,11 @@
 """
-SariSense ML engine
-===================
+SariSense ML engine.
 Two models live here:
+1. Demand forecasting using GradientBoostingRegressor (scikit-learn).
+2. Anomaly detection using IsolationForest (scikit-learn).
 
-1. Demand forecasting  -> GradientBoostingRegressor (scikit-learn)
-2. Anomaly detection   -> IsolationForest (scikit-learn)
-
-The forecasting model is trained ONCE (see ml/train.py) and saved to
-forecast_model.pkl. The API loads it at startup and only *scores* it,
+The forecasting model is trained once (see ml/train.py) and saved to
+forecast_model.pkl. The API loads it at startup and only scores it,
 which keeps Render's free 512 MB instance fast and stable.
 """
 import os
@@ -30,9 +28,7 @@ _bundle = None
 _bundle_loaded = False
 
 
-# ---------------------------------------------------------------------
-# Model loading (cached - loaded once per process)
-# ---------------------------------------------------------------------
+# Load and cache the trained model once per process.
 def load_bundle():
     global _bundle, _bundle_loaded
     if not _bundle_loaded:
@@ -61,9 +57,7 @@ def model_info():
     }
 
 
-# ---------------------------------------------------------------------
-# Feature engineering
-# ---------------------------------------------------------------------
+# Build daily time-series features for training and prediction.
 def build_series(rows, days=120, end=None):
     """
     Turn DB rows [{sold_at, quantity}] into a dense daily pandas Series.
@@ -118,9 +112,7 @@ def make_training_matrix(series: pd.Series, min_history: int = 14):
     return np.asarray(X, dtype=float), np.asarray(y, dtype=float)
 
 
-# ---------------------------------------------------------------------
-# Forecasting
-# ---------------------------------------------------------------------
+# Generate product demand forecasts.
 def _naive_forecast(series, horizon):
     """Fallback used when the trained model is not present."""
     baseline = float(series.tail(14).mean()) if len(series) else 0.0
@@ -186,9 +178,7 @@ def forecast_product(series: pd.Series, horizon: int = 7):
     return predictions
 
 
-# ---------------------------------------------------------------------
-# Anomaly detection
-# ---------------------------------------------------------------------
+# Detect unusual daily sales spikes and drops.
 def detect_anomalies(series: pd.Series, lookback: int = 30):
     """
     IsolationForest on [daily quantity, 7-day rolling mean].

@@ -1,9 +1,7 @@
 """
-SariSense API  —  Flask + Waitress + PostgreSQL (Supabase)
-==========================================================
+SariSense API powered by Flask, Waitress, and PostgreSQL (Supabase).
 
-Endpoints
----------
+API endpoints:
 GET    /api/health
 POST   /api/auth/register
 POST   /api/auth/login
@@ -51,9 +49,7 @@ from ml.engine import (
     model_info,
 )
 
-# ---------------------------------------------------------------------
-# App configuration
-# ---------------------------------------------------------------------
+# Configure the Flask app, CORS, rate limiter, and Gemini model.
 app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024      # 1 MB request cap
@@ -101,9 +97,7 @@ def _invalidate_store_caches(store_id: str) -> None:
             cache.pop(key, None)
 
 
-# ---------------------------------------------------------------------
-# Small helpers
-# ---------------------------------------------------------------------
+# General formatting and query helpers.
 def clean(value):
     """Make psycopg2 types JSON-serialisable."""
     if isinstance(value, Decimal):
@@ -148,9 +142,7 @@ def _product_series(store_id: str, product_id: str, days: int = 120):
     return build_series(rows, days=days)
 
 
-# ---------------------------------------------------------------------
-# Health
-# ---------------------------------------------------------------------
+# Health check endpoint.
 @app.get("/api/health")
 def health():
     return ok({
@@ -161,9 +153,7 @@ def health():
     })
 
 
-# ---------------------------------------------------------------------
-# Auth
-# ---------------------------------------------------------------------
+# Authentication and store profile endpoints.
 @app.post("/api/auth/register")
 def register():
     data = request.get_json(silent=True) or {}
@@ -353,9 +343,7 @@ def change_password():
     return ok({"updated": True})
 
 
-# ---------------------------------------------------------------------
-# Products
-# ---------------------------------------------------------------------
+# Product management endpoints.
 @app.get("/api/products")
 @require_auth
 def list_products():
@@ -505,9 +493,7 @@ def delete_product(product_id):
     return ok({"deleted": True})
 
 
-# ---------------------------------------------------------------------
-# Sales
-# ---------------------------------------------------------------------
+# Sales recording and listing endpoints.
 @app.post("/api/sales")
 @require_auth
 def create_sale():
@@ -591,9 +577,7 @@ def list_sales():
     return ok({"sales": rows})
 
 
-# ---------------------------------------------------------------------
-# Restock engine (the core AI feature)
-# ---------------------------------------------------------------------
+# Restock metrics and demand forecast calculations.
 def _restock_metrics(product: dict, predicted_total: float, horizon: int) -> dict:
     """Compute urgency, days until stockout, suggested order, and capital."""
     avg_daily = predicted_total / horizon if horizon else 0.0
@@ -756,9 +740,7 @@ def forecast(product_id):
     return ok(payload)
 
 
-# ---------------------------------------------------------------------
-# Store snapshot (shared by Dashboard & Gemini assistant)
-# ---------------------------------------------------------------------
+# Store summary snapshot shared by the dashboard and Gemini assistant.
 def _store_snapshot(store_id: str) -> dict:
     """Fetch today/week sales, top sellers, low stock, and recent alerts."""
     today = date.today()
@@ -901,9 +883,7 @@ def dashboard():
     })
 
 
-# ---------------------------------------------------------------------
-# Alerts
-# ---------------------------------------------------------------------
+# Anomaly alert scanning, listing, and verification endpoints.
 def _unverified_alert_count(store_id: str) -> int:
     with db_cursor() as cur:
         cur.execute(
@@ -1035,9 +1015,7 @@ def verify_alert(alert_id: int):
     return ok({"verified": True, "unverified_count": _unverified_alert_count(g.store_id)})
 
 
-# ---------------------------------------------------------------------
-# Gemini assistant
-# ---------------------------------------------------------------------
+# Gemini AI assistant and chat history endpoints.
 _gemini_client = None
 
 
@@ -1442,9 +1420,7 @@ def assistant():
     return ok(payload)
 
 
-# ---------------------------------------------------------------------
-# Error handling
-# ---------------------------------------------------------------------
+# Global JSON error handlers.
 @app.errorhandler(404)
 def not_found(_):
     return jsonify({"error": "Endpoint not found."}), 404
@@ -1464,9 +1440,7 @@ def unhandled(exc):                              # noqa: BLE001
     return jsonify({"error": "Something went wrong on the server."}), 500
 
 
-# ---------------------------------------------------------------------
-# Entry point (local development only - Render uses waitress)
-# ---------------------------------------------------------------------
+# Local development server entry point (production uses Waitress).
 if __name__ == "__main__":
     try:
         init_pool()

@@ -1,6 +1,4 @@
-/* ==================================================================
-   Alerts page: anomaly detection results
-   ================================================================== */
+/* Alerts page script for anomaly detection results. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();

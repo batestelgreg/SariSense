@@ -1,6 +1,4 @@
-/* ==================================================================
-   Login / Register
-   ================================================================== */
+/* Login and registration page script. */
 (function () {
   if (Token.get()) { location.href = "dashboard.html"; return; }
 

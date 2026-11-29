@@ -1,6 +1,4 @@
-/* ==================================================================
-   Forecasts page: per-product 7/14/30-day demand chart + confidence band
-   ================================================================== */
+/* Forecasts page script for per-product demand charts and confidence bands. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();

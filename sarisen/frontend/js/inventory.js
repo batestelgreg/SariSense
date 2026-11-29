@@ -1,6 +1,4 @@
-/* ==================================================================
-   Inventory page: add, restock, edit, and deactivate/activate products
-   ================================================================== */
+/* Inventory page script for adding, restocking, editing, and toggling products. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();
@@ -178,7 +176,7 @@
       .join("");
   }
 
-  /* ---------------- add / edit product ---------------- */
+  /* Add or edit product modal logic. */
   let prevCategory = "General";
 
   function openProductModal(product = null) {
@@ -267,7 +265,7 @@
     }
   });
 
-  /* ---------------- quick restock ---------------- */
+  /* Quick restock modal logic. */
   function updateRestockPreview() {
     if (!restockingProduct) return;
     const add = Math.max(0, parseInt($("rAddQty").value || "0", 10) || 0);
@@ -319,7 +317,7 @@
     }
   });
 
-  /* ---------------- deactivate / activate ---------------- */
+  /* Deactivate or activate product logic. */
   async function setProductActive(productId, isActive) {
     const res = await api(`/api/products/${encodeURIComponent(productId)}`, {
       method: "PATCH",

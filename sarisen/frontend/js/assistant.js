@@ -1,6 +1,4 @@
-/* ==================================================================
-   Full AI Assistant panel: persistent chat sessions + follow-up chat
-   ================================================================== */
+/* AI Assistant page script for persistent chat sessions and follow-up chat. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();
