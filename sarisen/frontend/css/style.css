@@ -176,7 +176,10 @@ a { text-decoration: none; }
 .btn-primary-x { background: var(--navy); color: #fff; }
 .btn-accent-x  { background: var(--accent); color: #fff; }
 .btn-ghost-x   { background: #eef1f7; color: var(--ink); }
+.btn-danger-x  { background: var(--danger); color: #fff; }
+.btn-danger-soft-x { background: #fee2e2; color: #b91c1c; }
 .btn-sm-x { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+.btn-xs-x { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
 
 /* ---------------- Forms ---------------- */
 .input-x {
