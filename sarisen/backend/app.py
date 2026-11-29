@@ -38,7 +38,9 @@ from flask import Flask, g, jsonify, request
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+import psycopg2
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from auth import hash_password, make_token, require_auth, verify_password
 from db import db_cursor, healthcheck, init_pool
@@ -47,10 +49,12 @@ from ml.engine import (
     detect_anomalies,
     forecast_product,
     model_info,
+    today_ph,
 )
 
-# Configure the Flask app, CORS, rate limiter, and Gemini model.
+# Configure the Flask app, reverse-proxy IP handling, CORS, rate limiter, and Gemini model.
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config["JSON_SORT_KEYS"] = False
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024      # 1 MB request cap
 
@@ -136,7 +140,7 @@ def _product_series(store_id: str, product_id: str, days: int = 120):
             group by sold_at
             order by sold_at
             """,
-            (store_id, product_id, date.today() - timedelta(days=days)),
+            (store_id, product_id, today_ph() - timedelta(days=days)),
         )
         rows = cur.fetchall()
     return build_series(rows, days=days)
@@ -172,22 +176,25 @@ def register():
     if language not in ("en", "tl", "ceb"):
         language = "en"
 
-    with db_cursor(commit=True) as cur:
-        cur.execute("select 1 from users where lower(email) = %s", (email,))
-        if cur.fetchone():
-            return bad("That email is already registered.", 409)
+    try:
+        with db_cursor(commit=True) as cur:
+            cur.execute("select 1 from users where lower(email) = %s", (email,))
+            if cur.fetchone():
+                return bad("That email is already registered.", 409)
 
-        cur.execute(
-            "insert into stores (name, owner_name, language) values (%s,%s,%s) returning id",
-            (store_name, owner_name, language),
-        )
-        store_id = cur.fetchone()["id"]
+            cur.execute(
+                "insert into stores (name, owner_name, language) values (%s,%s,%s) returning id",
+                (store_name, owner_name, language),
+            )
+            store_id = cur.fetchone()["id"]
 
-        cur.execute(
-            "insert into users (store_id, email, password_hash) values (%s,%s,%s) returning id",
-            (store_id, email, hash_password(password)),
-        )
-        user_id = cur.fetchone()["id"]
+            cur.execute(
+                "insert into users (store_id, email, password_hash) values (%s,%s,%s) returning id",
+                (store_id, email, hash_password(password)),
+            )
+            user_id = cur.fetchone()["id"]
+    except psycopg2.errors.UniqueViolation:
+        return bad("That email is already registered.", 409)
 
     return ok({
         "token": make_token(user_id, store_id),
@@ -373,10 +380,14 @@ def create_product():
         return bad("Product name is required.")
 
     try:
-        cost = float(data.get("cost_price") or 0)
-        sell = float(data.get("sell_price") or 0)
-        stock = int(data.get("stock") or 0)
-        lead = int(data.get("lead_time_days") or 3)
+        raw_cost = data.get("cost_price")
+        raw_sell = data.get("sell_price")
+        raw_stock = data.get("stock")
+        raw_lead = data.get("lead_time_days")
+        cost = 0.0 if raw_cost is None or raw_cost == "" else float(raw_cost)
+        sell = 0.0 if raw_sell is None or raw_sell == "" else float(raw_sell)
+        stock = 0 if raw_stock is None or raw_stock == "" else int(raw_stock)
+        lead = 3 if raw_lead is None or raw_lead == "" else int(raw_lead)
     except (TypeError, ValueError):
         return bad("Prices, stock and lead time must be numbers.")
 
@@ -508,8 +519,10 @@ def create_sale():
         return bad("Product is required.")
     if quantity <= 0:
         return bad("Quantity must be greater than zero.")
+    if quantity > 100000:
+        return bad("Quantity exceeds the maximum allowed per transaction.")
 
-    sold_at = data.get("sold_at") or date.today().isoformat()
+    sold_at = data.get("sold_at") or today_ph().isoformat()
     try:
         date.fromisoformat(sold_at)
     except ValueError:
@@ -524,6 +537,8 @@ def create_sale():
         if not product:
             return bad("Product not found.", 404)
 
+        oversold = quantity > int(product["stock"])
+
         cur.execute(
             """
             insert into sales (store_id, product_id, quantity, unit_price, sold_at)
@@ -536,13 +551,14 @@ def create_sale():
 
         cur.execute(
             "update products set stock = greatest(0, stock - %s) "
-            "where id = %s and store_id = %s",
+            "where id = %s and store_id = %s returning stock",
             (quantity, product_id, g.store_id),
         )
+        new_stock = int(cur.fetchone()["stock"])
 
     _invalidate_store_caches(g.store_id)
 
-    payload = {"sale": sale}
+    payload = {"sale": sale, "new_stock": new_stock, "oversold": oversold}
     try:
         payload["new_alerts"] = _scan_product_anomalies(g.store_id, str(product_id), lookback=30)
         payload["unverified_alerts"] = _unverified_alert_count(g.store_id)
@@ -550,6 +566,40 @@ def create_sale():
         app.logger.warning("Auto anomaly scan skipped: %s", exc)
 
     return ok(payload), 201
+
+
+@app.delete("/api/sales/<int:sale_id>")
+@require_auth
+def delete_sale(sale_id: int):
+    """Undo a recorded sale and restore the product's stock."""
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            delete from sales
+            where id = %s and store_id = %s
+            returning product_id, quantity
+            """,
+            (sale_id, g.store_id),
+        )
+        removed = cur.fetchone()
+        if not removed:
+            return bad("Sale record not found.", 404)
+
+        cur.execute(
+            "update products set stock = stock + %s "
+            "where id = %s and store_id = %s returning stock",
+            (removed["quantity"], removed["product_id"], g.store_id),
+        )
+        prod_row = cur.fetchone()
+        new_stock = int(prod_row["stock"]) if prod_row else None
+
+    _invalidate_store_caches(g.store_id)
+    return ok({
+        "deleted": True,
+        "product_id": str(removed["product_id"]),
+        "restored_quantity": int(removed["quantity"]),
+        "new_stock": new_stock,
+    })
 
 
 @app.get("/api/sales")
@@ -563,7 +613,7 @@ def list_sales():
     with db_cursor() as cur:
         cur.execute(
             """
-            select s.id, s.quantity, s.unit_price, s.sold_at,
+            select s.id, s.product_id, s.quantity, s.unit_price, s.sold_at,
                    p.name as product_name
             from sales s
             join products p on p.id = s.product_id
@@ -571,7 +621,7 @@ def list_sales():
             order by s.created_at desc
             limit 200
             """,
-            (g.store_id, date.today() - timedelta(days=days)),
+            (g.store_id, today_ph() - timedelta(days=days)),
         )
         rows = cur.fetchall()
     return ok({"sales": rows})
@@ -582,7 +632,8 @@ def _restock_metrics(product: dict, predicted_total: float, horizon: int) -> dic
     """Compute urgency, days until stockout, suggested order, and capital."""
     avg_daily = predicted_total / horizon if horizon else 0.0
     stock = int(product["stock"])
-    lead = int(product.get("lead_time_days") or 3)
+    raw_lead = product.get("lead_time_days")
+    lead = 3 if raw_lead is None else int(raw_lead)
 
     days_left = (stock / avg_daily) if avg_daily > 0.01 else 999.0
     suggested = max(0, math.ceil(predicted_total + avg_daily * lead - stock))
@@ -630,7 +681,7 @@ def _compute_restock(store_id: str, horizon: int = 7):
             where store_id = %s and sold_at >= %s
             group by product_id, sold_at
             """,
-            (store_id, date.today() - timedelta(days=120)),
+            (store_id, today_ph() - timedelta(days=120)),
         )
         sales_rows = cur.fetchall()
 
@@ -654,7 +705,12 @@ def _compute_restock(store_id: str, horizon: int = 7):
         })
 
     rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-    items.sort(key=lambda i: (rank[i["urgency"]], i["days_until_stockout"] or 999))
+    items.sort(
+        key=lambda i: (
+            rank[i["urgency"]],
+            999.0 if i["days_until_stockout"] is None else i["days_until_stockout"],
+        )
+    )
 
     return {
         "horizon_days": horizon,
@@ -743,7 +799,7 @@ def forecast(product_id):
 # Store summary snapshot shared by the dashboard and Gemini assistant.
 def _store_snapshot(store_id: str) -> dict:
     """Fetch today/week sales, top sellers, low stock, and recent alerts."""
-    today = date.today()
+    today = today_ph()
     week_start = today - timedelta(days=6)
     month_start = today - timedelta(days=29)
 
@@ -777,7 +833,7 @@ def _store_snapshot(store_id: str) -> dict:
                    sum(s.quantity * s.unit_price)     as revenue
             from sales s
             join products p on p.id = s.product_id
-            where s.store_id = %s and s.sold_at >= %s
+            where s.store_id = %s and s.sold_at >= %s and p.is_active = true
             group by p.id, p.name
             order by units desc
             limit 5
@@ -804,7 +860,7 @@ def _store_snapshot(store_id: str) -> dict:
                    a.is_verified, p.name as product_name
             from alerts a
             left join products p on p.id = a.product_id
-            where a.store_id = %s
+            where a.store_id = %s and (a.product_id is null or p.is_active = true)
             order by a.is_verified asc, a.alert_date desc, a.id desc
             limit 5
             """,
@@ -813,7 +869,13 @@ def _store_snapshot(store_id: str) -> dict:
         recent_alerts = cur.fetchall()
 
         cur.execute(
-            "select count(*) as n from alerts where store_id = %s and is_verified = false",
+            """
+            select count(*) as n
+            from alerts a
+            left join products p on p.id = a.product_id
+            where a.store_id = %s and a.is_verified = false
+              and (a.product_id is null or p.is_active = true)
+            """,
             (store_id,),
         )
         unverified_alerts = cur.fetchone()["n"]
@@ -839,7 +901,7 @@ def _store_snapshot(store_id: str) -> dict:
 @app.get("/api/dashboard")
 @require_auth
 def dashboard():
-    today = date.today()
+    today = today_ph()
     snap = _store_snapshot(g.store_id)
 
     with db_cursor() as cur:
@@ -887,19 +949,47 @@ def dashboard():
 def _unverified_alert_count(store_id: str) -> int:
     with db_cursor() as cur:
         cur.execute(
-            "select count(*) as n from alerts where store_id = %s and is_verified = false",
+            """
+            select count(*) as n
+            from alerts a
+            left join products p on p.id = a.product_id
+            where a.store_id = %s and a.is_verified = false
+              and (a.product_id is null or p.is_active = true)
+            """,
             (store_id,),
         )
         return int(cur.fetchone()["n"])
 
 
 def _upsert_anomalies(store_id: str, findings: list) -> int:
-    """Insert newly detected anomalies (deduped) and return how many were added."""
+    """Insert or update one anomaly per product and date, returning new inserts."""
     if not findings:
         return 0
     inserted = 0
     with db_cursor(commit=True) as cur:
         for anomaly in findings:
+            cur.execute(
+                """
+                select id, is_verified, severity, message
+                from alerts
+                where store_id = %s and product_id = %s and alert_date = %s
+                order by id desc
+                limit 1
+                """,
+                (store_id, anomaly["product_id"], anomaly["date"]),
+            )
+            existing = cur.fetchone()
+            if existing:
+                if not existing["is_verified"] and (
+                    existing["message"] != anomaly["message"]
+                    or existing["severity"] != anomaly["severity"]
+                ):
+                    cur.execute(
+                        "update alerts set severity = %s, message = %s where id = %s",
+                        (anomaly["severity"], anomaly["message"], existing["id"]),
+                    )
+                continue
+
             cur.execute(
                 """
                 insert into alerts
@@ -957,7 +1047,7 @@ def alerts():
             group by product_id, sold_at
             order by sold_at
             """,
-            (g.store_id, date.today() - timedelta(days=120)),
+            (g.store_id, today_ph() - timedelta(days=120)),
         )
         sales_rows = cur.fetchall()
 
@@ -989,7 +1079,7 @@ def alerts():
                    p.name as product_name
             from alerts a
             left join products p on p.id = a.product_id
-            where a.store_id = %s
+            where a.store_id = %s and (a.product_id is null or p.is_active = true)
             order by a.alert_date desc, a.id desc
             limit 50
             """,
@@ -997,7 +1087,7 @@ def alerts():
         )
         stored = cur.fetchall()
 
-    unverified_count = sum(1 for a in stored if not a["is_verified"])
+    unverified_count = _unverified_alert_count(g.store_id)
     return ok({"detected": found, "alerts": stored, "unverified_count": unverified_count})
 
 
@@ -1137,8 +1227,9 @@ def _gemini_answer(context: str, question: str, history=None, preferred_lang: st
 
 def _assistant_context(store_id: str):
     restock_payload = _restock_cached(store_id, 7)
+    restock_30 = _restock_cached(store_id, 30)["summary"]
     snap = _store_snapshot(store_id)
-    items = restock_payload["items"][:10]
+    items = restock_payload["items"][:25]
     summary = restock_payload["summary"]
     today_s = snap["today"]
     week_s = snap["week"]
@@ -1149,7 +1240,8 @@ def _assistant_context(store_id: str):
         f"last 7 days PHP {float(week_s['revenue']):.2f} ({week_s['units']} units).",
         f"Inventory & restock summary (next 7 days): {summary['products']} active products, "
         f"{summary['critical_count']} critical and {summary['high_count']} high urgency items, "
-        f"total restocking capital needed PHP {summary['total_capital']:.2f}.",
+        f"total 7-day restocking capital needed PHP {summary['total_capital']:.2f}; "
+        f"30-day restocking capital needed PHP {restock_30['total_capital']:.2f}.",
     ]
 
     if snap["top_products"]:
@@ -1414,6 +1506,8 @@ def assistant():
             session_title = None
 
     payload = {"answer": answer, "source": source}
+    if should_save:
+        payload["saved"] = bool(session_id)
     if session_id:
         payload["session_id"] = str(session_id)
         payload["title"] = session_title

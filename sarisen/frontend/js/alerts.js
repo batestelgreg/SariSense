@@ -55,8 +55,13 @@
       try {
         const res = await api(`/api/alerts/${btn.dataset.verify}/verify`, { method: "POST" });
         setAlertBadgeCount(res.unverified_count ?? 0);
-        btn.closest(".alert-item").querySelector(".alert-meta").innerHTML +=
-          ' · <span class="badge-x bg-low">verified</span>';
+        const meta = btn.closest(".alert-item").querySelector(".alert-meta");
+        const hint = meta.querySelector("span[style]");
+        if (hint) {
+          hint.insertAdjacentHTML("beforebegin", '<span class="badge-x bg-low">verified</span> · ');
+        } else {
+          meta.innerHTML += ' · <span class="badge-x bg-low">verified</span>';
+        }
         btn.remove();
       } catch (err) {
         toast(err.message);

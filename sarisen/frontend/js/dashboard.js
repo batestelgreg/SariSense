@@ -262,7 +262,17 @@
   /* Handle quick AI assistant chat interactions. */
   const chat = $("chatBox");
   const input = $("chatInput");
+  const chatSubmitBtn = $("chatForm")?.querySelector("button[type=submit]");
   let quickSessionId = null;
+  let isAsking = false;
+
+  function setQuickChatBusy(busy) {
+    isAsking = busy;
+    if (chatSubmitBtn) chatSubmitBtn.disabled = busy;
+    document.querySelectorAll("[data-quick]").forEach((btn) => {
+      btn.disabled = busy;
+    });
+  }
 
   function bubble(text, who) {
     const el = document.createElement("div");
@@ -274,8 +284,10 @@
   }
 
   async function ask(question) {
+    if (isAsking) return;
     bubble(question, "user");
     const typing = bubble("SariSense is thinking…", "bot typing");
+    setQuickChatBusy(true);
     try {
       const body = quickSessionId
         ? { question, session_id: quickSessionId }
@@ -283,6 +295,9 @@
       const res = await api("/api/assistant", { method: "POST", body });
       typing.remove();
       bubble(res.answer, "bot");
+      if (res.saved === false) {
+        toast("Reply shown, but chat history could not be saved.");
+      }
       if (res.session_id) {
         quickSessionId = res.session_id;
         const link = $("fullChatLink");
@@ -291,6 +306,8 @@
     } catch (e) {
       typing.remove();
       bubble("Sorry, something went wrong: " + e.message, "bot");
+    } finally {
+      setQuickChatBusy(false);
     }
   }
 

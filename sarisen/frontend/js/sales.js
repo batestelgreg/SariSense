@@ -97,12 +97,16 @@
         body: { product_id: selectedId, quantity: qty },
       });
       const item = products.find((p) => p.id === selectedId);
-      if (item) item.stock = Math.max(0, item.stock - qty);
+      if (item) {
+        item.stock = typeof res?.new_stock === "number" ? res.new_stock : Math.max(0, item.stock - qty);
+      }
       if (typeof res?.unverified_alerts === "number") {
         setAlertBadgeCount(res.unverified_alerts);
       }
       if (res?.new_alerts > 0) {
         toast(`Recorded ${qty} item(s) — ${res.new_alerts} unusual sales alert(s) flagged.`, "success");
+      } else if (res?.oversold) {
+        toast(`Recorded ${qty} item(s). Stock exceeded available count and is now 0.`, "success");
       } else {
         toast(`Recorded ${qty} item(s).`, "success");
       }
@@ -124,7 +128,7 @@
       const rows = res.sales || [];
       const body = $("recentBody");
       if (!rows.length) {
-        body.innerHTML = `<tr><td colspan="4"><div class="empty">No sales in the last 7 days.</div></td></tr>`;
+        body.innerHTML = `<tr><td colspan="5"><div class="empty">No sales in the last 7 days.</div></td></tr>`;
         return;
       }
       body.innerHTML = rows
@@ -135,6 +139,11 @@
             <td>${escapeHtml(s.product_name)}</td>
             <td class="num text-end">${s.quantity}</td>
             <td class="num text-end">${peso(s.quantity * s.unit_price)}</td>
+            <td class="text-end" style="white-space:nowrap">
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-undo-sale="${escapeHtml(s.id)}" title="Undo sale and restore stock" aria-label="Undo sale">
+                <i class="bi bi-arrow-counterclockwise"></i>
+              </button>
+            </td>
           </tr>`
         )
         .join("");
@@ -142,6 +151,26 @@
       toast(e.message);
     }
   }
+
+  $("recentBody").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-undo-sale]");
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const res = await api(`/api/sales/${encodeURIComponent(btn.dataset.undoSale)}`, { method: "DELETE" });
+      const item = products.find((p) => p.id === res.product_id);
+      if (item && typeof res.new_stock === "number") {
+        item.stock = res.new_stock;
+        renderGrid();
+        syncSelectedLabel();
+      }
+      toast(`Undid sale and restored ${res.restored_quantity} unit(s) to stock.`, "success");
+      await loadRecent();
+    } catch (err) {
+      toast(err.message);
+      btn.disabled = false;
+    }
+  });
 
   loadProducts();
   loadRecent();
