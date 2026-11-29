@@ -8,6 +8,7 @@ create table if not exists stores (
     owner_name  text,
     language    text        not null default 'en'
                             check (language in ('en', 'tl', 'ceb')),
+    avatar_url  text,
     created_at  timestamptz not null default now()
 );
 

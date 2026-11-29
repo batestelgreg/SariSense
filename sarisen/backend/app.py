@@ -70,6 +70,24 @@ limiter = Limiter(
 
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
 
+_DATA_URL_AVATAR_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$")
+_avatar_col_ready = False
+
+
+def _has_avatar_column() -> bool:
+    """Check once whether stores.avatar_url exists so deploys stay backwards-compatible."""
+    global _avatar_col_ready
+    if _avatar_col_ready:
+        return True
+    with db_cursor() as cur:
+        cur.execute(
+            "select 1 from information_schema.columns "
+            "where table_name = 'stores' and column_name = 'avatar_url'"
+        )
+        if cur.fetchone():
+            _avatar_col_ready = True
+            return True
+    return False
 _restock_cache: dict = {}
 _forecast_cache: dict = {}
 RESTOCK_TTL = 300        # 5 minutes
@@ -187,7 +205,9 @@ def register():
             "id": str(store_id),
             "name": store_name,
             "owner_name": owner_name,
+            "email": email,
             "language": language,
+            "avatar_url": "",
         },
     }), 201
 
@@ -198,11 +218,12 @@ def login():
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
 
+    avatar_sel = ", s.avatar_url" if _has_avatar_column() else ""
     with db_cursor() as cur:
         cur.execute(
-            """
-            select u.id as user_id, u.password_hash,
-                   s.id as store_id, s.name as store_name, s.owner_name, s.language
+            f"""
+            select u.id as user_id, u.email, u.password_hash,
+                   s.id as store_id, s.name as store_name, s.owner_name, s.language{avatar_sel}
             from users u
             join stores s on s.id = u.store_id
             where lower(u.email) = %s
@@ -220,20 +241,36 @@ def login():
             "id": str(row["store_id"]),
             "name": row["store_name"],
             "owner_name": row["owner_name"] or "",
+            "email": row["email"],
             "language": row["language"],
+            "avatar_url": row.get("avatar_url") or "",
         },
     })
+
+
+def _fetch_store_profile(store_id: str, user_id: str):
+    avatar_sel = ", s.avatar_url" if _has_avatar_column() else ""
+    with db_cursor() as cur:
+        cur.execute(
+            f"""
+            select s.id, s.name, s.owner_name, s.language, s.created_at{avatar_sel},
+                   u.email
+            from stores s
+            left join users u on u.id = %s and u.store_id = s.id
+            where s.id = %s
+            """,
+            (user_id, store_id),
+        )
+        store = cur.fetchone()
+    if store and "avatar_url" not in store:
+        store["avatar_url"] = ""
+    return store
 
 
 @app.get("/api/me")
 @require_auth
 def me():
-    with db_cursor() as cur:
-        cur.execute(
-            "select id, name, owner_name, language, created_at from stores where id = %s",
-            (g.store_id,),
-        )
-        store = cur.fetchone()
+    store = _fetch_store_profile(g.store_id, g.user_id)
     if not store:
         return bad("Store not found.", 404)
     return ok({"store": store})
@@ -263,20 +300,29 @@ def update_me():
         fields.append("language = %s")
         values.append(lang)
 
+    if "avatar_url" in data:
+        raw_avatar = (data["avatar_url"] or "").strip()
+        if raw_avatar:
+            if len(raw_avatar) > 65000 or not _DATA_URL_AVATAR_RE.match(raw_avatar):
+                return bad("Invalid profile photo format or size.")
+        if not _has_avatar_column():
+            return bad("Run the avatar_url SQL update in Supabase first to save profile photos.")
+        fields.append("avatar_url = %s")
+        values.append(raw_avatar or None)
+
     if not fields:
         return bad("Nothing to update.")
 
     values.append(g.store_id)
     with db_cursor(commit=True) as cur:
         cur.execute(
-            f"update stores set {', '.join(fields)} where id = %s "
-            "returning id, name, owner_name, language, created_at",
+            f"update stores set {', '.join(fields)} where id = %s returning id",
             values,
         )
-        store = cur.fetchone()
-    if not store:
-        return bad("Store not found.", 404)
-    return ok({"store": store})
+        if not cur.fetchone():
+            return bad("Store not found.", 404)
+
+    return ok({"store": _fetch_store_profile(g.store_id, g.user_id)})
 
 
 @app.post("/api/auth/password")
