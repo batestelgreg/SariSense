@@ -125,7 +125,35 @@ a { text-decoration: none; }
 .table-x td { padding: 11px 10px; border-bottom: 1px solid #f0f3f8; vertical-align: middle; }
 .table-x tr:last-child td { border-bottom: none; }
 .table-x tr:hover td { background: #fafbfe; }
+.table-x tr.row-link { cursor: pointer; }
+.table-x tr.row-link:hover td { background: var(--accent-soft); }
 .num { font-variant-numeric: tabular-nums; }
+
+/* ---------------- Segmented horizon pills ---------------- */
+.seg-group {
+  display: inline-flex;
+  background: #eef1f7;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.active {
+  background: #fff;
+  color: var(--navy);
+  box-shadow: 0 1px 3px rgba(16,24,40,.12);
+}
 
 /* ---------------- Badges ---------------- */
 .badge-x {
