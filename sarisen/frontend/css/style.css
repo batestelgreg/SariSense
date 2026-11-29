@@ -38,10 +38,12 @@ a { text-decoration: none; }
   flex: 0 0 236px;
   background: linear-gradient(180deg, var(--navy) 0%, var(--navy-2) 100%);
   color: #fff;
-  padding: 22px 14px;
+  padding: 22px 14px 14px;
   position: sticky;
   top: 0;
   height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 .brand {
@@ -72,9 +74,79 @@ a { text-decoration: none; }
 .nav-link-side .ico { width: 18px; text-align: center; opacity: .9; }
 
 .sidebar-foot {
-  position: absolute; bottom: 18px; left: 14px; right: 14px;
-  font-size: 11.5px; color: #8496b4;
+  position: relative;
+  margin-top: auto;
+  padding-top: 12px;
 }
+.profile-card {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 9px; border-radius: 12px;
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.09);
+}
+.profile-avatar {
+  width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%;
+  background: var(--accent); color: #062a2a;
+  display: grid; place-items: center;
+  font-weight: 800; font-size: 12.5px; letter-spacing: .3px;
+}
+.profile-info { flex: 1; min-width: 0; }
+.profile-name {
+  font-size: 12.8px; font-weight: 600; color: #eef3fb;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.profile-sub {
+  font-size: 11px; color: #9cb0d1; margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.profile-gear {
+  width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%;
+  border: none; background: rgba(255,255,255,.10); color: #dbe4f3;
+  display: grid; place-items: center; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.profile-gear:hover { background: rgba(255,255,255,.22); color: #fff; }
+.profile-menu {
+  position: absolute; bottom: calc(100% + 8px); left: 0; right: 0;
+  background: #142442; border: 1px solid rgba(255,255,255,.14);
+  border-radius: 12px; padding: 6px;
+  box-shadow: 0 18px 36px -12px rgba(0,0,0,.55);
+  display: none; z-index: 60;
+}
+.profile-menu.open { display: block; }
+.profile-menu button {
+  width: 100%; display: flex; align-items: center; gap: 9px;
+  padding: 9px 10px; border: none; background: transparent;
+  color: #e2eaf6; font-size: 13px; font-weight: 500;
+  border-radius: 8px; cursor: pointer; text-align: left;
+}
+.profile-menu button:hover { background: rgba(255,255,255,.10); }
+.profile-menu button.danger { color: #fca5a5; }
+.profile-menu button.danger:hover { background: rgba(220,38,38,.20); }
+
+/* ---------------- Settings modal ---------------- */
+.ss-backdrop {
+  position: fixed; inset: 0; z-index: 1055;
+  background: rgba(16, 24, 40, .52);
+  display: none; place-items: center; padding: 16px;
+}
+.ss-backdrop.open { display: grid; }
+.ss-dialog {
+  width: 100%; max-width: 440px; background: #fff;
+  border-radius: 16px; box-shadow: 0 24px 60px -15px rgba(16,24,40,.45);
+  overflow: hidden;
+}
+.ss-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-bottom: 1px solid var(--line);
+}
+.ss-head h5 { margin: 0; font-size: 16.5px; font-weight: 700; }
+.ss-close {
+  border: none; background: transparent; color: var(--muted);
+  font-size: 20px; line-height: 1; padding: 4px 6px; cursor: pointer;
+}
+.ss-close:hover { color: var(--ink); }
+.ss-body { padding: 18px 20px 20px; }
 
 .main { flex: 1; min-width: 0; padding: 26px 30px 90px; }
 

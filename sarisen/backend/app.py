@@ -183,7 +183,12 @@ def register():
 
     return ok({
         "token": make_token(user_id, store_id),
-        "store": {"id": str(store_id), "name": store_name, "language": language},
+        "store": {
+            "id": str(store_id),
+            "name": store_name,
+            "owner_name": owner_name,
+            "language": language,
+        },
     }), 201
 
 
@@ -197,7 +202,7 @@ def login():
         cur.execute(
             """
             select u.id as user_id, u.password_hash,
-                   s.id as store_id, s.name as store_name, s.language
+                   s.id as store_id, s.name as store_name, s.owner_name, s.language
             from users u
             join stores s on s.id = u.store_id
             where lower(u.email) = %s
@@ -214,6 +219,7 @@ def login():
         "store": {
             "id": str(row["store_id"]),
             "name": row["store_name"],
+            "owner_name": row["owner_name"] or "",
             "language": row["language"],
         },
     })
@@ -231,6 +237,74 @@ def me():
     if not store:
         return bad("Store not found.", 404)
     return ok({"store": store})
+
+
+@app.patch("/api/me")
+@require_auth
+def update_me():
+    data = request.get_json(silent=True) or {}
+    fields, values = [], []
+
+    if "name" in data and data["name"] is not None:
+        name = str(data["name"]).strip()
+        if len(name) < 2:
+            return bad("Store name must be at least 2 characters.")
+        fields.append("name = %s")
+        values.append(name)
+
+    if "owner_name" in data and data["owner_name"] is not None:
+        fields.append("owner_name = %s")
+        values.append(str(data["owner_name"]).strip())
+
+    if "language" in data and data["language"] is not None:
+        lang = str(data["language"]).strip().lower()
+        if lang not in ("en", "tl", "ceb"):
+            return bad("Language must be English, Tagalog, or Cebuano.")
+        fields.append("language = %s")
+        values.append(lang)
+
+    if not fields:
+        return bad("Nothing to update.")
+
+    values.append(g.store_id)
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            f"update stores set {', '.join(fields)} where id = %s "
+            "returning id, name, owner_name, language, created_at",
+            values,
+        )
+        store = cur.fetchone()
+    if not store:
+        return bad("Store not found.", 404)
+    return ok({"store": store})
+
+
+@app.post("/api/auth/password")
+@require_auth
+def change_password():
+    data = request.get_json(silent=True) or {}
+    current_pw = data.get("current_password") or ""
+    new_pw = data.get("new_password") or ""
+
+    if not current_pw:
+        return bad("Current password is required.")
+    if len(new_pw) < 6:
+        return bad("New password must be at least 6 characters.")
+    if new_pw == current_pw:
+        return bad("New password must be different from your current password.")
+
+    with db_cursor(commit=True) as cur:
+        cur.execute("select password_hash from users where id = %s", (g.user_id,))
+        user = cur.fetchone()
+        if not user or not verify_password(current_pw, user["password_hash"]):
+            return bad("Current password is incorrect.")
+
+        cur.execute(
+            "update users set password_hash = %s where id = %s",
+            (hash_password(new_pw), g.user_id),
+        )
+
+    return ok({"updated": True})
 
 
 # ---------------------------------------------------------------------
