@@ -57,6 +57,7 @@ function requireLogin() {
 }
 
 function logout() {
+  sessionStorage.removeItem("sarisen_sidebar_hover");
   Token.clear();
   location.href = "index.html";
 }
@@ -595,6 +596,7 @@ function paintChrome() {
   const sidebar = document.querySelector(".sidebar");
   if (sidebar && !sidebar.dataset.railInit) {
     sidebar.dataset.railInit = "1";
+    const HOVER_KEY = "sarisen_sidebar_hover";
     const brandText = sidebar.querySelector(".brand > div:not(.brand-mark)");
     if (brandText) brandText.classList.add("brand-text");
 
@@ -610,16 +612,47 @@ function paintChrome() {
         }
         if (labelText && !link.title) link.title = labelText;
       }
+      link.addEventListener("click", () => {
+        if (window.innerWidth >= 992 && sidebar.classList.contains("is-open")) {
+          sessionStorage.setItem(HOVER_KEY, "1");
+        }
+      });
     });
 
+    // Preserve expanded state seamlessly across page navigations while cursor remains inside.
+    if (window.innerWidth >= 992 && sessionStorage.getItem(HOVER_KEY) === "1") {
+      sidebar.classList.add("no-anim", "is-open");
+      void sidebar.offsetWidth;
+      requestAnimationFrame(() => sidebar.classList.remove("no-anim"));
+
+      const onDocMove = (e) => {
+        if (!sidebar.contains(e.target) && !sidebar.classList.contains("is-locked")) {
+          sidebar.classList.remove("is-open");
+          sessionStorage.removeItem(HOVER_KEY);
+        }
+        document.removeEventListener("mousemove", onDocMove);
+      };
+      document.addEventListener("mousemove", onDocMove, { once: true });
+    }
+
+    let closeTimer = null;
     sidebar.addEventListener("mouseover", (e) => {
       if (window.innerWidth < 992) return;
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
       if (e.target.closest(".brand, .nav-link-side, .sidebar-foot")) {
         sidebar.classList.add("is-open");
+        sessionStorage.setItem(HOVER_KEY, "1");
       }
     });
     sidebar.addEventListener("mouseleave", () => {
-      sidebar.classList.remove("is-open");
+      if (closeTimer) clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        sidebar.classList.remove("is-open");
+        sessionStorage.removeItem(HOVER_KEY);
+      }, 90);
     });
   }
 
