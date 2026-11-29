@@ -87,9 +87,10 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { top: 4, right: 2, bottom: 0, left: 0 } },
         interaction: { mode: "index", intersect: false },
         plugins: {
-          legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 12 } } },
+          legend: { position: "bottom", labels: { boxWidth: 12, padding: 12, font: { size: 12 } } },
           tooltip: {
             callbacks: {
               label: (c) =>

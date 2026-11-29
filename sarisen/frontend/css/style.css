@@ -99,6 +99,19 @@ a { text-decoration: none; }
 }
 .card-x h2 .hint { font-size: 12px; font-weight: 400; color: var(--muted); }
 
+.chart-fill {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 290px;
+  width: 100%;
+}
+.chart-fill > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
