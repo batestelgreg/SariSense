@@ -1,6 +1,4 @@
-/* ==================================================================
-   SariSense UI
-   ================================================================== */
+/* Core UI styles for SariSense. */
 :root {
   --navy:   #1F3864;
   --navy-2: #16294b;
@@ -30,7 +28,7 @@ body {
 
 a { text-decoration: none; }
 
-/* ---------------- Layout ---------------- */
+/* Layout styles. */
 .app { display: flex; min-height: 100vh; padding-left: 72px; }
 
 .sidebar {
@@ -259,7 +257,7 @@ a { text-decoration: none; }
 .pop-item.danger:hover { background: #fee2e2; color: #b91c1c; }
 .pop-divider { height: 1px; background: var(--line); margin: 5px 6px; }
 
-/* ---------------- Settings modal ---------------- */
+/* Settings modal styles. */
 .ss-backdrop {
   position: fixed; inset: 0; z-index: 1055;
   background: rgba(16, 24, 40, .52);
@@ -297,7 +295,7 @@ a { text-decoration: none; }
 .page-title { font-size: 24px; font-weight: 700; margin: 0; letter-spacing: -.3px; }
 .page-sub   { color: var(--muted); font-size: 13.5px; margin: 3px 0 0; }
 
-/* ---------------- Cards ---------------- */
+/* Card containers. */
 .card-x {
   background: #fff;
   border: 1px solid var(--line);
@@ -340,7 +338,7 @@ a { text-decoration: none; }
 .kpi.accent { background: linear-gradient(135deg, var(--navy), #2a4a80); color: #fff; border: none; }
 .kpi.accent .label, .kpi.accent .foot { color: #b9c8e4; }
 
-/* ---------------- Tables ---------------- */
+/* Data tables and scrollable containers. */
 .table-x { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table-x th {
   text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px;
@@ -383,7 +381,7 @@ a { text-decoration: none; }
 }
 .list-scroll .alert-item:last-child { margin-bottom: 0; }
 
-/* ---------------- Segmented horizon pills ---------------- */
+/* Segmented horizon buttons. */
 .seg-group {
   display: inline-flex;
   background: #eef1f7;
@@ -409,7 +407,7 @@ a { text-decoration: none; }
   box-shadow: 0 1px 3px rgba(16,24,40,.12);
 }
 
-/* ---------------- Badges ---------------- */
+/* Status badges. */
 .badge-x {
   display: inline-block; font-size: 11.5px; font-weight: 700;
   padding: 3px 9px; border-radius: 999px; letter-spacing: .2px;
@@ -420,7 +418,7 @@ a { text-decoration: none; }
 .bg-low      { background: #dcfce7; color: #15803d; }
 .bg-info-x   { background: var(--accent-soft); color: #0b7c7c; }
 
-/* ---------------- Buttons ---------------- */
+/* Button styles. */
 .btn-x {
   border: none; border-radius: 10px; font-weight: 600; font-size: 14px;
   padding: 10px 16px; cursor: pointer; transition: filter .15s, transform .05s;
@@ -435,7 +433,7 @@ a { text-decoration: none; }
 .btn-sm-x { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
 .btn-xs-x { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
 
-/* ---------------- Forms ---------------- */
+/* Form inputs and labels. */
 .input-x {
   width: 100%; padding: 11px 13px; font-size: 14.5px;
   border: 1.5px solid var(--line); border-radius: 10px;
@@ -444,7 +442,7 @@ a { text-decoration: none; }
 .input-x:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(14,159,159,.15); }
 .label-x { font-size: 13px; font-weight: 600; color: #344054; margin-bottom: 6px; display: block; }
 
-/* ---------------- Auth screen ---------------- */
+/* Login and registration screen styles. */
 .auth-wrap {
   min-height: 100vh; display: grid; place-items: center; padding: 24px;
   background:
@@ -473,7 +471,7 @@ a { text-decoration: none; }
 }
 .auth-tab.active { background: #fff; color: var(--navy); box-shadow: 0 1px 4px rgba(16,24,40,.12); }
 
-/* ---------------- Assistant chat ---------------- */
+/* Dashboard quick assistant chat styles. */
 .chat-box {
   height: 260px; overflow-y: auto; background: #f8fafc;
   border: 1px solid var(--line); border-radius: 12px; padding: 12px;
@@ -484,7 +482,7 @@ a { text-decoration: none; }
 .msg.bot  { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 .msg.typing { color: var(--muted); font-style: italic; }
 
-/* ---------------- Alerts ---------------- */
+/* Anomaly alert cards and forecast highlight banner. */
 .alert-item {
   display: flex; gap: 14px; align-items: flex-start;
   padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px;
@@ -510,7 +508,7 @@ a { text-decoration: none; }
 .alert-title { font-weight: 700; font-size: 14.5px; }
 .alert-meta  { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 
-/* ---------------- Product grid (sales page) ---------------- */
+/* Product grid on the sales page. */
 .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px; }
 .prod-btn {
   border: 1.5px solid var(--line); background: #fff; border-radius: 12px;
@@ -522,10 +520,10 @@ a { text-decoration: none; }
 .prod-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .prod-price { font-weight: 700; color: var(--navy); font-size: 14px; margin-top: 6px; }
 
-/* ---------------- Empty state ---------------- */
+/* Empty state message. */
 .empty { text-align: center; color: var(--muted); padding: 34px 10px; font-size: 14px; }
 
-/* ---------------- Full AI Assistant workspace ---------------- */
+/* Full AI Assistant workspace layout. */
 .assistant-shell {
   display: grid;
   grid-template-columns: 270px 1fr;
@@ -609,7 +607,7 @@ a { text-decoration: none; }
 .mobile-topbar { display: none; }
 .mobile-backdrop { display: none; }
 
-/* ---------------- Responsive (mobile topbar + floating burger drawer) ---------------- */
+/* Responsive mobile topbar and floating drawer styles. */
 @media (max-width: 991.98px) {
   .app { padding-left: 0; }
   .main { padding: 14px 16px 28px; }

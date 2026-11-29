@@ -1,6 +1,4 @@
-/* ==================================================================
-   Shared API client + auth helpers
-   ================================================================== */
+/* Shared API client and authentication helpers. */
 
 const API_BASE = (window.SARISENSE_API || "http://127.0.0.1:5000").replace(/\/$/, "");
 
@@ -63,7 +61,7 @@ function logout() {
   location.href = "index.html";
 }
 
-/* ---------------- formatting helpers ---------------- */
+/* Formatting helpers. */
 const peso = (n) =>
   "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

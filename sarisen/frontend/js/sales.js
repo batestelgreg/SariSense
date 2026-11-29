@@ -1,6 +1,4 @@
-/* ==================================================================
-   Sales page: tap-to-sell POS grid + recent transactions
-   ================================================================== */
+/* Sales page script for tap-to-sell recording and recent transactions. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();
