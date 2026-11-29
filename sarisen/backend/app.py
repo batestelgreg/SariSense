@@ -555,7 +555,15 @@ def create_sale():
         )
 
     _invalidate_store_caches(g.store_id)
-    return ok({"sale": sale}), 201
+
+    payload = {"sale": sale}
+    try:
+        payload["new_alerts"] = _scan_product_anomalies(g.store_id, str(product_id), lookback=30)
+        payload["unverified_alerts"] = _unverified_alert_count(g.store_id)
+    except Exception as exc:                       # noqa: BLE001
+        app.logger.warning("Auto anomaly scan skipped: %s", exc)
+
+    return ok(payload), 201
 
 
 @app.get("/api/sales")
@@ -810,8 +818,8 @@ def _store_snapshot(store_id: str) -> dict:
 
         cur.execute(
             """
-            select a.alert_date, a.severity, a.message, a.is_verified,
-                   p.name as product_name
+            select a.id, a.product_id, a.alert_date, a.severity, a.message,
+                   a.is_verified, p.name as product_name
             from alerts a
             left join products p on p.id = a.product_id
             where a.store_id = %s
@@ -828,6 +836,13 @@ def _store_snapshot(store_id: str) -> dict:
         )
         unverified_alerts = cur.fetchone()["n"]
 
+        cur.execute(
+            "select language from stores where id = %s",
+            (store_id,),
+        )
+        lang_row = cur.fetchone()
+        store_language = (lang_row["language"] if lang_row and lang_row.get("language") else "en")
+
     return {
         "today": today_stats,
         "week": week_stats,
@@ -835,6 +850,7 @@ def _store_snapshot(store_id: str) -> dict:
         "low_stock": low_stock,
         "recent_alerts": recent_alerts,
         "unverified_alerts": unverified_alerts,
+        "language": store_language,
     }
 
 
@@ -878,6 +894,7 @@ def dashboard():
         "trend": trend,
         "top_products": snap["top_products"],
         "low_stock": snap["low_stock"],
+        "recent_alerts": snap["recent_alerts"],
         "unverified_alerts": snap["unverified_alerts"],
         "restock": restock_payload["summary"],
         "model": model_info(),
@@ -896,6 +913,39 @@ def _unverified_alert_count(store_id: str) -> int:
         return int(cur.fetchone()["n"])
 
 
+def _upsert_anomalies(store_id: str, findings: list) -> int:
+    """Insert newly detected anomalies (deduped) and return how many were added."""
+    if not findings:
+        return 0
+    inserted = 0
+    with db_cursor(commit=True) as cur:
+        for anomaly in findings:
+            cur.execute(
+                """
+                insert into alerts
+                    (store_id, product_id, alert_date, severity, message)
+                values (%s,%s,%s,%s,%s)
+                on conflict (product_id, alert_date, message) do nothing
+                returning id
+                """,
+                (store_id, anomaly["product_id"], anomaly["date"],
+                 anomaly["severity"], anomaly["message"]),
+            )
+            if cur.fetchone():
+                inserted += 1
+    return inserted
+
+
+def _scan_product_anomalies(store_id: str, product_id: str, lookback: int = 30) -> int:
+    """Run IsolationForest on one product's 120-day series and store new alerts."""
+    series = _product_series(store_id, product_id, days=120)
+    findings = [
+        {"product_id": str(product_id), **anomaly}
+        for anomaly in detect_anomalies(series, lookback=lookback)
+    ]
+    return _upsert_anomalies(store_id, findings)
+
+
 @app.get("/api/alerts/count")
 @require_auth
 def alerts_count():
@@ -905,27 +955,42 @@ def alerts_count():
 @app.get("/api/alerts")
 @require_auth
 def alerts():
-    """Recompute anomalies for the most active products, then return them."""
+    """Recompute anomalies across active products in one batched query, then return them."""
     with db_cursor() as cur:
         cur.execute(
             """
-            select p.id, p.name,
-                   coalesce(sum(s.quantity), 0)::int as units
-            from products p
-            left join sales s
-                   on s.product_id = p.id and s.sold_at >= %s
-            where p.store_id = %s and p.is_active = true
-            group by p.id, p.name
-            order by units desc
-            limit 8
+            select id, name
+            from products
+            where store_id = %s and is_active = true
+            order by name
+            limit 50
             """,
-            (date.today() - timedelta(days=30), g.store_id),
+            (g.store_id,),
         )
         products = cur.fetchall()
 
+        cur.execute(
+            """
+            select product_id, sold_at, sum(quantity)::int as quantity
+            from sales
+            where store_id = %s and sold_at >= %s
+            group by product_id, sold_at
+            order by sold_at
+            """,
+            (g.store_id, date.today() - timedelta(days=120)),
+        )
+        sales_rows = cur.fetchall()
+
+    by_product = defaultdict(list)
+    for row in sales_rows:
+        by_product[row["product_id"]].append(row)
+
     found = []
     for product in products:
-        series = _product_series(g.store_id, product["id"], days=120)
+        rows = by_product.get(product["id"])
+        if not rows:
+            continue
+        series = build_series(rows, days=120)
         for anomaly in detect_anomalies(series, lookback=30):
             found.append({
                 "product_id": str(product["id"]),
@@ -934,20 +999,7 @@ def alerts():
             })
 
     found.sort(key=lambda a: (a["severity"] != "high", a["date"]), reverse=False)
-
-    if found:
-        with db_cursor(commit=True) as cur:
-            for anomaly in found:
-                cur.execute(
-                    """
-                    insert into alerts
-                        (store_id, product_id, alert_date, severity, message)
-                    values (%s,%s,%s,%s,%s)
-                    on conflict (product_id, alert_date, message) do nothing
-                    """,
-                    (g.store_id, anomaly["product_id"], anomaly["date"],
-                     anomaly["severity"], anomaly["message"]),
-                )
+    _upsert_anomalies(g.store_id, found)
 
     with db_cursor() as cur:
         cur.execute(
@@ -1009,12 +1061,19 @@ def _get_gemini():
     return _gemini_client
 
 
+_LANG_NAMES = {
+    "en": "English",
+    "tl": "Tagalog",
+    "ceb": "Cebuano (Bisaya)",
+}
+
 SYSTEM_PROMPT = (
     "You are SariSense, a friendly assistant for a Filipino sari-sari "
     "store owner. Answer ONLY using the STORE DATA provided. "
     "Reply in the same language the owner used (Tagalog, Cebuano, or "
-    "English). Be short, practical and specific with numbers. "
-    "If the data does not contain the answer, say so plainly."
+    "English). If the owner's question is short, mixed, or language-neutral, "
+    "reply in the store's PREFERRED LANGUAGE. Be short, practical and specific "
+    "with numbers. If the data does not contain the answer, say so plainly."
 )
 
 # Errors worth retrying: Google is busy, not our fault.
@@ -1055,7 +1114,7 @@ def _build_configs(types):
     return configs
 
 
-def _gemini_answer(context: str, question: str, history=None):
+def _gemini_answer(context: str, question: str, history=None, preferred_lang: str = "en"):
     """Ask Gemini. Returns the answer text, or None to use the fallback."""
     client = _get_gemini()
     if client is None:
@@ -1063,7 +1122,8 @@ def _gemini_answer(context: str, question: str, history=None):
 
     from google.genai import types
 
-    parts = [f"STORE DATA\n{context}"]
+    lang_label = _LANG_NAMES.get(preferred_lang, "English")
+    parts = [f"PREFERRED LANGUAGE\n{lang_label}", f"STORE DATA\n{context}"]
     if history:
         turns = "\n".join(
             f"{'Owner' if m['role'] == 'user' else 'SariSense'}: {m['content'][:400]}"
@@ -1097,7 +1157,7 @@ def _gemini_answer(context: str, question: str, history=None):
 
 
 
-def _assistant_context(store_id: str) -> str:
+def _assistant_context(store_id: str):
     restock_payload = _restock_cached(store_id, 7)
     snap = _store_snapshot(store_id)
     items = restock_payload["items"][:10]
@@ -1147,10 +1207,24 @@ def _assistant_context(store_id: str) -> str:
     else:
         lines.append("Anomaly alerts: none recorded.")
 
-    return "\n".join(lines)
+    return "\n".join(lines), snap.get("language", "en")
 
 
-def _fallback_answer(context: str) -> str:
+def _fallback_answer(context: str, preferred_lang: str = "en") -> str:
+    if preferred_lang == "ceb":
+        return (
+            "Mao ni ang pinakabag-ong restock summary base sa imong sales data:\n\n"
+            + context
+            + "\n\nTip: unaha og palit ang mga item nga critical kay hapit na mahurot "
+            "sa dili pa moabot ang sunod nga delivery."
+        )
+    if preferred_lang == "tl":
+        return (
+            "Narito ang pinakabagong restock summary batay sa iyong sales data:\n\n"
+            + context
+            + "\n\nTip: unahin bilhin ang mga item na critical dahil malapit na itong "
+            "maubos bago ang susunod na delivery."
+        )
     return (
         "Here is the current restocking summary from your sales data:\n\n" + context +
         "\n\nTip: items marked critical should be bought first because they may run out "
@@ -1309,12 +1383,12 @@ def assistant():
             )
             history = list(reversed(cur.fetchall()))
 
-    context = _assistant_context(g.store_id)
-    gemini_reply = _gemini_answer(context, question, history=history)
+    context, preferred_lang = _assistant_context(g.store_id)
+    gemini_reply = _gemini_answer(context, question, history=history, preferred_lang=preferred_lang)
     if gemini_reply:
         answer, source = gemini_reply, "gemini"
     else:
-        answer = _fallback_answer(context)
+        answer = _fallback_answer(context, preferred_lang=preferred_lang)
         source = "fallback" if _get_gemini() else "rules"
 
     if should_save:

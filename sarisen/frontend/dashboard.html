@@ -42,7 +42,7 @@
         <h1 class="page-title">Dashboard</h1>
         <p class="page-sub">
           Forecasts and restock priorities for <strong data-store-name>My Store</strong>
-          <span id="alertBadge" class="badge-x bg-critical" style="display:none;margin-left:6px"></span>
+          <a id="alertBadge" href="alerts.html" class="badge-x bg-critical" style="display:none;margin-left:6px;text-decoration:none" title="View anomaly alerts"></a>
         </p>
       </div>
       <div class="d-flex gap-2 align-items-center">
@@ -157,7 +157,7 @@
           </div>
         </div>
 
-        <div class="card-x flex-grow-1">
+        <div class="card-x">
           <h2>
             Low stock <span class="hint">&le; 5 left</span>
             <a href="inventory.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">Restock &rarr;</a>
@@ -169,6 +169,16 @@
                 <tr><td colspan="2"><div class="empty">Loading…</div></td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <div class="card-x flex-grow-1">
+          <h2>
+            Recent alerts
+            <a href="alerts.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">View all &rarr;</a>
+          </h2>
+          <div id="recentAlertsBody">
+            <div class="empty" style="padding:18px 8px">Loading…</div>
           </div>
         </div>
       </div>
