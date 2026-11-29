@@ -234,6 +234,7 @@
   /* ---------------- assistant ---------------- */
   const chat = $("chatBox");
   const input = $("chatInput");
+  let quickSessionId = null;
 
   function bubble(text, who) {
     const el = document.createElement("div");
@@ -248,9 +249,17 @@
     bubble(question, "user");
     const typing = bubble("SariSense is thinking…", "bot typing");
     try {
-      const res = await api("/api/assistant", { method: "POST", body: { question } });
+      const body = quickSessionId
+        ? { question, session_id: quickSessionId }
+        : { question, save: true };
+      const res = await api("/api/assistant", { method: "POST", body });
       typing.remove();
       bubble(res.answer, "bot");
+      if (res.session_id) {
+        quickSessionId = res.session_id;
+        const link = $("fullChatLink");
+        if (link) link.href = `assistant.html?session=${encodeURIComponent(quickSessionId)}`;
+      }
     } catch (e) {
       typing.remove();
       bubble("Sorry, something went wrong: " + e.message, "bot");

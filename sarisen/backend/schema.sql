@@ -105,3 +105,34 @@ select
     sum(s.quantity * s.unit_price) as revenue
 from sales s
 group by s.store_id, s.product_id, s.sold_at;
+
+
+-- 6. CHAT_SESSIONS  (persistent AI assistant conversations per store)
+create table if not exists chat_sessions (
+    id         uuid        primary key default gen_random_uuid(),
+    store_id   uuid        not null references stores(id) on delete cascade,
+    title      text        not null default 'New chat' check (length(trim(title)) > 0),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+
+-- 7. CHAT_MESSAGES  (ordered turns inside a chat session)
+create table if not exists chat_messages (
+    id         bigserial   primary key,
+    session_id uuid        not null references chat_sessions(id) on delete cascade,
+    store_id   uuid        not null references stores(id) on delete cascade,
+    role       text        not null check (role in ('user', 'assistant')),
+    content    text        not null,
+    source     text        not null default 'gemini'
+                           check (source in ('gemini', 'fallback', 'rules')),
+    created_at timestamptz not null default now()
+);
+
+-- Assistant history sidebar: newest conversations per store
+create index if not exists idx_chat_sessions_store_updated
+    on chat_sessions (store_id, updated_at desc);
+
+-- Assistant thread: messages for a session in chronological order
+create index if not exists idx_chat_messages_session_id
+    on chat_messages (session_id, id asc);
