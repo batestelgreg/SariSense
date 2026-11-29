@@ -134,7 +134,7 @@
   /* ---------------- restock list ---------------- */
   function renderRestock(payload) {
     const body = $("restockBody");
-    const items = payload.items.slice(0, 10);
+    const items = payload.items || [];
 
     if (!items.length) {
       body.innerHTML = `<tr><td colspan="7"><div class="empty">Add products and record sales to get recommendations.</div></td></tr>`;
