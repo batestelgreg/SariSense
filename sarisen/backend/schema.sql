@@ -137,3 +137,23 @@ create index if not exists idx_chat_sessions_store_updated
 -- Assistant thread: messages for a session in chronological order
 create index if not exists idx_chat_messages_session_id
     on chat_messages (session_id, id asc);
+
+-- Security lockdown: enable Row-Level Security on all tables and revoke direct
+-- Supabase PostgREST access from anon/authenticated roles (Flask uses owner role).
+alter table stores        enable row level security;
+alter table users         enable row level security;
+alter table products      enable row level security;
+alter table sales         enable row level security;
+alter table alerts        enable row level security;
+alter table chat_sessions enable row level security;
+alter table chat_messages enable row level security;
+
+do $$
+begin
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+        revoke all on all tables in schema public from anon;
+    end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then
+        revoke all on all tables in schema public from authenticated;
+    end if;
+end $$;

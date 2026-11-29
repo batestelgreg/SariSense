@@ -253,7 +253,7 @@
     const el = $("modelInfo");
     if (!el) return;
     if (!model?.loaded) {
-      el.textContent = "Model: naive fallback (run python -m ml.train)";
+      el.textContent = "Model: baseline forecast mode";
       return;
     }
     el.textContent = `Model: ${model.model} · MAPE ${model.mape}% · trained ${model.trained_at?.slice(0, 10)}`;
