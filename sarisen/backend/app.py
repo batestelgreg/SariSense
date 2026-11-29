@@ -111,6 +111,7 @@ def bad(message: str, status: int = 400):
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 
 def _product_series(store_id: str, product_id: str, days: int = 120):
@@ -238,14 +239,16 @@ def me():
 @app.get("/api/products")
 @require_auth
 def list_products():
+    include_inactive = request.args.get("include_inactive", "").lower() in ("1", "true", "yes")
+    active_filter = "" if include_inactive else "and is_active = true"
     with db_cursor() as cur:
         cur.execute(
-            """
+            f"""
             select id, name, category, cost_price, sell_price, stock,
                    lead_time_days, is_active, created_at
             from products
-            where store_id = %s and is_active = true
-            order by name
+            where store_id = %s {active_filter}
+            order by is_active desc, name
             """,
             (g.store_id,),
         )
@@ -278,7 +281,7 @@ def create_product():
             insert into products
                 (store_id, name, category, cost_price, sell_price, stock, lead_time_days)
             values (%s,%s,%s,%s,%s,%s,%s)
-            returning id, name, category, cost_price, sell_price, stock, lead_time_days
+            returning id, name, category, cost_price, sell_price, stock, lead_time_days, is_active, created_at
             """,
             (g.store_id, name, (data.get("category") or "General").strip(),
              cost, sell, stock, lead),
@@ -292,17 +295,57 @@ def create_product():
 @app.patch("/api/products/<product_id>")
 @require_auth
 def update_product(product_id):
+    if not _UUID_RE.match(product_id):
+        return bad("Product not found.", 404)
+
     data = request.get_json(silent=True) or {}
     fields, values = [], []
 
+    if "name" in data and data["name"] is not None:
+        name = str(data["name"]).strip()
+        if len(name) < 2:
+            return bad("Product name must be at least 2 characters.")
+        fields.append("name = %s")
+        values.append(name)
+
+    if "category" in data and data["category"] is not None:
+        category = str(data["category"]).strip() or "General"
+        fields.append("category = %s")
+        values.append(category)
+
     for column, cast in (
-        ("name", str), ("category", str),
-        ("cost_price", float), ("sell_price", float),
-        ("stock", int), ("lead_time_days", int),
+        ("cost_price", float),
+        ("sell_price", float),
+        ("stock", int),
+        ("lead_time_days", int),
     ):
         if column in data and data[column] is not None:
+            try:
+                val = cast(data[column])
+            except (TypeError, ValueError):
+                return bad(f"{column.replace('_', ' ').capitalize()} must be a number.")
+            if val < 0:
+                return bad("Values cannot be negative.")
             fields.append(f"{column} = %s")
-            values.append(cast(data[column]))
+            values.append(val)
+
+    if "add_stock" in data and data["add_stock"] is not None:
+        if "stock" in data and data["stock"] is not None:
+            return bad("Specify either stock or add_stock, not both.")
+        try:
+            delta = int(data["add_stock"])
+        except (TypeError, ValueError):
+            return bad("Restock quantity must be a whole number.")
+        if delta <= 0:
+            return bad("Restock quantity must be greater than zero.")
+        fields.append("stock = stock + %s")
+        values.append(delta)
+
+    if "is_active" in data and data["is_active"] is not None:
+        if not isinstance(data["is_active"], bool):
+            return bad("is_active must be true or false.")
+        fields.append("is_active = %s")
+        values.append(data["is_active"])
 
     if not fields:
         return bad("Nothing to update.")
@@ -311,22 +354,28 @@ def update_product(product_id):
     with db_cursor(commit=True) as cur:
         cur.execute(
             f"update products set {', '.join(fields)} "
-            "where id = %s and store_id = %s returning id",
+            "where id = %s and store_id = %s "
+            "returning id, name, category, cost_price, sell_price, stock, lead_time_days, is_active, created_at",
             values,
         )
-        if not cur.fetchone():
+        product = cur.fetchone()
+        if not product:
             return bad("Product not found.", 404)
 
     _invalidate_store_caches(g.store_id)
-    return ok({"updated": True})
+    return ok({"updated": True, "product": product})
 
 
 @app.delete("/api/products/<product_id>")
 @require_auth
 def delete_product(product_id):
+    if not _UUID_RE.match(product_id):
+        return bad("Product not found.", 404)
+
     with db_cursor(commit=True) as cur:
         cur.execute(
-            "update products set is_active = false where id = %s and store_id = %s returning id",
+            "update products set is_active = false "
+            "where id = %s and store_id = %s and is_active = true returning id",
             (product_id, g.store_id),
         )
         if not cur.fetchone():
@@ -349,7 +398,7 @@ def create_sale():
     except (TypeError, ValueError):
         return bad("Quantity must be a whole number.")
 
-    if not product_id:
+    if not product_id or not _UUID_RE.match(str(product_id)):
         return bad("Product is required.")
     if quantity <= 0:
         return bad("Quantity must be greater than zero.")
@@ -362,7 +411,7 @@ def create_sale():
 
     with db_cursor(commit=True) as cur:
         cur.execute(
-            "select sell_price, stock from products where id = %s and store_id = %s",
+            "select sell_price, stock from products where id = %s and store_id = %s and is_active = true",
             (product_id, g.store_id),
         )
         product = cur.fetchone()
@@ -528,9 +577,6 @@ def restock():
         horizon = 7
     horizon = 7 if horizon not in (7, 14, 30) else horizon
     return ok(_restock_cached(g.store_id, horizon))
-
-
-_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 
 @app.get("/api/forecast/<product_id>")
