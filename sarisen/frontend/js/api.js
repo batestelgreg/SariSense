@@ -101,36 +101,56 @@ function toast(message, type = "danger") {
   setTimeout(() => el.remove(), 3800);
 }
 
-/** Auto-scroll any table list once it exceeds 10 data rows. */
-function initTableAutoScroll(maxRows = 10) {
-  const sync = (table) => {
-    const tbody = table.tBodies[0];
-    const wrap = table.closest(".table-responsive");
-    if (!tbody || !wrap) return;
-
-    const rows = Array.from(tbody.rows).filter((r) => !r.querySelector(".empty"));
-    if (rows.length <= maxRows) {
+/** Auto-scroll any table or list container once it exceeds `maxRows` items. */
+function observeAutoScroll(target, wrap, getItems, getHeadHeight, maxRows = 10) {
+  const sync = () => {
+    const items = getItems();
+    if (items.length <= maxRows) {
       wrap.style.maxHeight = "";
+      wrap.style.removeProperty("--scroll-max");
       wrap.classList.remove("is-scrollable");
       return;
     }
 
     requestAnimationFrame(() => {
-      const headH = table.tHead ? table.tHead.getBoundingClientRect().height : 0;
-      let rowsH = 0;
-      for (let i = 0; i < maxRows; i++) rowsH += rows[i].getBoundingClientRect().height;
-      if (rowsH > 0) {
-        wrap.style.maxHeight = `${Math.ceil(headH + rowsH)}px`;
+      const headH = getHeadHeight();
+      const span = items[maxRows - 1].getBoundingClientRect().bottom - items[0].getBoundingClientRect().top;
+      if (span > 0) {
+        const px = `${Math.ceil(headH + span)}px`;
+        wrap.style.setProperty("--scroll-max", px);
+        if (!wrap.classList.contains("list-scroll")) wrap.style.maxHeight = px;
         wrap.classList.add("is-scrollable");
       }
     });
   };
 
+  new MutationObserver(sync).observe(target, { childList: true });
+  sync();
+}
+
+function initTableAutoScroll(maxRows = 10) {
   document.querySelectorAll("table.table-x").forEach((table) => {
     const tbody = table.tBodies[0];
-    if (!tbody) return;
-    new MutationObserver(() => sync(table)).observe(tbody, { childList: true });
-    sync(table);
+    const wrap = table.closest(".table-responsive");
+    if (!tbody || !wrap) return;
+    observeAutoScroll(
+      tbody,
+      wrap,
+      () => Array.from(tbody.rows).filter((r) => !r.querySelector(".empty")),
+      () => (table.tHead ? table.tHead.getBoundingClientRect().height : 0),
+      maxRows
+    );
+  });
+
+  document.querySelectorAll("[data-auto-scroll]").forEach((list) => {
+    const limit = parseInt(list.dataset.autoScroll || String(maxRows), 10) || maxRows;
+    observeAutoScroll(
+      list,
+      list,
+      () => Array.from(list.children).filter((el) => !el.classList.contains("empty")),
+      () => 0,
+      limit
+    );
   });
 }
 

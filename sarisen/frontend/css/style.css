@@ -129,10 +129,20 @@ a { text-decoration: none; }
 .table-x tr.row-link:hover td { background: var(--accent-soft); }
 .num { font-variant-numeric: tabular-nums; }
 
-.table-responsive.is-scrollable {
+.is-scrollable {
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(16, 24, 40, .14) transparent;
+  scrollbar-color: rgba(16, 24, 40, .20) transparent;
+}
+.is-scrollable::-webkit-scrollbar { width: 6px; height: 6px; }
+.is-scrollable::-webkit-scrollbar-track { background: transparent; }
+.is-scrollable::-webkit-scrollbar-thumb {
+  background: rgba(16, 24, 40, .20);
+  border-radius: 999px;
+}
+.is-scrollable:hover::-webkit-scrollbar-thumb {
+  background: rgba(16, 24, 40, .38);
 }
 .table-responsive.is-scrollable thead th {
   position: sticky;
@@ -141,15 +151,11 @@ a { text-decoration: none; }
   z-index: 2;
   box-shadow: 0 1px 0 var(--line);
 }
-.table-responsive.is-scrollable::-webkit-scrollbar { width: 6px; height: 6px; }
-.table-responsive.is-scrollable::-webkit-scrollbar-track { background: transparent; }
-.table-responsive.is-scrollable::-webkit-scrollbar-thumb {
-  background: rgba(16, 24, 40, .14);
-  border-radius: 999px;
+.list-scroll.is-scrollable {
+  padding-right: 6px;
+  max-height: min(var(--scroll-max, 560px), calc(100vh - 220px));
 }
-.table-responsive.is-scrollable:hover::-webkit-scrollbar-thumb {
-  background: rgba(16, 24, 40, .28);
-}
+.list-scroll .alert-item:last-child { margin-bottom: 0; }
 
 /* ---------------- Segmented horizon pills ---------------- */
 .seg-group {
