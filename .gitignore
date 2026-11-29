@@ -1,20 +1,58 @@
-# Secrets — never commit these
+# Secrets, environment files, and private credentials.
 .env
-.env.local
+.env.*
+*.env
+!.env.example
+!**/.env.example
 *.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+secrets.*
+*secret*.json
+*credentials*.json
+service-account*.json
 
-# Python
+# Python virtual environments, caches, and build outputs.
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
 venv/
 env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
 
-# OS / editor
+# Local database files and backups.
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+
+# Machine learning model files except the production forecast model.
+*.pkl
+*.joblib
+!forecast_model.pkl
+
+# Node dependencies, operating system metadata, editor files, and logs.
+node_modules/
 .DS_Store
 Thumbs.db
+desktop.ini
 .vscode/
 .idea/
-
-# Logs
+*.swp
+*.swo
+*~
 *.log
+*.tmp
+*.temp
