@@ -280,10 +280,34 @@ a { text-decoration: none; }
 
 /* ---------------- Mobile bottom nav ---------------- */
 .mobile-nav { display: none; }
+.mobile-topbar { display: none; }
 
 @media (max-width: 991.98px) {
   .sidebar { display: none; }
-  .main { padding: 18px 16px 92px; }
+  .main { padding: 14px 16px 92px; }
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mobile-topbar .brand-mini {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--navy);
+  }
+  .mobile-topbar .brand-mini .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .auth-card { grid-template-columns: 1fr; max-width: 460px; }
   .auth-hero { display: none; }

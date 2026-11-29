@@ -4,14 +4,16 @@ Seed a demo store so the instructor can test SariSense immediately.
 Run from the backend folder AFTER running schema.sql in Supabase:
 
     python -m ml.seed_demo
+    python -m ml.seed_demo --refresh   # rebuild demo store up to today
 
 Creates:
-    store  : "Sari-Sari ni Aling Nena" (demo)
+    store  : "Sari-Sari ni Aling Nena (Demo)"
     login  : demo@sarisen.app  /  demo1234
-    products: 12 common sari-sari items
-    sales  : ~12 months of realistic daily sales
+    products: 12 common sari-sari items (including low-stock items)
+    sales  : ~12 months of realistic daily sales + sample anomalies
 """
 import random
+import sys
 from datetime import date, timedelta
 
 from dotenv import load_dotenv
@@ -27,19 +29,27 @@ DEMO_PASSWORD = "demo1234"
 
 PRODUCTS = [
     # name, category, cost, sell, stock, lead_time, base_demand
-    ("Coca-Cola 1.5L", "Beverages", 58.00, 72.00, 24, 3, 6.0),
-    ("Lucky Me Pancit Canton", "Noodles", 12.50, 17.00, 60, 2, 14.0),
-    ("Kopiko 3-in-1", "Beverages", 6.50, 9.00, 80, 2, 18.0),
+    ("Coca-Cola 1.5L", "Beverages", 58.00, 72.00, 14, 3, 6.0),
+    ("Lucky Me Pancit Canton", "Noodles", 12.50, 17.00, 22, 2, 14.0),
+    ("Kopiko 3-in-1", "Beverages", 6.50, 9.00, 32, 2, 18.0),
     ("Skyflakes Crackers", "Snacks", 6.00, 9.00, 45, 3, 8.0),
     ("Piattos Cheese", "Snacks", 15.00, 20.00, 30, 3, 7.0),
-    ("Safeguard Soap", "Household", 32.00, 42.00, 18, 5, 3.0),
+    ("Safeguard Soap", "Household", 32.00, 42.00, 4, 5, 3.0),
     ("Tide Bar 380g", "Household", 28.00, 38.00, 15, 5, 2.5),
     ("Egg (per piece)", "Fresh", 7.50, 9.00, 90, 2, 22.0),
     ("Bear Brand 320ml", "Beverages", 27.00, 34.00, 36, 3, 5.0),
     ("Rice 1kg", "Staples", 48.00, 58.00, 40, 4, 9.0),
-    ("Cooking Oil 250ml", "Staples", 38.00, 48.00, 20, 4, 2.0),
+    ("Cooking Oil 250ml", "Staples", 38.00, 48.00, 3, 4, 2.0),
     ("Chippy BBQ", "Snacks", 13.00, 17.00, 35, 3, 6.5),
 ]
+
+# Realistic anomalies within the last 14 days so IsolationForest flags
+# clear spikes and drops during demos.
+DEMO_ANOMALIES = {
+    ("Coca-Cola 1.5L", 5): 34,          # fiesta / bulk order spike
+    ("Lucky Me Pancit Canton", 9): 58,  # relief / bulk order spike
+    ("Egg (per piece)", 3): 2,          # sudden drop (stockout / missed log)
+}
 
 
 def seasonal_demand(base: float, day: date, rng: random.Random) -> int:
@@ -55,16 +65,23 @@ def seasonal_demand(base: float, day: date, rng: random.Random) -> int:
 
 
 def main() -> None:
+    refresh = "--refresh" in sys.argv[1:]
     rng = random.Random(2026)
     today = date.today()
     start = today - timedelta(days=365)
 
     with db_cursor(commit=True) as cur:
-        cur.execute("select id from users where lower(email) = lower(%s)", (DEMO_EMAIL,))
+        cur.execute(
+            "select id, store_id from users where lower(email) = lower(%s)",
+            (DEMO_EMAIL,),
+        )
         existing = cur.fetchone()
         if existing:
-            print(f"Demo user already exists ({DEMO_EMAIL}). Nothing to do.")
-            return
+            if not refresh:
+                print(f"Demo user already exists ({DEMO_EMAIL}). Pass --refresh to rebuild.")
+                return
+            cur.execute("delete from stores where id = %s", (existing["store_id"],))
+            print("Removed existing demo store (--refresh).")
 
         cur.execute(
             "insert into stores (name, owner_name, language) values (%s,%s,%s) returning id",
@@ -89,7 +106,11 @@ def main() -> None:
 
             day = start
             while day <= today:
-                qty = seasonal_demand(base, day, rng)
+                days_ago = (today - day).days
+                if (name, days_ago) in DEMO_ANOMALIES:
+                    qty = DEMO_ANOMALIES[(name, days_ago)]
+                else:
+                    qty = seasonal_demand(base, day, rng)
                 if qty:
                     rows.append((store_id, pid, qty, sell, day))
                 day += timedelta(days=1)
