@@ -35,11 +35,13 @@
       renderTrend(dash.trend);
       renderTop(dash.top_products);
       renderLowStock(dash.low_stock);
+      renderRecentAlerts(dash.recent_alerts);
       renderRestock(restock);
       renderModel(dash.model);
-      $("alertBadge").textContent = dash.unverified_alerts || 0;
-      $("alertBadge").style.display = dash.unverified_alerts ? "inline-block" : "none";
-      setAlertBadgeCount(dash.unverified_alerts || 0);
+      const alertCount = dash.unverified_alerts || 0;
+      $("alertBadge").textContent = `${alertCount} ${alertCount === 1 ? "alert" : "alerts"}`;
+      $("alertBadge").style.display = alertCount ? "inline-block" : "none";
+      setAlertBadgeCount(alertCount);
     } catch (e) {
       toast(e.message);
     }
@@ -192,6 +194,33 @@
       .join("");
   }
 
+  /* ---------------- recent alerts ---------------- */
+  function renderRecentAlerts(alerts) {
+    const body = $("recentAlertsBody");
+    if (!body) return;
+    if (!alerts || !alerts.length) {
+      body.innerHTML = `<div class="empty" style="padding:18px 8px">No anomalies detected.</div>`;
+      return;
+    }
+    body.innerHTML = alerts
+      .slice(0, 4)
+      .map(
+        (a) => `
+        <div class="alert-item alert-compact sev-${escapeHtml(a.severity || "medium")} alert-link"
+             ${a.product_id ? `data-pid="${escapeHtml(a.product_id)}" data-date="${escapeHtml(a.alert_date)}" data-msg="${escapeHtml(a.message)}" data-sev="${escapeHtml(a.severity || "high")}" title="View anomaly on forecast chart"` : 'data-fallback="alerts" title="Open anomaly alerts"'}>
+          <div class="alert-icon">${a.severity === "high" ? "🔴" : "🟠"}</div>
+          <div class="flex-grow-1 min-w-0">
+            <div class="alert-title">${escapeHtml(a.message)}</div>
+            <div class="alert-meta">
+              ${escapeHtml(a.product_name || "Product")} · ${prettyDate(a.alert_date)}
+              ${a.is_verified ? ' · <span class="badge-x bg-low">verified</span>' : ""}
+            </div>
+          </div>
+        </div>`
+      )
+      .join("");
+  }
+
   /* ---------------- restock list ---------------- */
   function renderRestock(payload) {
     const body = $("restockBody");
@@ -285,6 +314,23 @@
       if (!row) return;
       location.href = `forecast.html?product=${encodeURIComponent(row.dataset.forecastId)}&days=${encodeURIComponent(horizon)}`;
     });
+  });
+
+  $("recentAlertsBody")?.addEventListener("click", (e) => {
+    const card = e.target.closest(".alert-item");
+    if (!card) return;
+    if (card.dataset.pid) {
+      const qs = new URLSearchParams({
+        product: card.dataset.pid,
+        days: String(horizon),
+        anomaly: card.dataset.date || "",
+        msg: card.dataset.msg || "",
+        sev: card.dataset.sev || "high",
+      });
+      location.href = `forecast.html?${qs.toString()}`;
+      return;
+    }
+    location.href = "alerts.html";
   });
 
   document.querySelectorAll("[data-horizon]").forEach((btn) => {

@@ -94,13 +94,20 @@
     btn.disabled = true;
     btn.textContent = "Saving…";
     try {
-      await api("/api/sales", {
+      const res = await api("/api/sales", {
         method: "POST",
         body: { product_id: selectedId, quantity: qty },
       });
       const item = products.find((p) => p.id === selectedId);
       if (item) item.stock = Math.max(0, item.stock - qty);
-      toast(`Recorded ${qty} item(s).`, "success");
+      if (typeof res?.unverified_alerts === "number") {
+        setAlertBadgeCount(res.unverified_alerts);
+      }
+      if (res?.new_alerts > 0) {
+        toast(`Recorded ${qty} item(s) — ${res.new_alerts} unusual sales alert(s) flagged.`, "success");
+      } else {
+        toast(`Recorded ${qty} item(s).`, "success");
+      }
       $("sellQty").value = 1;
       renderGrid();
       syncSelectedLabel();
