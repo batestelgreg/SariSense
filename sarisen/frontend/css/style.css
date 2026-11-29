@@ -491,6 +491,15 @@ a { text-decoration: none; }
 }
 .alert-item.sev-high { border-left: 4px solid var(--danger); }
 .alert-item.sev-medium { border-left: 4px solid var(--warn); }
+.alert-item.alert-link { cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.alert-item.alert-link:hover { background: #fafcff; box-shadow: 0 4px 14px -8px rgba(16,24,40,.22); }
+.anomaly-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 10px; margin-bottom: 12px;
+  background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+  font-size: 13.5px; font-weight: 500;
+}
+.anomaly-banner.sev-medium { background: #fffbeb; border-color: #fde68a; color: #92400e; }
 .alert-icon { font-size: 19px; line-height: 1; margin-top: 2px; }
 .alert-title { font-weight: 700; font-size: 14.5px; }
 .alert-meta  { font-size: 12.5px; color: var(--muted); margin-top: 2px; }

@@ -28,13 +28,15 @@
     list.innerHTML = alerts
       .map(
         (a) => `
-        <div class="alert-item sev-${a.severity}">
+        <div class="alert-item sev-${a.severity}${a.product_id ? " alert-link" : ""}"
+             ${a.product_id ? `data-pid="${escapeHtml(a.product_id)}" data-date="${escapeHtml(a.alert_date)}" data-msg="${escapeHtml(a.message)}" data-sev="${escapeHtml(a.severity)}" title="Click to highlight on forecast chart"` : ""}>
           <div class="alert-icon">${a.severity === "high" ? "🔴" : "🟠"}</div>
           <div class="flex-grow-1">
             <div class="alert-title">${escapeHtml(a.message)}</div>
             <div class="alert-meta">
               ${escapeHtml(a.product_name || "")} · ${prettyDate(a.alert_date)}
               ${a.is_verified ? ' · <span class="badge-x bg-low">verified</span>' : ""}
+              ${a.product_id ? ' · <span style="color:var(--accent);font-weight:600">View on chart &rarr;</span>' : ""}
             </div>
           </div>
           ${
@@ -45,23 +47,37 @@
         </div>`
       )
       .join("");
-
-    list.querySelectorAll("[data-verify]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        try {
-          const res = await api(`/api/alerts/${btn.dataset.verify}/verify`, { method: "POST" });
-          setAlertBadgeCount(res.unverified_count ?? 0);
-          btn.closest(".alert-item").querySelector(".alert-meta").innerHTML +=
-            ' · <span class="badge-x bg-low">verified</span>';
-          btn.remove();
-        } catch (e) {
-          toast(e.message);
-          btn.disabled = false;
-        }
-      });
-    });
   }
+
+  $("alertList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-verify]");
+    if (btn) {
+      e.stopPropagation();
+      btn.disabled = true;
+      try {
+        const res = await api(`/api/alerts/${btn.dataset.verify}/verify`, { method: "POST" });
+        setAlertBadgeCount(res.unverified_count ?? 0);
+        btn.closest(".alert-item").querySelector(".alert-meta").innerHTML +=
+          ' · <span class="badge-x bg-low">verified</span>';
+        btn.remove();
+      } catch (err) {
+        toast(err.message);
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    const card = e.target.closest(".alert-item[data-pid]");
+    if (!card) return;
+    const qs = new URLSearchParams({
+      product: card.dataset.pid,
+      days: "7",
+      anomaly: card.dataset.date,
+      msg: card.dataset.msg || "",
+      sev: card.dataset.sev || "high",
+    });
+    location.href = `forecast.html?${qs.toString()}`;
+  });
 
   $("refreshBtn").addEventListener("click", load);
   load();
