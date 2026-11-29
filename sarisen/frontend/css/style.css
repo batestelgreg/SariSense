@@ -31,25 +31,34 @@ body {
 a { text-decoration: none; }
 
 /* ---------------- Layout ---------------- */
-.app { display: flex; min-height: 100vh; }
+.app { display: flex; min-height: 100vh; padding-left: 72px; }
 
 .sidebar {
-  width: 236px;
-  flex: 0 0 236px;
+  width: 72px;
   background: #fff;
   color: var(--ink);
   border-right: 1px solid var(--line);
-  padding: 22px 14px 14px;
-  position: sticky;
+  padding: 20px 14px 14px;
+  position: fixed;
   top: 0;
+  left: 0;
   height: 100vh;
+  z-index: 1030;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  transition: width .2s cubic-bezier(.4, 0, .2, 1), box-shadow .2s ease;
+}
+.sidebar.is-open,
+.sidebar.is-locked {
+  width: 236px;
+  box-shadow: 10px 0 36px -12px rgba(16, 24, 40, .22);
 }
 
 .brand {
   display: flex; align-items: center; gap: 10px;
   padding: 0 6px 20px;
+  transition: padding .2s ease, gap .2s ease;
 }
 .brand-mark {
   width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%;
@@ -58,6 +67,10 @@ a { text-decoration: none; }
 }
 .brand-mark img {
   width: 100%; height: 100%; object-fit: contain; display: block;
+}
+.brand-text {
+  min-width: 0; white-space: nowrap; overflow: hidden;
+  transition: opacity .15s ease;
 }
 .brand-name { font-weight: 800; font-size: 17px; letter-spacing: -.2px; color: var(--navy); }
 .brand-sub  { font-size: 11px; color: var(--muted); margin-top: -2px; }
@@ -70,12 +83,14 @@ a { text-decoration: none; }
   font-size: 14.5px;
   font-weight: 500;
   margin-bottom: 3px;
-  transition: background .15s, color .15s;
+  white-space: nowrap;
+  transition: background .15s, color .15s, padding .2s ease, gap .2s ease;
 }
 .nav-link-side:hover { background: #f2f5fa; color: var(--ink); }
 .nav-link-side.active { background: var(--accent-soft); color: var(--navy); font-weight: 600; }
 .nav-link-side.active .ico { color: var(--accent); opacity: 1; }
-.nav-link-side .ico { width: 18px; text-align: center; opacity: .85; }
+.nav-link-side .ico { width: 18px; flex: 0 0 18px; text-align: center; opacity: .85; font-size: 16px; }
+.nav-label { min-width: 0; overflow: hidden; transition: opacity .15s ease; }
 
 .sidebar-foot {
   position: relative;
@@ -87,6 +102,7 @@ a { text-decoration: none; }
   padding: 5px; border-radius: 14px;
   background: #f8fafc;
   border: 1px solid var(--line);
+  transition: background .15s, border-color .15s, padding .2s ease;
 }
 .profile-trigger {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px;
@@ -104,7 +120,7 @@ a { text-decoration: none; }
 .profile-avatar.lg { width: 44px; height: 44px; flex: 0 0 44px; font-size: 15px; }
 .profile-avatar.xl { width: 76px; height: 76px; flex: 0 0 76px; font-size: 24px; }
 .profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.profile-info { flex: 1; min-width: 0; }
+.profile-info { flex: 1; min-width: 0; transition: opacity .15s ease; }
 .profile-name {
   font-size: 12.8px; font-weight: 600; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -120,6 +136,52 @@ a { text-decoration: none; }
   transition: background .15s, color .15s;
 }
 .profile-gear:hover { background: #e2e8f0; color: var(--ink); }
+
+/* Collapsed sidebar rail state (icons + logo + vertical settings/avatar) */
+.sidebar:not(.is-open):not(.is-locked) .brand {
+  padding: 0 2px 20px;
+  gap: 0;
+}
+.sidebar:not(.is-open):not(.is-locked) .brand-text,
+.sidebar:not(.is-open):not(.is-locked) .nav-label,
+.sidebar:not(.is-open):not(.is-locked) .profile-info {
+  opacity: 0;
+  width: 0;
+  flex: 0 0 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sidebar:not(.is-open):not(.is-locked) .nav-link-side {
+  padding: 10px 13px;
+  gap: 0;
+}
+.sidebar:not(.is-open):not(.is-locked) .profile-card {
+  flex-direction: column-reverse;
+  gap: 10px;
+  padding: 4px 0;
+  background: transparent;
+  border-color: transparent;
+}
+.sidebar:not(.is-open):not(.is-locked) .profile-trigger {
+  flex: 0 0 auto;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+}
+.sidebar:not(.is-open):not(.is-locked) .profile-trigger:hover {
+  background: transparent;
+}
+.sidebar:not(.is-open):not(.is-locked) .profile-gear {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  background: transparent;
+  color: #475467;
+}
+.sidebar:not(.is-open):not(.is-locked) .profile-gear:hover {
+  background: #f2f5fa;
+  color: var(--ink);
+}
 
 /* Gemini-style floating popovers (Account card + Grouped Settings) */
 .pop-panel {
@@ -511,6 +573,7 @@ a { text-decoration: none; }
 .mobile-topbar { display: none; }
 
 @media (max-width: 991.98px) {
+  .app { padding-left: 0; }
   .sidebar { display: none; }
   .main { padding: 14px 16px 92px; }
   .mobile-topbar {

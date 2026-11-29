@@ -212,6 +212,7 @@ function compressAvatar(file) {
 
 function closePopovers() {
   document.querySelectorAll(".pop-panel.open").forEach((el) => el.classList.remove("open"));
+  document.querySelector(".sidebar")?.classList.remove("is-locked");
 }
 
 function positionPopover(pop, anchor) {
@@ -223,7 +224,7 @@ function positionPopover(pop, anchor) {
   pop.style.bottom = "";
 
   if (window.innerWidth >= 992) {
-    pop.style.left = `${Math.max(12, rect.left)}px`;
+    pop.style.left = "14px";
     pop.style.bottom = `${window.innerHeight - rect.top + margin}px`;
   } else {
     pop.style.right = "12px";
@@ -293,6 +294,7 @@ function togglePopover(popId, anchor) {
   const willOpen = !pop.classList.contains("open");
   closePopovers();
   if (!willOpen) return;
+  document.querySelector(".sidebar")?.classList.add("is-locked");
   positionPopover(pop, anchor);
   pop.classList.add("open");
   syncStoreInBackground();
@@ -587,6 +589,37 @@ function paintChrome() {
     bar.querySelector("#mobileGearBtn").addEventListener("click", (e) => {
       e.stopPropagation();
       togglePopover("ssSettingsPop", bar.querySelector("#mobileGearBtn"));
+    });
+  }
+
+  const sidebar = document.querySelector(".sidebar");
+  if (sidebar && !sidebar.dataset.railInit) {
+    sidebar.dataset.railInit = "1";
+    const brandText = sidebar.querySelector(".brand > div:not(.brand-mark)");
+    if (brandText) brandText.classList.add("brand-text");
+
+    sidebar.querySelectorAll(".nav-link-side").forEach((link) => {
+      if (!link.querySelector(".nav-label")) {
+        const labelText = link.textContent.trim();
+        const textNode = Array.from(link.childNodes).find((n) => n.nodeType === 3 && n.textContent.trim());
+        if (textNode) {
+          const span = document.createElement("span");
+          span.className = "nav-label";
+          span.textContent = labelText;
+          link.replaceChild(span, textNode);
+        }
+        if (labelText && !link.title) link.title = labelText;
+      }
+    });
+
+    sidebar.addEventListener("mouseover", (e) => {
+      if (window.innerWidth < 992) return;
+      if (e.target.closest(".brand, .nav-link-side, .sidebar-foot")) {
+        sidebar.classList.add("is-open");
+      }
+    });
+    sidebar.addEventListener("mouseleave", () => {
+      sidebar.classList.remove("is-open");
     });
   }
 
