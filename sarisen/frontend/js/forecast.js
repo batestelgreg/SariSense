@@ -17,10 +17,18 @@
   const urlProduct = params.get("product");
   const urlDays = parseInt(params.get("days") || "7", 10);
   if ([7, 14, 30].includes(urlDays)) horizon = urlDays;
+  let anomalyDate = params.get("anomaly") || "";
+  let anomalyMsg = params.get("msg") || "";
+  let anomalySev = params.get("sev") || "high";
 
   function syncUrl() {
     if (!selectedId) return;
     const next = new URLSearchParams({ product: selectedId, days: String(horizon) });
+    if (anomalyDate) {
+      next.set("anomaly", anomalyDate);
+      if (anomalyMsg) next.set("msg", anomalyMsg);
+      if (anomalySev) next.set("sev", anomalySev);
+    }
     history.replaceState(null, "", `?${next.toString()}`);
   }
 
@@ -118,6 +126,9 @@
     if (!ctx) return;
 
     const histLen = history.length;
+    const anomalyIdx = anomalyDate ? history.findIndex((h) => h.date === anomalyDate) : -1;
+    renderAnomalyBanner(anomalyIdx);
+
     const labels = [
       ...history.map((h) => prettyDate(h.date)),
       ...forecast.map((f) => prettyDate(f.date)),
@@ -128,6 +139,11 @@
       ...history.map((h) => h.quantity),
       ...forecast.map(() => null),
     ];
+    const pointRadii = history.map((_, i) => (i === anomalyIdx ? 8 : 2.5));
+    const pointHoverRadii = history.map((_, i) => (i === anomalyIdx ? 10 : 5));
+    const pointColors = history.map((_, i) => (i === anomalyIdx ? "#dc2626" : "#1F3864"));
+    const pointBorders = history.map((_, i) => (i === anomalyIdx ? "#ffffff" : "#1F3864"));
+    const pointBorderWidths = history.map((_, i) => (i === anomalyIdx ? 2.5 : 1));
 
     const lastHist = histLen ? history[histLen - 1].quantity : null;
     const padPrefix = (arr) => [
@@ -140,10 +156,33 @@
     const upperData = padPrefix(forecast.map((f) => f.upper));
     const lowerData = padPrefix(forecast.map((f) => f.lower));
 
+    const anomalyHighlightPlugin = {
+      id: "anomalyHighlight",
+      beforeDatasetsDraw(c) {
+        if (anomalyIdx < 0) return;
+        const meta = c.getDatasetMeta(2);
+        const pt = meta?.data?.[anomalyIdx];
+        if (!pt) return;
+        const { ctx: g, chartArea } = c;
+        g.save();
+        g.fillStyle = anomalySev === "medium" ? "rgba(217,119,6,.10)" : "rgba(220,38,38,.10)";
+        g.fillRect(pt.x - 14, chartArea.top, 28, chartArea.bottom - chartArea.top);
+        g.strokeStyle = anomalySev === "medium" ? "rgba(217,119,6,.65)" : "rgba(220,38,38,.65)";
+        g.lineWidth = 1.5;
+        g.setLineDash([4, 4]);
+        g.beginPath();
+        g.moveTo(pt.x, chartArea.top);
+        g.lineTo(pt.x, chartArea.bottom);
+        g.stroke();
+        g.restore();
+      },
+    };
+
     if (chart) chart.destroy();
 
     chart = new Chart(ctx, {
       type: "line",
+      plugins: [anomalyHighlightPlugin],
       data: {
         labels,
         datasets: [
@@ -175,8 +214,11 @@
             borderColor: "#1F3864",
             backgroundColor: "rgba(31,56,100,.08)",
             borderWidth: 2.3,
-            pointRadius: 2.5,
-            pointBackgroundColor: "#1F3864",
+            pointRadius: pointRadii,
+            pointHoverRadius: pointHoverRadii,
+            pointBackgroundColor: pointColors,
+            pointBorderColor: pointBorders,
+            pointBorderWidth: pointBorderWidths,
             tension: 0.25,
             fill: false,
           },
@@ -210,7 +252,8 @@
             callbacks: {
               label: (c) => {
                 if (c.parsed.y === null) return null;
-                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} units`;
+                const tag = c.datasetIndex === 2 && c.dataIndex === anomalyIdx ? " (Flagged anomaly)" : "";
+                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} units${tag}`;
               },
             },
           },
@@ -229,6 +272,33 @@
         },
       },
     });
+
+    if (anomalyIdx >= 0) {
+      requestAnimationFrame(() => {
+        const pt = chart.getDatasetMeta(2)?.data?.[anomalyIdx];
+        if (pt) {
+          chart.tooltip.setActiveElements([{ datasetIndex: 2, index: anomalyIdx }], { x: pt.x, y: pt.y });
+          chart.update("none");
+        }
+      });
+    }
+  }
+
+  function renderAnomalyBanner(anomalyIdx) {
+    const banner = $("anomalyBanner");
+    if (!banner) return;
+    if (!anomalyDate) {
+      banner.style.display = "none";
+      return;
+    }
+    banner.className = `anomaly-banner${anomalySev === "medium" ? " sev-medium" : ""}`;
+    banner.style.display = "flex";
+    const icon = anomalySev === "medium" ? "🟠" : "🔴";
+    const dateLabel = prettyDate(anomalyDate);
+    const detail = anomalyMsg ? ` — ${escapeHtml(anomalyMsg)}` : "";
+    const outOfRange = anomalyIdx < 0 ? " (outside the 30-day history window)" : "";
+    $("anomalyText").innerHTML =
+      `${icon} Highlighting flagged anomaly on <strong>${escapeHtml(dateLabel)}</strong>${detail}${outOfRange}`;
   }
 
   function renderTable(forecast, sellPrice) {
@@ -257,7 +327,17 @@
 
   $("productSelect").addEventListener("change", (e) => {
     selectedId = e.target.value;
+    anomalyDate = "";
+    anomalyMsg = "";
     loadForecast();
+  });
+
+  $("clearAnomalyBtn")?.addEventListener("click", () => {
+    anomalyDate = "";
+    anomalyMsg = "";
+    syncUrl();
+    const cached = cache.get(`${selectedId}:${horizon}`);
+    if (cached) render(cached);
   });
 
   document.querySelectorAll("[data-horizon]").forEach((btn) => {
