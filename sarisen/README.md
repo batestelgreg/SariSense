@@ -29,7 +29,7 @@ Development Application with AI.
 | Layer | Technology |
 |---|---|
 | Frontend | HTML5, CSS3, Vanilla JavaScript, Bootstrap 5 (CDN), Chart.js (CDN) |
-| Backend | Python 3.11+, Flask, Waitress |
+| Backend | Python 3.12, Flask, Waitress |
 | Database | Supabase (PostgreSQL), psycopg2-binary |
 | AI / ML | scikit-learn, pandas, NumPy, joblib |
 | AI Assistant | Google Gemini API (`gemini-4-hydrogen`) via `google-genai` SDK |
@@ -57,15 +57,19 @@ sarisen/
 ├── frontend/
 │   ├── index.html           # login / register
 │   ├── dashboard.html       # forecasts, restock list, assistant
-│   ├── sales.html           # record sales, add products
+│   ├── forecast.html        # per-product 7/14/30-day demand charts
+│   ├── sales.html           # tap-to-sell POS & recent sales
+│   ├── inventory.html       # add, restock, edit, deactivate/activate
 │   ├── alerts.html          # anomaly alerts
 │   ├── css/style.css
 │   └── js/
 │       ├── config.js        # ⚠️ API base URL lives here
-│       ├── api.js           # fetch wrapper + auth helpers
+│       ├── api.js           # fetch wrapper + auth helpers + auto-scroll
 │       ├── auth.js
 │       ├── dashboard.js
+│       ├── forecast.js
 │       ├── sales.js
+│       ├── inventory.js
 │       └── alerts.js
 │
 ├── DATABASE_SETUP.md        # full PostgreSQL / Supabase guide

@@ -123,10 +123,12 @@ SariSense/
 │   ├── frontend/                 ← static site
 │   │   ├── index.html            ← login / register
 │   │   ├── dashboard.html
+│   │   ├── forecast.html
 │   │   ├── sales.html
+│   │   ├── inventory.html
 │   │   ├── alerts.html
 │   │   ├── css/style.css
-│   │   └── js/                   ← config, api, auth, dashboard, sales, alerts
+│   │   └── js/                   ← config, api, auth, dashboard, forecast, sales, inventory, alerts
 │   │
 │   ├── README.md                 ← full setup + API reference
 │   └── DATABASE_SETUP.md         ← PostgreSQL / Supabase guide
@@ -192,7 +194,7 @@ python -m http.server 5500
 
 | Part | Host | Setting |
 |---|---|---|
-| Frontend | GitHub Pages | Source folder `/sarisen/frontend` |
+| Frontend | GitHub Pages | Branch `main`, folder `/ (root)` (redirects to `sarisen/frontend`) |
 | Backend | Render | Root Directory `sarisen/backend` |
 | Database | Supabase | Pooler host, `sslmode=require` |
 

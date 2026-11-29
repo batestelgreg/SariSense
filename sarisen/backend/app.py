@@ -629,11 +629,10 @@ def forecast(product_id):
 
 
 # ---------------------------------------------------------------------
-# Dashboard
+# Store snapshot (shared by Dashboard & Gemini assistant)
 # ---------------------------------------------------------------------
-@app.get("/api/dashboard")
-@require_auth
-def dashboard():
+def _store_snapshot(store_id: str) -> dict:
+    """Fetch today/week sales, top sellers, low stock, and recent alerts."""
     today = date.today()
     week_start = today - timedelta(days=6)
     month_start = today - timedelta(days=29)
@@ -647,7 +646,7 @@ def dashboard():
             from sales
             where store_id = %s and sold_at = %s
             """,
-            (g.store_id, today),
+            (store_id, today),
         )
         today_stats = cur.fetchone()
 
@@ -658,10 +657,74 @@ def dashboard():
             from sales
             where store_id = %s and sold_at >= %s
             """,
-            (g.store_id, week_start),
+            (store_id, week_start),
         )
         week_stats = cur.fetchone()
 
+        cur.execute(
+            """
+            select p.id, p.name, sum(s.quantity)::int as units,
+                   sum(s.quantity * s.unit_price)     as revenue
+            from sales s
+            join products p on p.id = s.product_id
+            where s.store_id = %s and s.sold_at >= %s
+            group by p.id, p.name
+            order by units desc
+            limit 5
+            """,
+            (store_id, month_start),
+        )
+        top_products = cur.fetchall()
+
+        cur.execute(
+            """
+            select id, name, stock
+            from products
+            where store_id = %s and is_active = true and stock <= 5
+            order by stock asc
+            limit 10
+            """,
+            (store_id,),
+        )
+        low_stock = cur.fetchall()
+
+        cur.execute(
+            """
+            select a.alert_date, a.severity, a.message, a.is_verified,
+                   p.name as product_name
+            from alerts a
+            left join products p on p.id = a.product_id
+            where a.store_id = %s
+            order by a.is_verified asc, a.alert_date desc, a.id desc
+            limit 5
+            """,
+            (store_id,),
+        )
+        recent_alerts = cur.fetchall()
+
+        cur.execute(
+            "select count(*) as n from alerts where store_id = %s and is_verified = false",
+            (store_id,),
+        )
+        unverified_alerts = cur.fetchone()["n"]
+
+    return {
+        "today": today_stats,
+        "week": week_stats,
+        "top_products": top_products,
+        "low_stock": low_stock,
+        "recent_alerts": recent_alerts,
+        "unverified_alerts": unverified_alerts,
+    }
+
+
+@app.get("/api/dashboard")
+@require_auth
+def dashboard():
+    today = date.today()
+    snap = _store_snapshot(g.store_id)
+
+    with db_cursor() as cur:
         cur.execute(
             """
             select sold_at,
@@ -675,39 +738,6 @@ def dashboard():
             (g.store_id, today - timedelta(days=13)),
         )
         trend_rows = cur.fetchall()
-
-        cur.execute(
-            """
-            select p.id, p.name, sum(s.quantity)::int as units,
-                   sum(s.quantity * s.unit_price)     as revenue
-            from sales s
-            join products p on p.id = s.product_id
-            where s.store_id = %s and s.sold_at >= %s
-            group by p.id, p.name
-            order by units desc
-            limit 5
-            """,
-            (g.store_id, month_start),
-        )
-        top_products = cur.fetchall()
-
-        cur.execute(
-            """
-            select id, name, stock
-            from products
-            where store_id = %s and is_active = true and stock <= 5
-            order by stock asc
-            limit 10
-            """,
-            (g.store_id,),
-        )
-        low_stock = cur.fetchall()
-
-        cur.execute(
-            "select count(*) as n from alerts where store_id = %s and is_verified = false",
-            (g.store_id,),
-        )
-        alert_count = cur.fetchone()["n"]
 
     trend_map = {r["sold_at"]: r for r in trend_rows}
     trend = []
@@ -723,12 +753,12 @@ def dashboard():
     restock_payload = _restock_cached(g.store_id, 7)
 
     return ok({
-        "today": today_stats,
-        "week": week_stats,
+        "today": snap["today"],
+        "week": snap["week"],
         "trend": trend,
-        "top_products": top_products,
-        "low_stock": low_stock,
-        "unverified_alerts": alert_count,
+        "top_products": snap["top_products"],
+        "low_stock": snap["low_stock"],
+        "unverified_alerts": snap["unverified_alerts"],
         "restock": restock_payload["summary"],
         "model": model_info(),
     })
@@ -925,15 +955,33 @@ def _gemini_answer(context: str, question: str):
 
 def _assistant_context(store_id: str) -> str:
     restock_payload = _restock_cached(store_id, 7)
-    items = restock_payload["items"][:8]
+    snap = _store_snapshot(store_id)
+    items = restock_payload["items"][:10]
     summary = restock_payload["summary"]
+    today_s = snap["today"]
+    week_s = snap["week"]
 
     lines = [
-        f"Store summary: {summary['products']} active products, "
+        f"Sales performance: today PHP {float(today_s['revenue']):.2f} "
+        f"({today_s['units']} units, {today_s['transactions']} transactions); "
+        f"last 7 days PHP {float(week_s['revenue']):.2f} ({week_s['units']} units).",
+        f"Inventory & restock summary (next 7 days): {summary['products']} active products, "
         f"{summary['critical_count']} critical and {summary['high_count']} high urgency items, "
         f"total restocking capital needed PHP {summary['total_capital']:.2f}.",
-        "Top restock priorities:",
     ]
+
+    if snap["top_products"]:
+        lines.append("Top-selling products (last 30 days):")
+        for rank_idx, p in enumerate(snap["top_products"], 1):
+            lines.append(
+                f"{rank_idx}. {p['name']}: {p['units']} units sold (PHP {float(p['revenue']):.2f})."
+            )
+
+    if snap["low_stock"]:
+        low_list = ", ".join(f"{p['name']} ({p['stock']} left)" for p in snap["low_stock"])
+        lines.append(f"Low-stock items (5 or fewer): {low_list}.")
+
+    lines.append("Top restock priorities:")
     for item in items:
         days = item["days_until_stockout"]
         days_text = f"{days} days left" if days is not None else "no recent sales"
@@ -943,6 +991,18 @@ def _assistant_context(store_id: str) -> str:
             f"suggested order {item['suggested_quantity']} "
             f"(PHP {item['capital_needed']:.2f})."
         )
+
+    if snap["recent_alerts"]:
+        lines.append(f"Anomaly alerts ({snap['unverified_alerts']} unverified):")
+        for a in snap["recent_alerts"]:
+            status = "verified" if a["is_verified"] else "unverified"
+            pname = a["product_name"] or "Product"
+            lines.append(
+                f"- {a['alert_date']} [{a['severity']}, {status}] {pname}: {a['message']}"
+            )
+    else:
+        lines.append("Anomaly alerts: none recorded.")
+
     return "\n".join(lines)
 
 

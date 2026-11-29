@@ -94,6 +94,8 @@
           </div>
           <div class="d-flex gap-2 flex-wrap mt-2">
             <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsa akong paliton para sa sunod semana?">Unsa akong paliton?</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Ano ang pinakamabenta ko?">Pinakamabenta</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="May unusual sales ba?">Unusual sales?</button>
             <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Which items are critical right now?">Critical items</button>
           </div>
           <form id="chatForm" class="d-flex gap-2 mt-2">
@@ -137,14 +139,29 @@
         </div>
       </div>
 
-      <div class="col-lg-4">
-        <div class="card-x h-100">
+      <div class="col-lg-4 d-flex flex-column gap-3">
+        <div class="card-x">
           <h2>Top sellers <span class="hint">30 days</span></h2>
           <div class="table-responsive">
             <table class="table-x">
               <thead><tr><th>#</th><th>Product</th><th class="text-end">Units</th></tr></thead>
               <tbody id="topBody">
                 <tr><td colspan="3"><div class="empty">Loading…</div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card-x flex-grow-1">
+          <h2>
+            Low stock <span class="hint">&le; 5 left</span>
+            <a href="inventory.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">Restock &rarr;</a>
+          </h2>
+          <div class="table-responsive">
+            <table class="table-x">
+              <thead><tr><th>Product</th><th class="text-end">Left</th></tr></thead>
+              <tbody id="lowStockBody">
+                <tr><td colspan="2"><div class="empty">Loading…</div></td></tr>
               </tbody>
             </table>
           </div>

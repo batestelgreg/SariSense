@@ -137,11 +137,29 @@ function initTableAutoScroll(maxRows = 10) {
 /** Paint the store name + wire up the logout button on every page. */
 function paintChrome() {
   const store = Store.get();
+  const main = document.querySelector("main.main");
+  if (main && !main.querySelector(".mobile-topbar")) {
+    const bar = document.createElement("div");
+    bar.className = "mobile-topbar";
+    bar.innerHTML =
+      `<div class="brand-mini">` +
+        `<div class="brand-mark">S</div>` +
+        `<span data-store-name>${escapeHtml(store?.name || "My Store")}</span>` +
+      `</div>` +
+      `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-logout>` +
+        `<i class="bi bi-box-arrow-right"></i> Log out` +
+      `</button>`;
+    main.prepend(bar);
+  }
+
   document.querySelectorAll("[data-store-name]").forEach((el) => {
     el.textContent = store?.name || "My Store";
   });
   document.querySelectorAll("[data-logout]").forEach((el) => {
-    el.addEventListener("click", logout);
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      logout();
+    });
   });
   initTableAutoScroll(10);
 }

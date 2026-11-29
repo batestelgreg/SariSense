@@ -18,6 +18,7 @@
       renderKpis(dash);
       renderTrend(dash.trend);
       renderTop(dash.top_products);
+      renderLowStock(dash.low_stock);
       renderRestock(restock);
       renderModel(dash.model);
       $("alertBadge").textContent = dash.unverified_alerts || 0;
@@ -131,6 +132,25 @@
       .join("");
   }
 
+  /* ---------------- low stock ---------------- */
+  function renderLowStock(items) {
+    const body = $("lowStockBody");
+    if (!body) return;
+    if (!items || !items.length) {
+      body.innerHTML = `<tr><td colspan="2"><div class="empty">All items have healthy stock.</div></td></tr>`;
+      return;
+    }
+    body.innerHTML = items
+      .map(
+        (p) => `
+        <tr class="row-link" data-forecast-id="${escapeHtml(p.id)}" title="View demand forecast chart">
+          <td><strong>${escapeHtml(p.name)}</strong></td>
+          <td class="num text-end"><span class="badge-x ${p.stock === 0 ? "bg-critical" : "bg-high"}">${p.stock}</span></td>
+        </tr>`
+      )
+      .join("");
+  }
+
   /* ---------------- restock list ---------------- */
   function renderRestock(payload) {
     const body = $("restockBody");
@@ -209,7 +229,7 @@
     btn.addEventListener("click", () => ask(btn.dataset.quick));
   });
 
-  ["restockBody", "topBody"].forEach((id) => {
+  ["restockBody", "topBody", "lowStockBody"].forEach((id) => {
     $(id)?.addEventListener("click", (e) => {
       const row = e.target.closest("tr[data-forecast-id]");
       if (!row) return;
