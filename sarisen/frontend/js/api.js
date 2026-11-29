@@ -76,6 +76,11 @@ const prettyDate = (iso) => {
   return d.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
 };
 
+const escapeHtml = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+
 function toast(message, type = "danger") {
   let box = document.getElementById("toastBox");
   if (!box) {

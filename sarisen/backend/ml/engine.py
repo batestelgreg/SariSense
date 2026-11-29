@@ -11,7 +11,7 @@ forecast_model.pkl. The API loads it at startup and only *scores* it,
 which keeps Render's free 512 MB instance fast and stable.
 """
 import os
-from datetime import date
+from datetime import date, timedelta
 
 import joblib
 import numpy as np
@@ -148,12 +148,29 @@ def forecast_product(series: pd.Series, horizon: int = 7):
     model = bundle["model"]
     sigma = float(bundle.get("residual_std", 0.0))
 
-    working = series.copy()
-    predictions = []
+    # Maintain plain Python structures instead of mutating a pandas Series
+    # on every step — keeps multi-product restock scoring fast on 512 MB RAM.
+    vals = [float(v) for v in series.values]
+    by_day = {ts.to_pydatetime(): float(v) for ts, v in series.items()}
+    total_sum = sum(vals)
+    last_day = series.index[-1].to_pydatetime() if len(series) else pd.Timestamp(date.today()).normalize().to_pydatetime()
 
-    for _ in range(horizon):
-        day = working.index[-1] + pd.Timedelta(days=1)
-        row = np.asarray([_feature_row(working, day)], dtype=float)
+    predictions = []
+    for step in range(1, horizon + 1):
+        day = last_day + timedelta(days=step)
+        n = len(vals)
+        avg = (total_sum / n) if n else 0.0
+        roll7 = (sum(vals[-7:]) / min(7, n)) if n else 0.0
+        roll28 = (sum(vals[-28:]) / min(28, n)) if n else 0.0
+        lag7 = by_day.get(day - timedelta(days=7), avg)
+        lag14 = by_day.get(day - timedelta(days=14), avg)
+
+        # day.weekday() matches pd.Timestamp.dayofweek (Mon=0..Sun=6)
+        dow = day.weekday()
+        row = np.asarray(
+            [[dow, day.day, int(dow >= 5), int(day.day in (15, 30, 31)), lag7, lag14, roll7, roll28, avg]],
+            dtype=float,
+        )
         value = max(0.0, float(model.predict(row)[0]))
 
         predictions.append({
@@ -162,7 +179,9 @@ def forecast_product(series: pd.Series, horizon: int = 7):
             "lower": round(max(0.0, value - 1.28 * sigma), 2),   # ~80% band
             "upper": round(value + 1.28 * sigma, 2),
         })
-        working.loc[day] = value
+        vals.append(value)
+        by_day[day] = value
+        total_sum += value
 
     return predictions
 

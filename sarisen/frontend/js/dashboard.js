@@ -122,7 +122,7 @@
     body.innerHTML = products
       .map(
         (p, i) => `
-        <tr>
+        <tr class="row-link" data-forecast-id="${escapeHtml(p.id)}" title="View demand forecast chart">
           <td><span class="badge-x bg-info-x">${i + 1}</span></td>
           <td><strong>${escapeHtml(p.name)}</strong></td>
           <td class="num text-end">${p.units}</td>
@@ -146,7 +146,7 @@
         const days = i.days_until_stockout;
         const daysText = days === null ? "—" : `${days} d`;
         return `
-        <tr>
+        <tr class="row-link" data-forecast-id="${escapeHtml(i.product_id)}" title="View demand forecast chart">
           <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "")}</div></td>
           <td class="num">${i.stock}</td>
           <td class="num">${i.predicted_demand}</td>
@@ -209,14 +209,17 @@
     btn.addEventListener("click", () => ask(btn.dataset.quick));
   });
 
+  ["restockBody", "topBody"].forEach((id) => {
+    $(id)?.addEventListener("click", (e) => {
+      const row = e.target.closest("tr[data-forecast-id]");
+      if (!row) return;
+      const days = $("horizon")?.value || 7;
+      location.href = `forecast.html?product=${encodeURIComponent(row.dataset.forecastId)}&days=${encodeURIComponent(days)}`;
+    });
+  });
+
   $("horizon")?.addEventListener("change", load);
   $("refreshBtn")?.addEventListener("click", load);
-
-  function escapeHtml(s) {
-    return String(s ?? "").replace(/[&<>"']/g, (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
-    );
-  }
 
   load();
 })();

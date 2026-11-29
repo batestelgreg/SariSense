@@ -71,7 +71,16 @@ limiter = Limiter(
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
 
 _restock_cache: dict = {}
+_forecast_cache: dict = {}
 RESTOCK_TTL = 300        # 5 minutes
+
+
+def _invalidate_store_caches(store_id: str) -> None:
+    """Clear cached restock and forecast payloads belonging to a store."""
+    sid = str(store_id)
+    for cache in (_restock_cache, _forecast_cache):
+        for key in [k for k in cache if k[0] == sid]:
+            cache.pop(key, None)
 
 
 # ---------------------------------------------------------------------
@@ -276,7 +285,7 @@ def create_product():
         )
         product = cur.fetchone()
 
-    _restock_cache.pop(g.store_id, None)
+    _invalidate_store_caches(g.store_id)
     return ok({"product": product}), 201
 
 
@@ -308,7 +317,7 @@ def update_product(product_id):
         if not cur.fetchone():
             return bad("Product not found.", 404)
 
-    _restock_cache.pop(g.store_id, None)
+    _invalidate_store_caches(g.store_id)
     return ok({"updated": True})
 
 
@@ -323,7 +332,7 @@ def delete_product(product_id):
         if not cur.fetchone():
             return bad("Product not found.", 404)
 
-    _restock_cache.pop(g.store_id, None)
+    _invalidate_store_caches(g.store_id)
     return ok({"deleted": True})
 
 
@@ -376,7 +385,7 @@ def create_sale():
             (quantity, product_id, g.store_id),
         )
 
-    _restock_cache.pop(g.store_id, None)
+    _invalidate_store_caches(g.store_id)
     return ok({"sale": sale}), 201
 
 
@@ -408,6 +417,37 @@ def list_sales():
 # ---------------------------------------------------------------------
 # Restock engine (the core AI feature)
 # ---------------------------------------------------------------------
+def _restock_metrics(product: dict, predicted_total: float, horizon: int) -> dict:
+    """Compute urgency, days until stockout, suggested order, and capital."""
+    avg_daily = predicted_total / horizon if horizon else 0.0
+    stock = int(product["stock"])
+    lead = int(product.get("lead_time_days") or 3)
+
+    days_left = (stock / avg_daily) if avg_daily > 0.01 else 999.0
+    suggested = max(0, math.ceil(predicted_total + avg_daily * lead - stock))
+    capital = suggested * float(product["cost_price"])
+
+    if avg_daily <= 0.01:
+        urgency = "low"
+    elif days_left <= lead:
+        urgency = "critical"
+    elif days_left <= lead * 2:
+        urgency = "high"
+    elif days_left <= 7:
+        urgency = "medium"
+    else:
+        urgency = "low"
+
+    return {
+        "predicted_demand": round(predicted_total, 1),
+        "avg_daily": round(avg_daily, 2),
+        "days_until_stockout": round(days_left, 1) if days_left < 900 else None,
+        "suggested_quantity": suggested,
+        "capital_needed": round(capital, 2),
+        "urgency": urgency,
+    }
+
+
 def _compute_restock(store_id: str, horizon: int = 7):
     """Forecast every product once, then rank restock urgency."""
     with db_cursor() as cur:
@@ -442,37 +482,14 @@ def _compute_restock(store_id: str, horizon: int = 7):
         series = build_series(by_product.get(product["id"], []), days=120)
         forecast = forecast_product(series, horizon)
         predicted_total = sum(p["predicted"] for p in forecast)
-        avg_daily = predicted_total / horizon if horizon else 0.0
-
-        stock = int(product["stock"])
-        lead = int(product["lead_time_days"])
-
-        days_left = (stock / avg_daily) if avg_daily > 0.01 else 999.0
-        suggested = max(0, math.ceil(predicted_total + avg_daily * lead - stock))
-        capital = suggested * float(product["cost_price"])
-
-        if avg_daily <= 0.01:
-            urgency = "low"
-        elif days_left <= lead:
-            urgency = "critical"
-        elif days_left <= lead * 2:
-            urgency = "high"
-        elif days_left <= 7:
-            urgency = "medium"
-        else:
-            urgency = "low"
+        metrics = _restock_metrics(product, predicted_total, horizon)
 
         items.append({
             "product_id": str(product["id"]),
             "name": product["name"],
             "category": product["category"],
-            "stock": stock,
-            "predicted_demand": round(predicted_total, 1),
-            "avg_daily": round(avg_daily, 2),
-            "days_until_stockout": round(days_left, 1) if days_left < 900 else None,
-            "suggested_quantity": suggested,
-            "capital_needed": round(capital, 2),
-            "urgency": urgency,
+            "stock": int(product["stock"]),
+            **metrics,
         })
 
     rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -492,7 +509,7 @@ def _compute_restock(store_id: str, horizon: int = 7):
 
 
 def _restock_cached(store_id: str, horizon: int = 7):
-    key = (store_id, horizon)
+    key = (str(store_id), horizon)
     cached = _restock_cache.get(key)
     if cached and (time.time() - cached[0]) < RESTOCK_TTL:
         return cached[1]
@@ -513,19 +530,30 @@ def restock():
     return ok(_restock_cached(g.store_id, horizon))
 
 
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
 @app.get("/api/forecast/<product_id>")
 @require_auth
 def forecast(product_id):
+    if not _UUID_RE.match(product_id):
+        return bad("Product not found.", 404)
+
     try:
         horizon = int(request.args.get("days", 7))
     except ValueError:
         horizon = 7
     horizon = 7 if horizon not in (7, 14, 30) else horizon
 
+    key = (str(g.store_id), product_id, horizon)
+    cached = _forecast_cache.get(key)
+    if cached and (time.time() - cached[0]) < RESTOCK_TTL:
+        return ok(cached[1])
+
     with db_cursor() as cur:
         cur.execute(
-            "select id, name, stock, sell_price, cost_price "
-            "from products where id = %s and store_id = %s",
+            "select id, name, category, stock, sell_price, cost_price, lead_time_days "
+            "from products where id = %s and store_id = %s and is_active = true",
             (product_id, g.store_id),
         )
         product = cur.fetchone()
@@ -534,19 +562,24 @@ def forecast(product_id):
 
     series = _product_series(g.store_id, product_id, days=120)
     predictions = forecast_product(series, horizon)
+    total_predicted = sum(p["predicted"] for p in predictions)
 
     history = [
         {"date": ts.strftime("%Y-%m-%d"), "quantity": float(v)}
         for ts, v in series.tail(30).items()
     ]
 
-    return ok({
+    payload = {
         "product": product,
+        "horizon_days": horizon,
         "history": history,
         "forecast": predictions,
-        "total_predicted": round(sum(p["predicted"] for p in predictions), 1),
+        "total_predicted": round(total_predicted, 1),
+        "restock": _restock_metrics(product, total_predicted, horizon),
         "model": model_info(),
-    })
+    }
+    _forecast_cache[key] = (time.time(), payload)
+    return ok(payload)
 
 
 # ---------------------------------------------------------------------
