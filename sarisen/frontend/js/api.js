@@ -213,24 +213,20 @@ function compressAvatar(file) {
 
 function closePopovers() {
   document.querySelectorAll(".pop-panel.open").forEach((el) => el.classList.remove("open"));
-  document.querySelector(".sidebar")?.classList.remove("is-locked");
+  const sidebar = document.querySelector(".sidebar");
+  sidebar?.classList.remove("is-locked");
+  if (sidebar && !sidebar.classList.contains("is-open")) {
+    document.getElementById("mobileBackdrop")?.classList.remove("open");
+  }
 }
 
 function positionPopover(pop, anchor) {
   const rect = anchor.getBoundingClientRect();
   const margin = 10;
-  pop.style.left = "";
+  pop.style.left = "14px";
   pop.style.right = "";
   pop.style.top = "";
-  pop.style.bottom = "";
-
-  if (window.innerWidth >= 992) {
-    pop.style.left = "14px";
-    pop.style.bottom = `${window.innerHeight - rect.top + margin}px`;
-  } else {
-    pop.style.right = "12px";
-    pop.style.top = `${Math.min(window.innerHeight - 260, rect.bottom + 8)}px`;
-  }
+  pop.style.bottom = `${Math.max(12, window.innerHeight - rect.top + margin)}px`;
 }
 
 function ensurePopovers() {
@@ -529,6 +525,10 @@ function ensureSettingsModal() {
 
 async function openSettingsModal(tabName = "profile") {
   closePopovers();
+  if (window.innerWidth < 992) {
+    document.querySelector(".sidebar")?.classList.remove("is-open");
+    document.getElementById("mobileBackdrop")?.classList.remove("open");
+  }
   const modal = ensureSettingsModal();
   const store = Store.get() || {};
   modal.querySelector("#ssStoreName").value = store.name || "";
@@ -564,39 +564,52 @@ function refreshProfileChrome() {
   });
 }
 
-/** Paint the store profile footer, mobile topbar, popovers, and auto-scroll. */
+/** Paint the unified floating sidebar, mobile burger topbar, popovers, and auto-scroll. */
 function paintChrome() {
   const store = Store.get() || {};
   ensurePopovers();
+
+  const sidebar = document.querySelector(".sidebar");
+  const isMobile = () => window.innerWidth < 992;
+
+  let backdrop = document.getElementById("mobileBackdrop");
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.id = "mobileBackdrop";
+    backdrop.className = "mobile-backdrop";
+    document.body.appendChild(backdrop);
+  }
+
+  const setMobileDrawer = (open) => {
+    if (!sidebar) return;
+    sidebar.classList.toggle("is-open", open);
+    backdrop.classList.toggle("open", open);
+    const burger = document.getElementById("mobileBurgerBtn");
+    if (burger) burger.setAttribute("aria-expanded", String(open));
+    if (!open) closePopovers();
+  };
 
   const main = document.querySelector("main.main");
   if (main && !main.querySelector(".mobile-topbar")) {
     const bar = document.createElement("div");
     bar.className = "mobile-topbar";
     bar.innerHTML =
-      `<button type="button" class="brand-mini" id="mobileAccBtn" style="border:none;background:transparent;padding:0;cursor:pointer">` +
-        `<div class="profile-avatar sm" data-profile-avatar></div>` +
-        `<span data-store-name>${escapeHtml(store.name || "My Store")}</span>` +
+      `<button type="button" class="burger-btn" id="mobileBurgerBtn" aria-label="Open menu" aria-expanded="false">` +
+        `<i class="bi bi-list"></i>` +
       `</button>` +
-      `<button type="button" class="btn-x btn-ghost-x btn-xs-x" id="mobileGearBtn" title="Settings" aria-label="Settings">` +
-        `<i class="bi bi-gear"></i> Settings` +
-      `</button>`;
+      `<div class="mobile-store-title" data-store-name>${escapeHtml(store.name || "My Store")}</div>`;
     main.prepend(bar);
 
-    bar.querySelector("#mobileAccBtn").addEventListener("click", (e) => {
+    bar.querySelector("#mobileBurgerBtn").addEventListener("click", (e) => {
       e.stopPropagation();
-      togglePopover("ssAccountPop", bar.querySelector("#mobileAccBtn"));
-    });
-    bar.querySelector("#mobileGearBtn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      togglePopover("ssSettingsPop", bar.querySelector("#mobileGearBtn"));
+      setMobileDrawer(!sidebar?.classList.contains("is-open"));
     });
   }
 
-  const sidebar = document.querySelector(".sidebar");
   if (sidebar && !sidebar.dataset.railInit) {
     sidebar.dataset.railInit = "1";
     const HOVER_KEY = "sarisen_sidebar_hover";
+
     const brandText = sidebar.querySelector(".brand > div:not(.brand-mark)");
     if (brandText) brandText.classList.add("brand-text");
 
@@ -613,14 +626,16 @@ function paintChrome() {
         if (labelText && !link.title) link.title = labelText;
       }
       link.addEventListener("click", () => {
-        if (window.innerWidth >= 992 && sidebar.classList.contains("is-open")) {
+        if (isMobile()) {
+          setMobileDrawer(false);
+        } else if (sidebar.classList.contains("is-open")) {
           sessionStorage.setItem(HOVER_KEY, "1");
         }
       });
     });
 
-    // Preserve expanded state seamlessly across page navigations while cursor remains inside.
-    if (window.innerWidth >= 992 && sessionStorage.getItem(HOVER_KEY) === "1") {
+    // Preserve expanded state seamlessly across desktop navigations while cursor remains inside.
+    if (!isMobile() && sessionStorage.getItem(HOVER_KEY) === "1") {
       sidebar.classList.add("no-anim", "is-open");
       void sidebar.offsetWidth;
       requestAnimationFrame(() => sidebar.classList.remove("no-anim"));
@@ -637,7 +652,7 @@ function paintChrome() {
 
     let closeTimer = null;
     sidebar.addEventListener("mouseover", (e) => {
-      if (window.innerWidth < 992) return;
+      if (isMobile()) return;
       if (closeTimer) {
         clearTimeout(closeTimer);
         closeTimer = null;
@@ -648,11 +663,19 @@ function paintChrome() {
       }
     });
     sidebar.addEventListener("mouseleave", () => {
+      if (isMobile()) return;
       if (closeTimer) clearTimeout(closeTimer);
       closeTimer = setTimeout(() => {
         sidebar.classList.remove("is-open");
         sessionStorage.removeItem(HOVER_KEY);
       }, 90);
+    });
+
+    backdrop.addEventListener("click", () => setMobileDrawer(false));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isMobile() && sidebar.classList.contains("is-open")) {
+        setMobileDrawer(false);
+      }
     });
   }
 
