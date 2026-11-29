@@ -73,7 +73,7 @@
         <div class="chat-hist-item ${active}" data-sid="${escapeHtml(s.id)}">
           <div class="chat-hist-meta">
             <div class="chat-hist-title" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</div>
-            <div class="chat-hist-date">${prettyDate(s.updated_at.slice(0, 10))}</div>
+            <div class="chat-hist-date">${prettyDate(s.updated_at)}</div>
           </div>
           <button type="button" class="chat-hist-del" data-del="${escapeHtml(s.id)}" title="Delete chat" aria-label="Delete chat">
             <i class="bi bi-trash"></i>
@@ -143,7 +143,18 @@
     $("chatInput").focus();
   }
 
+  let isSending = false;
+
+  function setComposerBusy(busy) {
+    isSending = busy;
+    $("sendBtn").disabled = busy;
+    document.querySelectorAll("[data-quick]").forEach((btn) => {
+      btn.disabled = busy;
+    });
+  }
+
   async function sendQuestion(question) {
+    if (isSending) return;
     const q = question.trim();
     if (!q) return;
 
@@ -158,13 +169,16 @@
     $("chatMessages").appendChild(typing);
     $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
 
-    $("sendBtn").disabled = true;
+    setComposerBusy(true);
     try {
       const body = activeSessionId ? { question: q, session_id: activeSessionId } : { question: q, save: true };
       const res = await api("/api/assistant", { method: "POST", body });
       typing.remove();
       appendBubble(res.answer, "assistant");
       $("sourceBadge").textContent = res.source === "gemini" ? "Gemini AI" : "Store summary";
+      if (res.saved === false) {
+        toast("Chat reply shown, but chat history could not be saved.");
+      }
 
       if (res.session_id) {
         const nowIso = new Date().toISOString();
@@ -195,7 +209,7 @@
       typing.remove();
       appendBubble("Sorry, something went wrong: " + e.message, "assistant");
     } finally {
-      $("sendBtn").disabled = false;
+      setComposerBusy(false);
     }
   }
 

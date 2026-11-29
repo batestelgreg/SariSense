@@ -59,6 +59,11 @@
       .join("");
 
     const match = products.find((p) => String(p.id) === String(urlProduct));
+    if (urlProduct && !match) {
+      anomalyDate = "";
+      anomalyMsg = "";
+      toast("Selected product is inactive or unavailable.");
+    }
     selectedId = match ? String(match.id) : String(products[0].id);
     select.value = selectedId;
 
