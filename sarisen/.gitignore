@@ -1,24 +1,58 @@
-# Secrets — never commit these
+# Secrets, environment files, and private credentials.
 .env
-.env.local
+.env.*
+*.env
+!.env.example
+!**/.env.example
 *.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+secrets.*
+*secret*.json
+*credentials*.json
+service-account*.json
 
-# Python
+# Python virtual environments, caches, and build outputs.
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
 venv/
 env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
 
-# ML artefacts
-# forecast_model.pkl IS committed on purpose (only ~228 KB) so Render can
-# serve real forecasts without retraining during the build.
+# Local database files and backups.
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
 
-# OS / editor
+# Machine learning model files except the production forecast model.
+*.pkl
+*.joblib
+!forecast_model.pkl
+
+# Node dependencies, operating system metadata, editor files, and logs.
+node_modules/
 .DS_Store
 Thumbs.db
+desktop.ini
 .vscode/
 .idea/
-
-# Logs
+*.swp
+*.swo
+*~
 *.log
+*.tmp
+*.temp
