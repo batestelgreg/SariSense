@@ -188,6 +188,8 @@ a { text-decoration: none; }
   position: fixed;
   width: 288px;
   max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -567,38 +569,83 @@ a { text-decoration: none; }
 .chat-workspace-msgs .msg.bot { background: #f8fafc; }
 
 #historyToggleBtn { display: none; }
-
-/* ---------------- Mobile bottom nav ---------------- */
-.mobile-nav { display: none; }
 .mobile-topbar { display: none; }
+.mobile-backdrop { display: none; }
 
+/* ---------------- Responsive (mobile topbar + floating burger drawer) ---------------- */
 @media (max-width: 991.98px) {
   .app { padding-left: 0; }
-  .sidebar { display: none; }
-  .main { padding: 14px 16px 92px; }
+  .main { padding: 14px 16px 28px; }
+
   .mobile-topbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     padding-bottom: 12px;
     margin-bottom: 14px;
     border-bottom: 1px solid var(--line);
   }
-  .mobile-topbar .brand-mini {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    font-size: 14px;
+  .burger-btn {
+    width: 38px; height: 38px; flex: 0 0 38px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #fff;
     color: var(--navy);
+    font-size: 21px;
+    display: grid; place-items: center;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(16,24,40,.05);
   }
-  .mobile-topbar .brand-mini .brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    font-size: 13px;
+  .burger-btn:active { background: #f2f5fa; }
+  .mobile-store-title {
+    flex: 1; min-width: 0;
+    font-weight: 700; font-size: 15px; color: var(--navy);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+
+  .mobile-backdrop.open {
+    display: block;
+    position: fixed; inset: 0;
+    background: rgba(16, 24, 40, .42);
+    z-index: 1025;
+  }
+
+  .sidebar {
+    width: 248px;
+    padding: 20px 14px 14px;
+    transform: translateX(-100%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform .24s cubic-bezier(.22, 1, .36, 1), visibility .24s ease;
+  }
+  .sidebar.is-open,
+  .sidebar.is-locked {
+    width: 248px;
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+    box-shadow: 12px 0 40px -10px rgba(16, 24, 40, .28);
+  }
+  /* Always keep labels & horizontal profile card visible inside the mobile drawer */
+  .sidebar:not(.is-open):not(.is-locked) .brand-text,
+  .sidebar:not(.is-open):not(.is-locked) .nav-label {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sidebar:not(.is-open):not(.is-locked) .profile-info {
+    opacity: 1;
+    width: auto;
+    flex: 1;
+    pointer-events: auto;
+  }
+  .sidebar:not(.is-open):not(.is-locked) .profile-card {
+    flex-direction: row;
+    gap: 6px;
+    padding: 5px;
+    background: #f8fafc;
+    border-color: var(--line);
+  }
+
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .auth-card { grid-template-columns: 1fr; max-width: 460px; }
   .auth-hero { display: none; }
@@ -607,7 +654,7 @@ a { text-decoration: none; }
   #historyToggleBtn { display: inline-flex; align-items: center; gap: 6px; }
   .assistant-shell {
     grid-template-columns: 1fr;
-    height: calc(100vh - 230px);
+    height: calc(100vh - 150px);
     min-height: 440px;
   }
   .chat-history-pane {
@@ -619,20 +666,6 @@ a { text-decoration: none; }
   .chat-history-pane.is-open { display: flex; }
   .chat-hist-del { opacity: .85; }
   .chat-workspace-msgs .msg { max-width: 90%; }
-
-  .mobile-nav {
-    display: flex; position: fixed; bottom: 0; left: 0; right: 0;
-    background: #fff; border-top: 1px solid var(--line);
-    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-    justify-content: space-around; z-index: 50;
-    box-shadow: 0 -6px 20px -12px rgba(16,24,40,.3);
-  }
-  .mobile-nav a {
-    flex: 1; text-align: center; font-size: 10.5px; font-weight: 600;
-    color: var(--muted); padding: 4px 0;
-  }
-  .mobile-nav a .mi { display: block; font-size: 19px; margin-bottom: 1px; }
-  .mobile-nav a.active { color: var(--navy); }
 }
 
 @media (max-width: 575.98px) {
