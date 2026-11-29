@@ -277,7 +277,11 @@
   function bubble(text, who) {
     const el = document.createElement("div");
     el.className = "msg " + who;
-    el.textContent = text;
+    if (who === "bot") {
+      el.innerHTML = formatChatMarkdown(text);
+    } else {
+      el.textContent = text;
+    }
     chat.appendChild(el);
     chat.scrollTop = chat.scrollHeight;
     return el;

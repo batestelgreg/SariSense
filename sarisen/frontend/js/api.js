@@ -81,6 +81,18 @@ const escapeHtml = (s) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
   );
 
+/* Safely render basic AI markdown (bold, italic, bullets, headings, inline code) after escaping HTML. */
+function formatChatMarkdown(text) {
+  let html = escapeHtml(text || "");
+  html = html.replace(/^[ \t]*#{1,4}[ \t]+(.+)$/gm, "<strong>$1</strong>");
+  html = html.replace(/^[ \t]*[*-][ \t]+/gm, "• ");
+  html = html.replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/(^|[^\w*])\*([^*\n]+?)\*(?!\*)/g, "$1<em>$2</em>");
+  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  return html;
+}
+
 function toast(message, type = "danger") {
   let box = document.getElementById("toastBox");
   if (!box) {
