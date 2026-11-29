@@ -919,7 +919,7 @@ def _build_configs(types):
     return configs
 
 
-def _gemini_answer(context: str, question: str):
+def _gemini_answer(context: str, question: str, history=None):
     """Ask Gemini. Returns the answer text, or None to use the fallback."""
     client = _get_gemini()
     if client is None:
@@ -927,7 +927,15 @@ def _gemini_answer(context: str, question: str):
 
     from google.genai import types
 
-    payload = f"STORE DATA\n{context}\n\nOWNER QUESTION\n{question}"
+    parts = [f"STORE DATA\n{context}"]
+    if history:
+        turns = "\n".join(
+            f"{'Owner' if m['role'] == 'user' else 'SariSense'}: {m['content'][:400]}"
+            for m in history[-8:]
+        )
+        parts.append(f"RECENT CONVERSATION\n{turns}")
+    parts.append(f"OWNER QUESTION\n{question}")
+    payload = "\n\n".join(parts)
     last_error = "no configuration worked"
 
     for config in _build_configs(types):
@@ -1014,6 +1022,117 @@ def _fallback_answer(context: str) -> str:
     )
 
 
+def _session_title(question: str) -> str:
+    clean_q = " ".join((question or "").split())
+    if not clean_q:
+        return "New chat"
+    return clean_q if len(clean_q) <= 56 else clean_q[:55].rstrip() + "…"
+
+
+@app.get("/api/assistant/sessions")
+@require_auth
+def list_chat_sessions():
+    with db_cursor() as cur:
+        cur.execute(
+            """
+            select id, title, created_at, updated_at
+            from chat_sessions
+            where store_id = %s
+            order by updated_at desc, created_at desc
+            limit 50
+            """,
+            (g.store_id,),
+        )
+        sessions = cur.fetchall()
+    return ok({"sessions": sessions})
+
+
+@app.post("/api/assistant/sessions")
+@require_auth
+def create_chat_session():
+    data = request.get_json(silent=True) or {}
+    title = _session_title(data.get("title") or "New chat")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            insert into chat_sessions (store_id, title)
+            values (%s, %s)
+            returning id, title, created_at, updated_at
+            """,
+            (g.store_id, title),
+        )
+        session = cur.fetchone()
+    return ok({"session": session}), 201
+
+
+@app.get("/api/assistant/sessions/<session_id>")
+@require_auth
+def get_chat_session(session_id):
+    if not _UUID_RE.match(session_id):
+        return bad("Chat session not found.", 404)
+    with db_cursor() as cur:
+        cur.execute(
+            "select id, title, created_at, updated_at "
+            "from chat_sessions where id = %s and store_id = %s",
+            (session_id, g.store_id),
+        )
+        session = cur.fetchone()
+        if not session:
+            return bad("Chat session not found.", 404)
+        cur.execute(
+            """
+            select id, role, content, source, created_at
+            from chat_messages
+            where session_id = %s and store_id = %s
+            order by id asc
+            limit 200
+            """,
+            (session_id, g.store_id),
+        )
+        messages = cur.fetchall()
+    return ok({"session": session, "messages": messages})
+
+
+@app.patch("/api/assistant/sessions/<session_id>")
+@require_auth
+def rename_chat_session(session_id):
+    if not _UUID_RE.match(session_id):
+        return bad("Chat session not found.", 404)
+    data = request.get_json(silent=True) or {}
+    title = _session_title(data.get("title") or "")
+    if not (data.get("title") or "").strip():
+        return bad("Title is required.")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            update chat_sessions
+            set title = %s, updated_at = now()
+            where id = %s and store_id = %s
+            returning id, title, created_at, updated_at
+            """,
+            (title, session_id, g.store_id),
+        )
+        session = cur.fetchone()
+        if not session:
+            return bad("Chat session not found.", 404)
+    return ok({"session": session})
+
+
+@app.delete("/api/assistant/sessions/<session_id>")
+@require_auth
+def delete_chat_session(session_id):
+    if not _UUID_RE.match(session_id):
+        return bad("Chat session not found.", 404)
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "delete from chat_sessions where id = %s and store_id = %s returning id",
+            (session_id, g.store_id),
+        )
+        if not cur.fetchone():
+            return bad("Chat session not found.", 404)
+    return ok({"deleted": True})
+
+
 @app.post("/api/assistant")
 @require_auth
 @limiter.limit("10 per minute")
@@ -1025,16 +1144,92 @@ def assistant():
     if len(question) > 500:
         return bad("Question is too long (max 500 characters).")
 
+    session_id = data.get("session_id")
+    should_save = bool(session_id or data.get("save"))
+    history = []
+    session_title = None
+
+    if session_id:
+        if not _UUID_RE.match(str(session_id)):
+            return bad("Chat session not found.", 404)
+        with db_cursor() as cur:
+            cur.execute(
+                "select id, title from chat_sessions where id = %s and store_id = %s",
+                (session_id, g.store_id),
+            )
+            sess = cur.fetchone()
+            if not sess:
+                return bad("Chat session not found.", 404)
+            session_title = sess["title"]
+            cur.execute(
+                """
+                select role, content
+                from chat_messages
+                where session_id = %s and store_id = %s
+                order by id desc
+                limit 8
+                """,
+                (session_id, g.store_id),
+            )
+            history = list(reversed(cur.fetchall()))
+
     context = _assistant_context(g.store_id)
+    gemini_reply = _gemini_answer(context, question, history=history)
+    if gemini_reply:
+        answer, source = gemini_reply, "gemini"
+    else:
+        answer = _fallback_answer(context)
+        source = "fallback" if _get_gemini() else "rules"
 
-    answer = _gemini_answer(context, question)
-    if answer:
-        return ok({"answer": answer, "source": "gemini"})
+    if should_save:
+        try:
+            auto_title = _session_title(question)
+            with db_cursor(commit=True) as cur:
+                if not session_id:
+                    cur.execute(
+                        """
+                        insert into chat_sessions (store_id, title)
+                        values (%s, %s)
+                        returning id, title
+                        """,
+                        (g.store_id, auto_title),
+                    )
+                    created = cur.fetchone()
+                    session_id = str(created["id"])
+                    session_title = created["title"]
+                else:
+                    new_title = auto_title if session_title == "New chat" else session_title
+                    cur.execute(
+                        """
+                        update chat_sessions
+                        set title = %s, updated_at = now()
+                        where id = %s and store_id = %s
+                        returning title
+                        """,
+                        (new_title, session_id, g.store_id),
+                    )
+                    session_title = cur.fetchone()["title"]
 
-    return ok({
-        "answer": _fallback_answer(context),
-        "source": "fallback" if _get_gemini() else "rules",
-    })
+                cur.execute(
+                    """
+                    insert into chat_messages (session_id, store_id, role, content, source)
+                    values (%s, %s, 'user', %s, %s),
+                           (%s, %s, 'assistant', %s, %s)
+                    """,
+                    (session_id, g.store_id, question, source,
+                     session_id, g.store_id, answer, source),
+                )
+        except Exception as exc:                   # noqa: BLE001
+            # Do not break Quick Chat if chat tables have not been migrated yet.
+            app.logger.warning("Skipping chat persistence: %s", exc)
+            session_id = None
+            session_title = None
+
+    payload = {"answer": answer, "source": source}
+    if session_id:
+        payload["session_id"] = str(session_id)
+        payload["title"] = session_title
+    return ok(payload)
 
 
 # ---------------------------------------------------------------------

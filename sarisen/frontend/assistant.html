@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SariSense — AI Assistant</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="css/style.css" rel="stylesheet" />
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">S</div>
+      <div>
+        <div class="brand-name">SariSense</div>
+        <div class="brand-sub">AI restock assistant</div>
+      </div>
+    </div>
+    <nav>
+      <a class="nav-link-side" href="dashboard.html"><i class="bi bi-grid-1x2 ico"></i> Dashboard</a>
+      <a class="nav-link-side" href="forecast.html"><i class="bi bi-graph-up-arrow ico"></i> Forecasts</a>
+      <a class="nav-link-side" href="sales.html"><i class="bi bi-plus-circle ico"></i> Record Sales</a>
+      <a class="nav-link-side" href="inventory.html"><i class="bi bi-box-seam ico"></i> Inventory</a>
+      <a class="nav-link-side active" href="assistant.html"><i class="bi bi-stars ico"></i> AI Assistant</a>
+      <a class="nav-link-side" href="alerts.html"><i class="bi bi-exclamation-triangle ico"></i> Alerts</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div data-store-name style="color:#dbe4f3;font-weight:600;margin-bottom:4px">My Store</div>
+      <a href="#" data-logout style="color:#8fa2c2;font-size:12px">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">AI Assistant</h1>
+        <p class="page-sub">Chat history saved per store — ask in Cebuano, Tagalog, or English with follow-up context.</p>
+      </div>
+      <button type="button" class="btn-x btn-ghost-x" id="historyToggleBtn">
+        <i class="bi bi-clock-history"></i> History
+      </button>
+    </div>
+
+    <div class="assistant-shell">
+      <!-- Chat history panel -->
+      <section class="chat-history-pane" id="historyPane" aria-label="Chat history">
+        <button type="button" class="btn-x btn-accent-x w-100" id="newChatBtn">
+          <i class="bi bi-plus-lg"></i> New chat
+        </button>
+        <input type="search" class="input-x mt-2" id="chatSearch" placeholder="Search chats…"
+               style="padding:7px 10px;font-size:13px" />
+        <div class="chat-history-list is-scrollable" id="sessionList">
+          <div class="empty" style="padding:20px 6px;font-size:13px">Loading history…</div>
+        </div>
+      </section>
+
+      <!-- Active conversation -->
+      <section class="chat-workspace" aria-label="Conversation">
+        <div class="chat-workspace-head">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <i class="bi bi-stars" style="color:var(--accent);font-size:17px"></i>
+            <strong id="activeTitle" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">New conversation</strong>
+          </div>
+          <span class="badge-x bg-info-x" id="sourceBadge">Store-grounded AI</span>
+        </div>
+
+        <div class="chat-workspace-msgs is-scrollable" id="chatMessages"></div>
+
+        <div class="d-flex gap-2 flex-wrap pt-2" style="border-top:1px solid var(--line)">
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Unsa akong paliton para sa sunod semana?">Unsa akong paliton?</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Ano ang pinakamabenta ko sa nakaraang 30 araw?">Pinakamabenta</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="May unusual sales o alerts ba sa store ko?">Unusual sales?</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Which items are critical and how much capital do I need?">Critical &amp; capital</button>
+        </div>
+
+        <form id="chatForm" class="d-flex gap-2 mt-2">
+          <input id="chatInput" class="input-x" placeholder="Ask about restock, top sellers, budget, or anomalies…" maxlength="500" autocomplete="off" />
+          <button class="btn-x btn-accent-x" id="sendBtn" type="submit"><i class="bi bi-send"></i></button>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+
+<nav class="mobile-nav">
+  <a href="dashboard.html"><span class="mi">▦</span>Dashboard</a>
+  <a href="forecast.html"><span class="mi">📈</span>Forecasts</a>
+  <a href="sales.html"><span class="mi">＋</span>Sales</a>
+  <a href="inventory.html"><span class="mi">📦</span>Inventory</a>
+  <a href="assistant.html" class="active"><span class="mi">✨</span>AI Chat</a>
+  <a href="alerts.html"><span class="mi">⚠</span>Alerts</a>
+</nav>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/assistant.js"></script>
+</body>
+</html>
