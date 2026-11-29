@@ -353,6 +353,7 @@ a { text-decoration: none; }
 .table-x tr.row-link { cursor: pointer; }
 .table-x tr.row-link:hover td { background: var(--accent-soft); }
 .num { font-variant-numeric: tabular-nums; }
+.table-x td.num { white-space: nowrap; }
 
 .is-scrollable {
   overflow-y: auto;

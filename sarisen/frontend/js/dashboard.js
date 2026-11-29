@@ -238,12 +238,12 @@
         return `
         <tr class="row-link" data-forecast-id="${escapeHtml(i.product_id)}" title="View demand forecast chart">
           <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "")}</div></td>
-          <td class="num">${i.stock}</td>
-          <td class="num">${i.predicted_demand}</td>
-          <td class="num">${daysText}</td>
-          <td><span class="badge-x bg-${i.urgency}">${i.urgency}</span></td>
-          <td class="num"><strong>${i.suggested_quantity}</strong></td>
-          <td class="num">${peso(i.capital_needed)}</td>
+          <td class="num text-end">${i.stock}</td>
+          <td class="num text-end">${i.predicted_demand}</td>
+          <td class="num text-end">${daysText}</td>
+          <td class="text-center"><span class="badge-x bg-${i.urgency}">${i.urgency}</span></td>
+          <td class="num text-end"><strong>${i.suggested_quantity}</strong></td>
+          <td class="num text-end">${peso(i.capital_needed)}</td>
         </tr>`;
       })
       .join("");
