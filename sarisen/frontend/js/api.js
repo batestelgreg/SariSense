@@ -546,10 +546,11 @@ function ensureSettingsModal() {
     const btn = modal.querySelector("#ssPassBtn");
     btn.disabled = true;
     try {
-      await api("/api/auth/password", {
+      const res = await api("/api/auth/password", {
         method: "POST",
         body: { current_password, new_password },
       });
+      if (res.token) Token.set(res.token);
       panes.password.reset();
       toast("Password updated successfully.", "success");
       close();

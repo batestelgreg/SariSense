@@ -12,7 +12,7 @@
       setAlertBadgeCount(res.unverified_count ?? (res.alerts || []).filter((a) => !a.is_verified).length);
       render(res.alerts || []);
     } catch (e) {
-      $("alertList").innerHTML = `<div class="empty">${e.message}</div>`;
+      $("alertList").innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`;
     }
   }
 
@@ -26,7 +26,7 @@
     list.innerHTML = alerts
       .map(
         (a) => `
-        <div class="alert-item sev-${a.severity}${a.product_id ? " alert-link" : ""}"
+        <div class="alert-item sev-${escapeHtml(a.severity || "medium")}${a.product_id ? " alert-link" : ""}"
              ${a.product_id ? `data-pid="${escapeHtml(a.product_id)}" data-date="${escapeHtml(a.alert_date)}" data-msg="${escapeHtml(a.message)}" data-sev="${escapeHtml(a.severity)}" title="Click to highlight on forecast chart"` : ""}>
           <div class="alert-icon">${a.severity === "high" ? "🔴" : "🟠"}</div>
           <div class="flex-grow-1">

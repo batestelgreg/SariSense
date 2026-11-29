@@ -100,7 +100,7 @@
     if (model?.loaded) {
       $("modelInfo").textContent = `${model.model} · MAPE ${model.mape}%`;
     } else {
-      $("modelInfo").textContent = "Naive fallback (run python -m ml.train)";
+      $("modelInfo").textContent = "Baseline forecast mode";
     }
 
     // KPIs

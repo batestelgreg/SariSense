@@ -129,7 +129,7 @@
         renderWelcome();
       }
     } catch (e) {
-      $("sessionList").innerHTML = `<div class="empty" style="padding:18px 6px;font-size:12.5px">History unavailable until chat tables are created in Supabase.</div>`;
+      $("sessionList").innerHTML = `<div class="empty" style="padding:18px 6px;font-size:12.5px">Saved chat history is currently unavailable.</div>`;
       renderWelcome();
     }
   }
