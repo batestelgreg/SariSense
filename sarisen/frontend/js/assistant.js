@@ -29,7 +29,11 @@
     const box = $("chatMessages");
     const el = document.createElement("div");
     el.className = "msg " + (role === "user" ? "user" : "bot");
-    el.textContent = text;
+    if (role === "user") {
+      el.textContent = text;
+    } else {
+      el.innerHTML = formatChatMarkdown(text);
+    }
     box.appendChild(el);
     box.scrollTop = box.scrollHeight;
     return el;
