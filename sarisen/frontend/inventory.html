@@ -95,11 +95,11 @@
       <form id="productForm">
         <div class="modal-body">
           <div class="mb-3">
-            <label class="label-x">Product name</label>
+            <label class="label-x" for="pName">Product name</label>
             <input class="input-x" id="pName" placeholder="e.g. Lucky Me Pancit Canton" required minlength="2" />
           </div>
           <div class="mb-3">
-            <label class="label-x">Category</label>
+            <label class="label-x" for="pCategory">Category</label>
             <div class="d-flex gap-2">
               <select class="input-x" id="pCategory" aria-label="Product category"></select>
               <button type="button" class="btn-x btn-ghost-x" id="newCatBtn" title="Add new category" style="flex-shrink:0;padding:0 13px">
@@ -108,7 +108,7 @@
             </div>
             <div id="newCatWrap" class="mt-2" style="display:none">
               <div class="d-flex gap-2">
-                <input class="input-x" id="pCategoryCustom" placeholder="New category (e.g. Frozen Goods)" maxlength="40" />
+                <input class="input-x" id="pCategoryCustom" aria-label="New category name" placeholder="New category (e.g. Frozen Goods)" maxlength="40" />
                 <button type="button" class="btn-x btn-accent-x btn-sm-x" id="saveCatBtn" style="flex-shrink:0">Add</button>
                 <button type="button" class="btn-x btn-ghost-x btn-sm-x" id="cancelCatBtn" style="flex-shrink:0">Cancel</button>
               </div>
@@ -116,19 +116,19 @@
           </div>
           <div class="row g-2">
             <div class="col-6 mb-3">
-              <label class="label-x">Cost price (₱)</label>
+              <label class="label-x" for="pCost">Cost price (₱)</label>
               <input type="number" class="input-x" id="pCost" value="0" min="0" step="0.01" />
             </div>
             <div class="col-6 mb-3">
-              <label class="label-x">Selling price (₱)</label>
+              <label class="label-x" for="pPrice">Selling price (₱)</label>
               <input type="number" class="input-x" id="pPrice" value="0" min="0" step="0.01" />
             </div>
             <div class="col-6 mb-3">
-              <label class="label-x">Stock on hand</label>
+              <label class="label-x" for="pStock">Stock on hand</label>
               <input type="number" class="input-x" id="pStock" value="0" min="0" step="1" />
             </div>
             <div class="col-6 mb-3">
-              <label class="label-x">Lead time (days)</label>
+              <label class="label-x" for="pLead">Lead time (days)</label>
               <input type="number" class="input-x" id="pLead" value="3" min="0" step="1" />
             </div>
           </div>
@@ -155,7 +155,7 @@
           <div style="font-weight:700;font-size:15px" id="rProdName">Product</div>
           <div style="font-size:13px;color:var(--muted);margin-bottom:12px" id="rCurrentStock">Current stock: 0</div>
 
-          <label class="label-x">Quantity received from supplier</label>
+          <label class="label-x" for="rAddQty">Quantity received from supplier</label>
           <input type="number" class="input-x" id="rAddQty" value="12" min="1" step="1" required />
 
           <div class="d-flex gap-1 flex-wrap mt-2">

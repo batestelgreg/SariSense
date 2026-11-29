@@ -60,11 +60,11 @@
 
           <form id="saleForm" class="d-flex gap-2 align-items-end flex-wrap">
             <div class="flex-grow-1" style="min-width:180px">
-              <label class="label-x">Selected product</label>
-              <div class="input-x" id="selectedName" style="background:#f8fafc;color:#667085">Select a product</div>
+              <span class="label-x" id="selectedProductLbl">Selected product</span>
+              <div class="input-x" id="selectedName" aria-labelledby="selectedProductLbl" style="background:#f8fafc;color:#667085">Select a product</div>
             </div>
             <div style="width:110px">
-              <label class="label-x">Quantity</label>
+              <label class="label-x" for="sellQty">Quantity</label>
               <input type="number" class="input-x" id="sellQty" value="1" min="1" step="1" />
             </div>
             <button class="btn-x btn-accent-x" id="sellBtn" type="submit">
