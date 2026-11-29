@@ -129,6 +129,28 @@ a { text-decoration: none; }
 .table-x tr.row-link:hover td { background: var(--accent-soft); }
 .num { font-variant-numeric: tabular-nums; }
 
+.table-responsive.is-scrollable {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(16, 24, 40, .14) transparent;
+}
+.table-responsive.is-scrollable thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--line);
+}
+.table-responsive.is-scrollable::-webkit-scrollbar { width: 6px; height: 6px; }
+.table-responsive.is-scrollable::-webkit-scrollbar-track { background: transparent; }
+.table-responsive.is-scrollable::-webkit-scrollbar-thumb {
+  background: rgba(16, 24, 40, .14);
+  border-radius: 999px;
+}
+.table-responsive.is-scrollable:hover::-webkit-scrollbar-thumb {
+  background: rgba(16, 24, 40, .28);
+}
+
 /* ---------------- Segmented horizon pills ---------------- */
 .seg-group {
   display: inline-flex;

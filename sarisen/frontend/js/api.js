@@ -101,6 +101,39 @@ function toast(message, type = "danger") {
   setTimeout(() => el.remove(), 3800);
 }
 
+/** Auto-scroll any table list once it exceeds 10 data rows. */
+function initTableAutoScroll(maxRows = 10) {
+  const sync = (table) => {
+    const tbody = table.tBodies[0];
+    const wrap = table.closest(".table-responsive");
+    if (!tbody || !wrap) return;
+
+    const rows = Array.from(tbody.rows).filter((r) => !r.querySelector(".empty"));
+    if (rows.length <= maxRows) {
+      wrap.style.maxHeight = "";
+      wrap.classList.remove("is-scrollable");
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      const headH = table.tHead ? table.tHead.getBoundingClientRect().height : 0;
+      let rowsH = 0;
+      for (let i = 0; i < maxRows; i++) rowsH += rows[i].getBoundingClientRect().height;
+      if (rowsH > 0) {
+        wrap.style.maxHeight = `${Math.ceil(headH + rowsH)}px`;
+        wrap.classList.add("is-scrollable");
+      }
+    });
+  };
+
+  document.querySelectorAll("table.table-x").forEach((table) => {
+    const tbody = table.tBodies[0];
+    if (!tbody) return;
+    new MutationObserver(() => sync(table)).observe(tbody, { childList: true });
+    sync(table);
+  });
+}
+
 /** Paint the store name + wire up the logout button on every page. */
 function paintChrome() {
   const store = Store.get();
@@ -110,4 +143,5 @@ function paintChrome() {
   document.querySelectorAll("[data-logout]").forEach((el) => {
     el.addEventListener("click", logout);
   });
+  initTableAutoScroll(10);
 }
