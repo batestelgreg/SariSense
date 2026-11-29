@@ -17,6 +17,85 @@
   const restockModal = () => bootstrap.Modal.getOrCreateInstance($("restockModal"));
   const statusModal = () => bootstrap.Modal.getOrCreateInstance($("statusModal"));
 
+  const DEFAULT_CATEGORIES = [
+    "Beverages", "Condiments", "Fresh", "General",
+    "Household", "Noodles", "Personal Care", "Snacks", "Staples",
+  ];
+  const CAT_STORAGE_KEY = `sarisen_categories_${Store.get()?.id || "default"}`;
+  const NEW_CAT_VALUE = "__new__";
+
+  function loadStoredCategories() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CAT_STORAGE_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveStoredCategory(name) {
+    const list = loadStoredCategories();
+    if (!list.some((c) => c.toLowerCase() === name.toLowerCase())) {
+      list.push(name);
+      localStorage.setItem(CAT_STORAGE_KEY, JSON.stringify(list));
+    }
+  }
+
+  function normalizeCategory(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+
+  function allCategories(extra = "") {
+    const byLower = new Map();
+    [...DEFAULT_CATEGORIES, ...loadStoredCategories(), ...products.map((p) => p.category), extra]
+      .map(normalizeCategory)
+      .filter(Boolean)
+      .forEach((cat) => {
+        const key = cat.toLowerCase();
+        if (!byLower.has(key)) byLower.set(key, cat);
+      });
+    return Array.from(byLower.values()).sort((a, b) => a.localeCompare(b));
+  }
+
+  function renderCategoryOptions(selected = "General") {
+    const target = normalizeCategory(selected) || "General";
+    const cats = allCategories(target);
+    const select = $("pCategory");
+    select.innerHTML =
+      cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("") +
+      `<option value="${NEW_CAT_VALUE}">+ Add new category…</option>`;
+    const exact = cats.find((c) => c.toLowerCase() === target.toLowerCase()) || "General";
+    select.value = exact;
+  }
+
+  function toggleNewCategory(show, restoreValue = "General") {
+    $("newCatWrap").style.display = show ? "block" : "none";
+    if (show) {
+      $("pCategory").value = NEW_CAT_VALUE;
+      $("pCategoryCustom").value = "";
+      $("pCategoryCustom").focus();
+    } else if ($("pCategory").value === NEW_CAT_VALUE) {
+      $("pCategory").value = restoreValue;
+    }
+  }
+
+  function commitCustomCategory() {
+    const custom = normalizeCategory($("pCategoryCustom").value);
+    if (!custom) {
+      toast("Enter a category name.");
+      $("pCategoryCustom").focus();
+      return null;
+    }
+    saveStoredCategory(custom);
+    renderCategoryOptions(custom);
+    $("newCatWrap").style.display = "none";
+    $("pCategoryCustom").value = "";
+    return $("pCategory").value;
+  }
+
   function sortProducts() {
     products.sort((a, b) => {
       if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
@@ -100,13 +179,19 @@
   }
 
   /* ---------------- add / edit product ---------------- */
+  let prevCategory = "General";
+
   function openProductModal(product = null) {
     editingId = product ? product.id : null;
     $("productModalTitle").textContent = product ? "Edit product" : "Add a product";
     $("productSubmitBtn").textContent = product ? "Save changes" : "Save product";
 
     $("pName").value = product ? product.name : "";
-    $("pCategory").value = product ? (product.category || "General") : "";
+    const initialCat = product ? (product.category || "General") : "General";
+    prevCategory = initialCat;
+    renderCategoryOptions(initialCat);
+    toggleNewCategory(false, initialCat);
+
     $("pStock").value = product ? product.stock : 0;
     $("pCost").value = product ? product.cost_price : 0;
     $("pPrice").value = product ? product.sell_price : 0;
@@ -115,13 +200,38 @@
     productModal().show();
   }
 
+  $("pCategory").addEventListener("change", () => {
+    if ($("pCategory").value === NEW_CAT_VALUE) {
+      toggleNewCategory(true);
+    } else {
+      prevCategory = $("pCategory").value;
+      $("newCatWrap").style.display = "none";
+    }
+  });
+
+  $("newCatBtn").addEventListener("click", () => toggleNewCategory(true));
+  $("cancelCatBtn").addEventListener("click", () => toggleNewCategory(false, prevCategory));
+  $("saveCatBtn").addEventListener("click", commitCustomCategory);
+  $("pCategoryCustom").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commitCustomCategory();
+    }
+  });
+
   $("addProductBtn").addEventListener("click", () => openProductModal(null));
 
   $("productForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    let category = $("pCategory").value;
+    if (category === NEW_CAT_VALUE) {
+      category = commitCustomCategory();
+      if (!category) return;
+    }
+
     const payload = {
       name: $("pName").value.trim(),
-      category: $("pCategory").value.trim() || "General",
+      category: category || "General",
       cost_price: parseFloat($("pCost").value || "0"),
       sell_price: parseFloat($("pPrice").value || "0"),
       stock: parseInt($("pStock").value || "0", 10),
