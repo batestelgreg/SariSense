@@ -156,6 +156,18 @@ function initTableAutoScroll(maxRows = 10) {
 
 const LANG_LABELS = { en: "English", tl: "Tagalog", ceb: "Cebuano" };
 
+const APP_CREDITS = {
+  name: "SariSense",
+  subtitle: "AI-Powered Demand Forecasting and Smart Restocking Web Platform for Sari-Sari Stores",
+  developers: [
+    { name: "Greg Anderson M. Batestel", email: "greganderson.batestel@ctu.edu.ph" },
+    { name: "Blands Germin R. Obeso", email: "blandsgermin.obeso@ctu.edu.ph" },
+  ],
+  institution: "Cebu Technological University — CCICT",
+  address: "M J Cuenco Avenue, Cebu City, Philippines",
+  copyright: "© 2026 SariSense. All rights reserved.",
+};
+
 function initialsFor(store) {
   const src = (store?.owner_name || store?.name || "S").trim();
   const words = src.split(/\s+/).filter(Boolean);
@@ -270,7 +282,9 @@ function ensurePopovers() {
     `<button type="button" class="pop-item" data-open-settings="profile"><i class="bi bi-translate"></i><span>Assistant language</span><span class="pop-hint" data-store-lang>EN</span></button>` +
     `<div class="pop-sec-label">Shortcuts</div>` +
     `<a class="pop-item" href="assistant.html"><i class="bi bi-stars"></i><span>AI Chat history</span><i class="bi bi-chevron-right pop-hint"></i></a>` +
-    `<a class="pop-item" href="inventory.html"><i class="bi bi-box-seam"></i><span>Manage inventory</span><i class="bi bi-chevron-right pop-hint"></i></a>`;
+    `<a class="pop-item" href="inventory.html"><i class="bi bi-box-seam"></i><span>Manage inventory</span><i class="bi bi-chevron-right pop-hint"></i></a>` +
+    `<div class="pop-divider"></div>` +
+    `<button type="button" class="pop-item" data-open-settings="about"><i class="bi bi-info-circle"></i><span>About SariSense</span><i class="bi bi-chevron-right pop-hint"></i></button>`;
 
   document.body.append(acc, set);
 
@@ -335,6 +349,7 @@ function ensureSettingsModal() {
           `<div class="auth-tab active" data-ss-tab="profile">Store profile</div>` +
           `<div class="auth-tab" data-ss-tab="photo">Photo</div>` +
           `<div class="auth-tab" data-ss-tab="password">Password</div>` +
+          `<div class="auth-tab" data-ss-tab="about">About</div>` +
         `</div>` +
         `<form id="ssProfileForm">` +
           `<div class="mb-3">` +
@@ -394,6 +409,31 @@ function ensureSettingsModal() {
             `<button type="submit" class="btn-x btn-accent-x" id="ssPassBtn">Update password</button>` +
           `</div>` +
         `</form>` +
+        `<div id="ssAboutPane" style="display:none">` +
+          `<div class="ss-about-card mb-2">` +
+            `<div style="font-weight:800;font-size:15px;color:var(--navy)">${escapeHtml(APP_CREDITS.name)}</div>` +
+            `<div style="font-size:12.5px;color:var(--muted);margin-top:2px">${escapeHtml(APP_CREDITS.subtitle)}</div>` +
+          `</div>` +
+          `<div class="ss-about-card mb-2">` +
+            `<div class="ss-about-label">Developers</div>` +
+            APP_CREDITS.developers
+              .map(
+                (d) =>
+                  `<div class="mb-1"><strong>${escapeHtml(d.name)}</strong><br />` +
+                  `<a href="mailto:${escapeHtml(d.email)}" style="font-size:12.5px">${escapeHtml(d.email)}</a></div>`
+              )
+              .join("") +
+          `</div>` +
+          `<div class="ss-about-card mb-3">` +
+            `<div class="ss-about-label">Institution &amp; Location</div>` +
+            `<div style="font-weight:600;color:var(--ink)">${escapeHtml(APP_CREDITS.institution)}</div>` +
+            `<div style="font-size:12.5px;color:var(--muted)">${escapeHtml(APP_CREDITS.address)}</div>` +
+            `<div style="font-size:12px;color:var(--muted);margin-top:8px">${escapeHtml(APP_CREDITS.copyright)}</div>` +
+          `</div>` +
+          `<div class="d-flex justify-content-end">` +
+            `<button type="button" class="btn-x btn-primary-x btn-sm-x" data-ss-close>Close</button>` +
+          `</div>` +
+        `</div>` +
       `</div>` +
     `</div>`;
   document.body.appendChild(modal);
@@ -412,6 +452,7 @@ function ensureSettingsModal() {
     profile: modal.querySelector("#ssProfileForm"),
     photo: modal.querySelector("#ssPhotoPane"),
     password: modal.querySelector("#ssPasswordForm"),
+    about: modal.querySelector("#ssAboutPane"),
   };
   modal._switchTab = (target) => {
     tabs.forEach((t) => t.classList.toggle("active", t.dataset.ssTab === target));
@@ -648,6 +689,16 @@ function paintChrome() {
       e.stopPropagation();
       setMobileDrawer(!sidebar?.classList.contains("is-open"));
     });
+  }
+
+  if (main && !main.querySelector(".app-footer")) {
+    const devNames = APP_CREDITS.developers.map((d) => escapeHtml(d.name)).join(" &amp; ");
+    const footer = document.createElement("footer");
+    footer.className = "app-footer";
+    footer.innerHTML =
+      `<span>${escapeHtml(APP_CREDITS.copyright)} · Developed by ${devNames} · ${escapeHtml(APP_CREDITS.institution)}</span>` +
+      `<button type="button" class="app-footer-link" data-open-settings="about">About &amp; Contact</button>`;
+    main.appendChild(footer);
   }
 
   if (sidebar && !sidebar.dataset.railInit) {

@@ -200,3 +200,13 @@ python -m http.server 5500
 
 > The Supabase direct host `db.<ref>.supabase.co` is **IPv6-only** on many
 > networks. Use the connection pooler (`aws-1-<region>.pooler.supabase.com`).
+
+---
+
+## Authors & Copyright
+
+- **Greg Anderson M. Batestel** — `greganderson.batestel@ctu.edu.ph`
+- **Blands Germin R. Obeso** — `blandsgermin.obeso@ctu.edu.ph`
+- **Institution:** Cebu Technological University — CCICT, M J Cuenco Avenue, Cebu City, Philippines
+
+Copyright © 2026 SariSense. All rights reserved. See [`LICENSE`](LICENSE) for terms.

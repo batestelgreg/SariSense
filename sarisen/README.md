@@ -297,3 +297,13 @@ Create a free **UptimeRobot** HTTP monitor on `/api/health` every 10 minutes.
 - [ ] Assistant answers in Tagalog / Cebuano / English
 - [ ] Layout works on a phone (bottom nav appears)
 - [ ] `/api/health` returns `"database": true` in production
+
+---
+
+## Authors & Copyright
+
+- **Greg Anderson M. Batestel** — `greganderson.batestel@ctu.edu.ph`
+- **Blands Germin R. Obeso** — `blandsgermin.obeso@ctu.edu.ph`
+- **Institution:** Cebu Technological University — CCICT, M J Cuenco Avenue, Cebu City, Philippines
+
+Copyright © 2026 SariSense. All rights reserved.
