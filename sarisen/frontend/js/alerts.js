@@ -11,6 +11,7 @@
     $("alertList").innerHTML = `<div class="empty">Running anomaly detection…</div>`;
     try {
       const res = await api("/api/alerts");
+      setAlertBadgeCount(res.unverified_count ?? (res.alerts || []).filter((a) => !a.is_verified).length);
       render(res.alerts || []);
     } catch (e) {
       $("alertList").innerHTML = `<div class="empty">${e.message}</div>`;
@@ -49,7 +50,8 @@
       btn.addEventListener("click", async () => {
         btn.disabled = true;
         try {
-          await api(`/api/alerts/${btn.dataset.verify}/verify`, { method: "POST" });
+          const res = await api(`/api/alerts/${btn.dataset.verify}/verify`, { method: "POST" });
+          setAlertBadgeCount(res.unverified_count ?? 0);
           btn.closest(".alert-item").querySelector(".alert-meta").innerHTML +=
             ' · <span class="badge-x bg-low">verified</span>';
           btn.remove();

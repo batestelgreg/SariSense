@@ -80,6 +80,7 @@ a { text-decoration: none; }
 .brand-sub  { font-size: 11px; color: var(--muted); margin-top: -2px; }
 
 .nav-link-side {
+  position: relative;
   display: flex; align-items: center; gap: 12px;
   color: #475467;
   padding: 10px 13px;
@@ -95,6 +96,16 @@ a { text-decoration: none; }
 .nav-link-side.active .ico { color: var(--accent); opacity: 1; }
 .nav-link-side .ico { width: 18px; flex: 0 0 18px; text-align: center; opacity: .85; font-size: 16px; }
 .nav-label { white-space: nowrap; transition: opacity .18s ease; }
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px; height: 18px; padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  display: none;
+  transition: transform .15s ease;
+}
+.nav-badge.show { display: inline-block; }
 
 .sidebar-foot {
   position: relative;
@@ -146,6 +157,17 @@ a { text-decoration: none; }
 .sidebar:not(.is-open):not(.is-locked) .nav-label {
   opacity: 0;
   pointer-events: none;
+}
+.sidebar:not(.is-open):not(.is-locked) .nav-badge.show {
+  position: absolute;
+  top: 4px;
+  left: 25px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 16px;
+  border: 1.5px solid #fff;
 }
 .sidebar:not(.is-open):not(.is-locked) .profile-info {
   opacity: 0;
@@ -586,6 +608,7 @@ a { text-decoration: none; }
     border-bottom: 1px solid var(--line);
   }
   .burger-btn {
+    position: relative;
     width: 38px; height: 38px; flex: 0 0 38px;
     border-radius: 10px;
     border: 1px solid var(--line);
@@ -596,6 +619,14 @@ a { text-decoration: none; }
     cursor: pointer;
     box-shadow: 0 1px 2px rgba(16,24,40,.05);
   }
+  .burger-dot {
+    position: absolute; top: 6px; right: 6px;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--danger);
+    border: 1.5px solid #fff;
+    display: none;
+  }
+  .burger-dot.show { display: block; }
   .burger-btn:active { background: #f2f5fa; }
   .mobile-store-title {
     flex: 1; min-width: 0;
@@ -631,6 +662,16 @@ a { text-decoration: none; }
   .sidebar:not(.is-open):not(.is-locked) .nav-label {
     opacity: 1;
     pointer-events: auto;
+  }
+  .sidebar:not(.is-open):not(.is-locked) .nav-badge.show {
+    position: static;
+    margin-left: auto;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 18px;
+    border: none;
   }
   .sidebar:not(.is-open):not(.is-locked) .profile-info {
     opacity: 1;

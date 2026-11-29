@@ -887,6 +887,21 @@ def dashboard():
 # ---------------------------------------------------------------------
 # Alerts
 # ---------------------------------------------------------------------
+def _unverified_alert_count(store_id: str) -> int:
+    with db_cursor() as cur:
+        cur.execute(
+            "select count(*) as n from alerts where store_id = %s and is_verified = false",
+            (store_id,),
+        )
+        return int(cur.fetchone()["n"])
+
+
+@app.get("/api/alerts/count")
+@require_auth
+def alerts_count():
+    return ok({"unverified_count": _unverified_alert_count(g.store_id)})
+
+
 @app.get("/api/alerts")
 @require_auth
 def alerts():
@@ -950,7 +965,8 @@ def alerts():
         )
         stored = cur.fetchall()
 
-    return ok({"detected": found, "alerts": stored})
+    unverified_count = sum(1 for a in stored if not a["is_verified"])
+    return ok({"detected": found, "alerts": stored, "unverified_count": unverified_count})
 
 
 @app.post("/api/alerts/<int:alert_id>/verify")
@@ -964,7 +980,7 @@ def verify_alert(alert_id: int):
         )
         if not cur.fetchone():
             return bad("Alert not found.", 404)
-    return ok({"verified": True})
+    return ok({"verified": True, "unverified_count": _unverified_alert_count(g.store_id)})
 
 
 # ---------------------------------------------------------------------
