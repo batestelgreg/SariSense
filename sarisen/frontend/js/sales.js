@@ -6,28 +6,12 @@
   const $ = (id) => document.getElementById(id);
   let products = [];
   let salesRows = [];
+  let salesSummary = { transactions: 0, total_units: 0, total_revenue: 0 };
   let selectedId = null;
   let searchTerm = "";
   let histMode = "7";
   let histQuery = "";
   let histSeq = 0;
-
-  function isoToday() {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  }
-
-  function isoDaysAgo(n) {
-    const d = new Date();
-    d.setDate(d.getDate() - n);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  }
 
   async function loadProducts() {
     try {
@@ -174,6 +158,7 @@
       const tx = sum.transactions ?? salesRows.length;
       const units = sum.total_units ?? salesRows.reduce((a, r) => a + Number(r.quantity || 0), 0);
       const rev = sum.total_revenue ?? salesRows.reduce((a, r) => a + Number(r.quantity || 0) * Number(r.unit_price || 0), 0);
+      salesSummary = { transactions: tx, total_units: units, total_revenue: rev };
       $("histSummary").textContent = `${tx} sale${tx === 1 ? "" : "s"} · ${units} units · ${peso(rev)}`;
 
       const body = $("recentBody");
@@ -185,7 +170,7 @@
         .map(
           (s) => `
           <tr>
-            <td>${prettyDate(s.sold_at)}</td>
+            <td style="white-space:nowrap;font-size:12.5px;color:var(--muted)">${escapeHtml(formatSaleDate(s.sold_at, s.created_at))}</td>
             <td>${escapeHtml(s.product_name)}</td>
             <td class="num text-end">${s.quantity}</td>
             <td class="num text-end">${peso(s.quantity * s.unit_price)}</td>
@@ -228,8 +213,8 @@
     btn.addEventListener("click", () => {
       histMode = btn.dataset.histDays;
       if (histMode === "custom" && !$("histStart").value) {
-        $("histStart").value = isoDaysAgo(30);
-        $("histEnd").value = isoToday();
+        $("histStart").value = phIsoDaysAgo(30);
+        $("histEnd").value = phIsoToday();
       }
       paintRangeButtons();
       if (histMode !== "custom") loadRecent();
@@ -245,26 +230,67 @@
     searchTimer = setTimeout(loadRecent, 220);
   });
 
+  function salesPeriodLabel() {
+    const base =
+      histMode === "custom"
+        ? `${prettyDateFull($("histStart").value)} – ${prettyDateFull($("histEnd").value)}`
+        : `Last ${histMode} days`;
+    const q = histQuery.trim();
+    return q ? `${base} · Search: "${q}"` : base;
+  }
+
+  $("printSalesBtn")?.addEventListener("click", () => {
+    if (!salesRows.length) {
+      toast("No sales rows to print.");
+      return;
+    }
+    printReport({
+      title: "Sales History Report",
+      subtitle: salesPeriodLabel(),
+      summary: [
+        { label: "Transactions", value: String(salesSummary.transactions) },
+        { label: "Total Units Sold", value: String(salesSummary.total_units) },
+        { label: "Total Revenue", value: peso(salesSummary.total_revenue) },
+      ],
+      columns: [
+        { label: "Date & Time (PH)" },
+        { label: "Product" },
+        { label: "Category" },
+        { label: "Qty", align: "end" },
+        { label: "Unit Price", align: "end" },
+        { label: "Amount", align: "end" },
+      ],
+      rows: salesRows.map((s) => [
+        formatSaleDate(s.sold_at, s.created_at),
+        s.product_name,
+        s.category || "General",
+        s.quantity,
+        peso(s.unit_price),
+        peso(Number(s.quantity || 0) * Number(s.unit_price || 0)),
+      ]),
+    });
+  });
+
   $("exportSalesBtn")?.addEventListener("click", () => {
     if (!salesRows.length) {
       toast("No sales rows to export.");
       return;
     }
-    const headers = ["Date", "Product", "Category", "Quantity", "Unit Price (PHP)", "Total Amount (PHP)"];
+    const headers = ["Date & Time (PH)", "Product", "Category", "Quantity", "Unit Price (PHP)", "Total Amount (PHP)"];
     const rows = salesRows.map((s) => [
-      s.sold_at,
+      csvSaleDate(s.sold_at, s.created_at),
       s.product_name,
       s.category || "General",
       s.quantity,
       Number(s.unit_price || 0).toFixed(2),
       (Number(s.quantity || 0) * Number(s.unit_price || 0)).toFixed(2),
     ]);
-    downloadCsv(`sarisense-sales-${histMode}-${isoToday()}.csv`, headers, rows);
+    downloadCsv(`sarisense-sales-${histMode}-${phIsoToday()}.csv`, headers, rows);
     toast(`Exported ${salesRows.length} sale record(s) to CSV.`, "success");
   });
 
-  $("histStart").value = isoDaysAgo(30);
-  $("histEnd").value = isoToday();
+  $("histStart").value = phIsoDaysAgo(30);
+  $("histEnd").value = phIsoToday();
   paintRangeButtons();
   loadProducts();
   loadRecent();

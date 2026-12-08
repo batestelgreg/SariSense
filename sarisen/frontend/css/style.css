@@ -757,3 +757,166 @@ a { text-decoration: none; }
   .table-x { font-size: 13px; }
   .table-x th, .table-x td { padding: 8px 6px; }
 }
+
+/* Bond-paper print/PDF report styles. */
+#ssPrintRoot { display: none; }
+
+@page {
+  size: letter portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #101828 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .app,
+  .ss-backdrop,
+  .modal,
+  .modal-backdrop,
+  .mobile-backdrop,
+  #toastBox {
+    display: none !important;
+  }
+
+  #ssPrintRoot {
+    display: block !important;
+    width: 100%;
+  }
+
+  .ss-print-sheet {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #101828;
+    font-size: 10pt;
+  }
+
+  .ss-print-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 2px solid #1F3864;
+  }
+
+  .ss-print-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ss-print-brand img {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+  }
+  .ss-print-store {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #1F3864;
+    line-height: 1.2;
+  }
+  .ss-print-owner {
+    font-size: 8.5pt;
+    color: #475467;
+    margin-top: 2px;
+  }
+
+  .ss-print-meta {
+    text-align: right;
+  }
+  .ss-print-title {
+    font-size: 12.5pt;
+    font-weight: 700;
+    color: #101828;
+  }
+  .ss-print-sub,
+  .ss-print-time {
+    font-size: 8.5pt;
+    color: #475467;
+    margin-top: 2px;
+  }
+
+  .ss-print-summary {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .ss-print-stat {
+    flex: 1 1 110px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #f8fafc;
+    padding: 6px 10px;
+  }
+  .ss-print-stat-lbl {
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    color: #475467;
+  }
+  .ss-print-stat-val {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #101828;
+    margin-top: 1px;
+  }
+
+  .ss-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+  .ss-print-table thead {
+    display: table-header-group;
+  }
+  .ss-print-table th {
+    background: #f1f5f9;
+    color: #1F3864;
+    font-size: 7.8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    padding: 6px 7px;
+    border: 1px solid #cbd5e1;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .ss-print-table td {
+    padding: 5.5px 7px;
+    border: 1px solid #e2e8f0;
+    vertical-align: top;
+    word-break: break-word;
+  }
+  .ss-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ss-print-table tbody tr:nth-child(even) {
+    background: #fafcff;
+  }
+  .ss-print-table .text-end { text-align: right; }
+  .ss-print-table .text-center { text-align: center; }
+  .ss-print-table .num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .ss-print-foot {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 8pt;
+    color: #64748b;
+  }
+}

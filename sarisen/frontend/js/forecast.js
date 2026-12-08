@@ -297,7 +297,7 @@
     banner.className = `anomaly-banner${anomalySev === "medium" ? " sev-medium" : ""}`;
     banner.style.display = "flex";
     const icon = anomalySev === "medium" ? "🟠" : "🔴";
-    const dateLabel = prettyDate(anomalyDate);
+    const dateLabel = prettyDateFull(anomalyDate);
     const detail = anomalyMsg ? ` — ${escapeHtml(anomalyMsg)}` : "";
     const outOfRange = anomalyIdx < 0 ? " (outside the 30-day history window)" : "";
     $("anomalyText").innerHTML =
@@ -313,12 +313,12 @@
 
     body.innerHTML = forecast
       .map((f) => {
-        const dt = new Date(f.date + "T00:00:00");
-        const dayName = dt.toLocaleDateString("en-PH", { weekday: "short" });
+        const dt = parseIsoDate(f.date);
+        const dayName = dt ? dt.toLocaleDateString("en-PH", { weekday: "short", timeZone: PH_TZ }) : "—";
         const estRev = f.predicted * sellPrice;
         return `
         <tr>
-          <td><strong>${prettyDate(f.date)}</strong></td>
+          <td><strong>${prettyDateFull(f.date)}</strong></td>
           <td style="color:var(--muted)">${dayName}</td>
           <td class="num text-end"><strong>${f.predicted.toFixed(1)}</strong></td>
           <td class="num text-end" style="color:var(--muted)">${f.lower.toFixed(1)} – ${f.upper.toFixed(1)}</td>

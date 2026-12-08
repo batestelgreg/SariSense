@@ -77,7 +77,7 @@
         <div class="chat-hist-item ${active}" data-sid="${escapeHtml(s.id)}">
           <div class="chat-hist-meta">
             <div class="chat-hist-title" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</div>
-            <div class="chat-hist-date">${prettyDate(s.updated_at)}</div>
+            <div class="chat-hist-date">${prettyDateFull(s.updated_at)}</div>
           </div>
           <button type="button" class="chat-hist-del" data-del="${escapeHtml(s.id)}" title="Delete chat" aria-label="Delete chat">
             <i class="bi bi-trash"></i>

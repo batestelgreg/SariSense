@@ -32,7 +32,7 @@
           <div class="flex-grow-1">
             <div class="alert-title">${escapeHtml(a.message)}</div>
             <div class="alert-meta">
-              ${escapeHtml(a.product_name || "")} · ${prettyDate(a.alert_date)}
+              ${escapeHtml(a.product_name || "")} · ${prettyDateFull(a.alert_date)}
               ${a.is_verified ? ' · <span class="badge-x bg-low">verified</span>' : ""}
               ${a.product_id ? ' · <span style="color:var(--accent);font-weight:600">View on chart &rarr;</span>' : ""}
             </div>

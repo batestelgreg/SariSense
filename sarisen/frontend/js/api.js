@@ -71,18 +71,84 @@ const pesoShort = (n) => {
   return "₱" + v.toFixed(0);
 };
 
+const PH_TZ = "Asia/Manila";
+
+function parseIsoDate(iso) {
+  if (!iso) return null;
+  const s = String(iso).trim();
+  if (!s) return null;
+  const normalized = s.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00+08:00` : s;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 const prettyDate = (iso) => {
-  const d = new Date(iso + (iso.length === 10 ? "T00:00:00" : ""));
-  return d.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+  const d = parseIsoDate(iso);
+  if (!d) return "—";
+  return d.toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: PH_TZ });
+};
+
+const prettyDateFull = (iso) => {
+  const d = parseIsoDate(iso);
+  if (!d) return "—";
+  return d.toLocaleDateString("en-PH", {
+    month: "short", day: "numeric", year: "numeric", timeZone: PH_TZ,
+  });
 };
 
 const prettyDateTime = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(iso);
+  const d = parseIsoDate(iso);
+  if (!d) return "—";
   return d.toLocaleString("en-PH", {
-    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    month: "short", day: "numeric", year: "numeric",
+    hour: "numeric", minute: "2-digit", timeZone: PH_TZ,
   });
 };
+
+function phIsoDate(input = new Date()) {
+  const d = input instanceof Date ? input : parseIsoDate(input);
+  if (!d) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: PH_TZ, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(d);
+}
+
+const phIsoToday = () => phIsoDate(new Date());
+
+const phIsoDaysAgo = (n) => phIsoDate(new Date(Date.now() - Number(n || 0) * 86400000));
+
+const phNowPretty = () => prettyDateTime(new Date().toISOString());
+
+function formatSaleDate(soldAt, createdAt) {
+  if (createdAt && soldAt && phIsoDate(createdAt) === String(soldAt).slice(0, 10)) {
+    return prettyDateTime(createdAt);
+  }
+  return prettyDateFull(soldAt);
+}
+
+function csvDateText(iso) {
+  const d = parseIsoDate(iso);
+  if (!d) return "";
+  return d.toLocaleDateString("en-PH", {
+    weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: PH_TZ,
+  });
+}
+
+function csvDateTimeText(iso) {
+  const d = parseIsoDate(iso);
+  if (!d) return "";
+  return d.toLocaleString("en-PH", {
+    weekday: "short", month: "short", day: "numeric", year: "numeric",
+    hour: "numeric", minute: "2-digit", timeZone: PH_TZ,
+  });
+}
+
+function csvSaleDate(soldAt, createdAt) {
+  if (createdAt && soldAt && phIsoDate(createdAt) === String(soldAt).slice(0, 10)) {
+    return csvDateTimeText(createdAt);
+  }
+  return csvDateText(soldAt);
+}
 
 const escapeHtml = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -112,6 +178,86 @@ function downloadCsv(filename, headers, rows) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* Render a clean bond-paper print/PDF report and open the browser print dialog. */
+function printReport({ title, subtitle = "", columns = [], rows = [], summary = [] }) {
+  let root = document.getElementById("ssPrintRoot");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "ssPrintRoot";
+    root.setAttribute("aria-hidden", "true");
+    document.body.appendChild(root);
+  }
+
+  const store = Store.get() || {};
+  const storeName = store.name || "My Sari-Sari Store";
+  const ownerLine = store.owner_name ? `Owner: ${store.owner_name}` : "SariSense Smart Retail Report";
+  const printedAt = phNowPretty();
+
+  const summaryHtml = summary.length
+    ? `<div class="ss-print-summary">${summary
+        .map(
+          (item) => `
+          <div class="ss-print-stat">
+            <div class="ss-print-stat-lbl">${escapeHtml(item.label)}</div>
+            <div class="ss-print-stat-val">${escapeHtml(item.value)}</div>
+          </div>`
+        )
+        .join("")}</div>`
+    : "";
+
+  const alignClass = (col) =>
+    col.align === "end" ? "text-end num" : col.align === "center" ? "text-center" : "";
+
+  const headHtml = columns
+    .map((c) => `<th class="${alignClass(c)}">${escapeHtml(c.label)}</th>`)
+    .join("");
+
+  const bodyHtml = rows
+    .map(
+      (r) =>
+        `<tr>${columns
+          .map((c, idx) => `<td class="${alignClass(c)}">${escapeHtml(r[idx] ?? "")}</td>`)
+          .join("")}</tr>`
+    )
+    .join("");
+
+  root.innerHTML = `
+    <div class="ss-print-sheet">
+      <header class="ss-print-head">
+        <div class="ss-print-brand">
+          <img src="img/SariSense-Circle.png" alt="SariSense" />
+          <div>
+            <div class="ss-print-store">${escapeHtml(storeName)}</div>
+            <div class="ss-print-owner">${escapeHtml(ownerLine)}</div>
+          </div>
+        </div>
+        <div class="ss-print-meta">
+          <div class="ss-print-title">${escapeHtml(title)}</div>
+          ${subtitle ? `<div class="ss-print-sub">${escapeHtml(subtitle)}</div>` : ""}
+          <div class="ss-print-time">Generated: ${escapeHtml(printedAt)} (PH Time)</div>
+        </div>
+      </header>
+      ${summaryHtml}
+      <table class="ss-print-table">
+        <thead><tr>${headHtml}</tr></thead>
+        <tbody>${bodyHtml}</tbody>
+      </table>
+      <footer class="ss-print-foot">
+        <span>SariSense · Philippine Time (Asia/Manila)</span>
+        <span>${rows.length} row${rows.length === 1 ? "" : "s"}</span>
+      </footer>
+    </div>`;
+
+  const prevTitle = document.title;
+  document.title = `${title} - ${storeName}`;
+  const cleanup = () => {
+    document.title = prevTitle;
+    root.innerHTML = "";
+  };
+  window.addEventListener("afterprint", cleanup, { once: true });
+  window.print();
 }
 
 /* Safely render basic AI markdown (bold, italic, bullets, headings, inline code) after escaping HTML. */
