@@ -1,15 +1,19 @@
-/* Inventory page script for adding, restocking, editing, and toggling products. */
+/* Inventory page script for products, stock in/out, history logs, and CSV export. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();
 
   const $ = (id) => document.getElementById(id);
   let products = [];
+  let logs = [];
   let editingId = null;
   let restockingProduct = null;
+  let stockMode = "in";
   let deactivatingId = null;
+  let activeView = "products";
   let filterMode = "all";
   let searchTerm = "";
+  let logsSeq = 0;
 
   const productModal = () => bootstrap.Modal.getOrCreateInstance($("productModal"));
   const restockModal = () => bootstrap.Modal.getOrCreateInstance($("restockModal"));
@@ -21,6 +25,16 @@
   ];
   const CAT_STORAGE_KEY = `sarisen_categories_${Store.get()?.id || "default"}`;
   const NEW_CAT_VALUE = "__new__";
+
+  const ACTION_META = {
+    stock_in: { label: "Stock In", cls: "bg-low" },
+    stock_out: { label: "Stock Out", cls: "bg-critical" },
+    edit: { label: "Edited", cls: "bg-info-x" },
+    created: { label: "Added", cls: "bg-info-x" },
+    activated: { label: "Activated", cls: "bg-low" },
+    deactivated: { label: "Deactivated", cls: "bg-medium" },
+    sale_undo: { label: "Sale Undo", cls: "bg-high" },
+  };
 
   function loadStoredCategories() {
     try {
@@ -132,11 +146,13 @@
   function renderInventory() {
     sortProducts();
     const body = $("inventoryBody");
-    const activeCount = products.filter((p) => p.is_active).length;
-    const inactiveCount = products.length - activeCount;
-    $("invCount").textContent = inactiveCount
-      ? `${activeCount} active · ${inactiveCount} inactive`
-      : `${activeCount} active product${activeCount === 1 ? "" : "s"}`;
+    if (activeView === "products") {
+      const activeCount = products.filter((p) => p.is_active).length;
+      const inactiveCount = products.length - activeCount;
+      $("invCount").textContent = inactiveCount
+        ? `${activeCount} active · ${inactiveCount} inactive`
+        : `${activeCount} active product${activeCount === 1 ? "" : "s"}`;
+    }
 
     const list = filteredProducts();
     if (!products.length) {
@@ -167,13 +183,93 @@
           <td class="num text-end">${p.lead_time_days} d</td>
           <td class="text-center" style="white-space:nowrap;padding-left:20px;padding-right:20px">${statusBadge(p)}</td>
           <td class="text-end" style="white-space:nowrap">
-            <button type="button" class="btn-x btn-accent-x btn-xs-x" data-action="restock" title="Add incoming stock">+ Stock</button>
+            <button type="button" class="btn-x btn-accent-x btn-xs-x" data-action="restock" title="Stock In or Stock Out">Stock</button>
             <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-action="edit" title="Edit product">Edit</button>
             ${toggleBtn}
           </td>
         </tr>`;
       })
       .join("");
+  }
+
+  /* Inventory view switcher and audit history logs. */
+  function switchView(view) {
+    activeView = view;
+    document.querySelectorAll("[data-inv-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.invView === view);
+    });
+    const isLogs = view === "logs";
+    $("productsPane").style.display = isLogs ? "none" : "block";
+    $("logsPane").style.display = isLogs ? "block" : "none";
+    $("prodControls").style.setProperty("display", isLogs ? "none" : "flex", "important");
+    $("logControls").style.setProperty("display", isLogs ? "flex" : "none", "important");
+
+    if (isLogs) {
+      loadLogs();
+    } else {
+      renderInventory();
+    }
+  }
+
+  function renderLogs(ready = true) {
+    const body = $("logsBody");
+    $("invCount").textContent = `${logs.length} log${logs.length === 1 ? "" : "s"}`;
+
+    if (!ready) {
+      body.innerHTML = `<tr><td colspan="6"><div class="empty">Inventory history logs table is not yet initialized in Supabase.</div></td></tr>`;
+      return;
+    }
+    if (!logs.length) {
+      body.innerHTML = `<tr><td colspan="6"><div class="empty">No inventory history logs match the current filter.</div></td></tr>`;
+      return;
+    }
+
+    body.innerHTML = logs
+      .map((l) => {
+        const meta = ACTION_META[l.action] || { label: l.action, cls: "bg-info-x" };
+        const q = Number(l.qty_change || 0);
+        const qText = q > 0 ? `+${q}` : String(q);
+        const qColor = q > 0 ? "#15803d" : q < 0 ? "#b91c1c" : "var(--muted)";
+        const stockSpan =
+          l.stock_before !== null && l.stock_after !== null
+            ? `${l.stock_before} &rarr; <strong>${l.stock_after}</strong>`
+            : "—";
+        const detail = [l.reason, l.note].filter(Boolean).join(" · ") || "—";
+
+        return `
+        <tr>
+          <td style="white-space:nowrap;font-size:12.5px;color:var(--muted)">${escapeHtml(prettyDateTime(l.created_at))}</td>
+          <td><strong>${escapeHtml(l.product_name)}</strong></td>
+          <td class="text-center" style="white-space:nowrap"><span class="badge-x ${meta.cls}">${escapeHtml(meta.label)}</span></td>
+          <td class="num text-end" style="font-weight:700;color:${qColor}">${escapeHtml(qText)}</td>
+          <td class="num text-end">${stockSpan}</td>
+          <td style="font-size:13px;color:#475467">${escapeHtml(detail)}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  async function loadLogs() {
+    const seq = ++logsSeq;
+    const qs = new URLSearchParams({
+      action: $("logActionFilter")?.value || "all",
+      days: $("logDaysFilter")?.value || "90",
+    });
+    const q = ($("logSearch")?.value || "").trim();
+    if (q) qs.set("q", q);
+
+    try {
+      const res = await api(`/api/inventory/logs?${qs.toString()}`);
+      if (seq !== logsSeq) return;
+      logs = res.logs || [];
+      renderLogs(res.ready !== false);
+    } catch (e) {
+      if (seq === logsSeq) toast(e.message);
+    }
+  }
+
+  function markLogsChanged() {
+    if (activeView === "logs") loadLogs();
   }
 
   /* Add or edit product modal logic. */
@@ -258,6 +354,7 @@
       }
       productModal().hide();
       renderInventory();
+      markLogsChanged();
     } catch (err) {
       toast(err.message);
     } finally {
@@ -265,51 +362,106 @@
     }
   });
 
-  /* Quick restock modal logic. */
+  /* Stock In / Stock Out adjustment modal logic. */
   function updateRestockPreview() {
     if (!restockingProduct) return;
-    const add = Math.max(0, parseInt($("rAddQty").value || "0", 10) || 0);
-    $("rPreview").textContent = `New stock: ${restockingProduct.stock} + ${add} = ${restockingProduct.stock + add}`;
+    const qty = Math.max(0, parseInt($("rAddQty").value || "0", 10) || 0);
+    const preview = $("rPreview");
+    if (stockMode === "out") {
+      const next = restockingProduct.stock - qty;
+      const valid = next >= 0;
+      preview.style.background = valid ? "#fff7ed" : "#fef2f2";
+      preview.style.color = valid ? "#c2410c" : "#b91c1c";
+      preview.textContent = valid
+        ? `New stock: ${restockingProduct.stock} − ${qty} = ${next}`
+        : `Exceeds current stock (${restockingProduct.stock} available)`;
+    } else {
+      preview.style.background = "var(--accent-soft)";
+      preview.style.color = "#0b7c7c";
+      preview.textContent = `New stock: ${restockingProduct.stock} + ${qty} = ${restockingProduct.stock + qty}`;
+    }
+  }
+
+  function applyStockMode(mode) {
+    stockMode = mode;
+    document.querySelectorAll("[data-stock-mode]").forEach((tab) => {
+      tab.classList.toggle("active", tab.dataset.stockMode === mode);
+    });
+    const isOut = mode === "out";
+    $("rQtyLabel").textContent = isOut ? "Quantity to remove from stock" : "Quantity received from supplier";
+    $("rOutReasonWrap").style.display = isOut ? "block" : "none";
+    $("rAddQty").value = isOut ? 1 : 12;
+
+    const presets = isOut ? [1, 3, 5, 10] : [6, 12, 24, 50];
+    const sign = isOut ? "−" : "+";
+    $("rPresetWrap").innerHTML = presets
+      .map((n) => `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-add-preset="${n}">${sign}${n}</button>`)
+      .join("");
+
+    const submitBtn = $("restockSubmitBtn");
+    submitBtn.className = isOut ? "btn-x btn-danger-x" : "btn-x btn-accent-x";
+    submitBtn.textContent = isOut ? "Deduct stock" : "Add stock";
+    updateRestockPreview();
   }
 
   function openRestockModal(product) {
     restockingProduct = product;
     $("rProdName").textContent = product.name;
     $("rCurrentStock").textContent = `Current stock: ${product.stock} unit(s)`;
-    $("rAddQty").value = 12;
-    updateRestockPreview();
+    $("rNote").value = "";
+    applyStockMode("in");
     restockModal().show();
   }
 
+  document.querySelectorAll("[data-stock-mode]").forEach((tab) => {
+    tab.addEventListener("click", () => applyStockMode(tab.dataset.stockMode));
+  });
+
   $("rAddQty").addEventListener("input", updateRestockPreview);
-  document.querySelectorAll("[data-add-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      $("rAddQty").value = btn.dataset.addPreset;
-      updateRestockPreview();
-    });
+  $("rPresetWrap").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-add-preset]");
+    if (!btn) return;
+    $("rAddQty").value = btn.dataset.addPreset;
+    updateRestockPreview();
   });
 
   $("restockForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!restockingProduct) return;
-    const addQty = parseInt($("rAddQty").value || "0", 10);
-    if (!addQty || addQty <= 0) {
-      toast("Enter a restock quantity greater than zero.");
+    const qty = parseInt($("rAddQty").value || "0", 10);
+    if (!qty || qty <= 0) {
+      toast("Enter a quantity greater than zero.");
       return;
     }
+    if (stockMode === "out" && qty > restockingProduct.stock) {
+      toast(`Cannot deduct ${qty}; only ${restockingProduct.stock} unit(s) in stock.`);
+      return;
+    }
+
+    const note = $("rNote").value.trim();
+    const body =
+      stockMode === "out"
+        ? { remove_stock: qty, reason: $("rOutReason").value, note }
+        : { add_stock: qty, reason: "Supplier delivery", note };
 
     const btn = $("restockSubmitBtn");
     btn.disabled = true;
     try {
       const res = await api(`/api/products/${encodeURIComponent(restockingProduct.id)}`, {
         method: "PATCH",
-        body: { add_stock: addQty },
+        body,
       });
       const idx = products.findIndex((p) => p.id === restockingProduct.id);
       if (idx !== -1 && res.product) products[idx] = res.product;
-      toast(`Added ${addQty} unit(s) to ${restockingProduct.name}.`, "success");
+      toast(
+        stockMode === "out"
+          ? `Deducted ${qty} unit(s) from ${restockingProduct.name}.`
+          : `Added ${qty} unit(s) to ${restockingProduct.name}.`,
+        "success"
+      );
       restockModal().hide();
       renderInventory();
+      markLogsChanged();
     } catch (err) {
       toast(err.message);
     } finally {
@@ -326,6 +478,7 @@
     const idx = products.findIndex((p) => p.id === productId);
     if (idx !== -1 && res.product) products[idx] = res.product;
     renderInventory();
+    markLogsChanged();
   }
 
   $("confirmDeactivateBtn").addEventListener("click", async () => {
@@ -383,6 +536,60 @@
       );
       renderInventory();
     });
+  });
+
+  document.querySelectorAll("[data-inv-view]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.invView));
+  });
+
+  $("logActionFilter")?.addEventListener("change", loadLogs);
+  $("logDaysFilter")?.addEventListener("change", loadLogs);
+  let logSearchTimer = null;
+  $("logSearch")?.addEventListener("input", () => {
+    clearTimeout(logSearchTimer);
+    logSearchTimer = setTimeout(loadLogs, 220);
+  });
+
+  $("exportInvBtn")?.addEventListener("click", () => {
+    const list = filteredProducts();
+    if (!list.length) {
+      toast("No products to export.");
+      return;
+    }
+    const headers = ["Product", "Category", "Cost Price (PHP)", "Selling Price (PHP)", "Stock", "Lead Time (days)", "Status"];
+    const rows = list.map((p) => [
+      p.name,
+      p.category || "General",
+      Number(p.cost_price || 0).toFixed(2),
+      Number(p.sell_price || 0).toFixed(2),
+      p.stock,
+      p.lead_time_days,
+      !p.is_active ? "Inactive" : p.stock === 0 ? "Out of stock" : p.stock <= 5 ? "Low stock" : "In stock",
+    ]);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    downloadCsv(`sarisense-inventory-${todayIso}.csv`, headers, rows);
+    toast(`Exported ${list.length} product(s) to CSV.`, "success");
+  });
+
+  $("exportLogsBtn")?.addEventListener("click", () => {
+    if (!logs.length) {
+      toast("No history logs to export.");
+      return;
+    }
+    const headers = ["Date & Time", "Product", "Action", "Qty Change", "Stock Before", "Stock After", "Reason", "Note"];
+    const rows = logs.map((l) => [
+      l.created_at,
+      l.product_name,
+      ACTION_META[l.action]?.label || l.action,
+      l.qty_change,
+      l.stock_before ?? "",
+      l.stock_after ?? "",
+      l.reason || "",
+      l.note || "",
+    ]);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    downloadCsv(`sarisense-inventory-logs-${todayIso}.csv`, headers, rows);
+    toast(`Exported ${logs.length} log entry(ies) to CSV.`, "success");
   });
 
   loadProducts();

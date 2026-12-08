@@ -101,6 +101,15 @@ GEMINI_FALLBACK_MODELS = [
 
 _DATA_URL_AVATAR_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$")
 _avatar_col_ready = False
+_inv_logs_ready = False
+
+STOCK_OUT_REASONS = (
+    "Damaged / Spoiled",
+    "Expired",
+    "Personal / Store Use",
+    "Lost / Shrinkage",
+    "Other",
+)
 
 
 def _has_avatar_column() -> bool:
@@ -117,6 +126,56 @@ def _has_avatar_column() -> bool:
             _avatar_col_ready = True
             return True
     return False
+
+
+def _has_inventory_logs_table() -> bool:
+    """Check once whether inventory_logs exists so deploys stay backwards-compatible."""
+    global _inv_logs_ready
+    if _inv_logs_ready:
+        return True
+    with db_cursor() as cur:
+        cur.execute("select to_regclass('public.inventory_logs') as tbl")
+        row = cur.fetchone()
+        if row and row.get("tbl"):
+            _inv_logs_ready = True
+            return True
+    return False
+
+
+def _record_inventory_log(
+    cur,
+    store_id: str,
+    product_id,
+    product_name: str,
+    action: str,
+    qty_change: int = 0,
+    stock_before=None,
+    stock_after=None,
+    reason=None,
+    note=None,
+) -> None:
+    """Write an audit entry inside the active transaction when inventory_logs is present."""
+    if not _has_inventory_logs_table():
+        return
+    cur.execute(
+        """
+        insert into inventory_logs
+            (store_id, product_id, product_name, action, qty_change,
+             stock_before, stock_after, reason, note)
+        values (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """,
+        (
+            store_id,
+            product_id,
+            product_name,
+            action,
+            int(qty_change or 0),
+            stock_before,
+            stock_after,
+            (reason or "").strip()[:80] or None,
+            (note or "").strip()[:200] or None,
+        ),
+    )
 _restock_cache: dict = {}
 _forecast_cache: dict = {}
 RESTOCK_TTL = 300        # 5 minutes
@@ -468,6 +527,17 @@ def create_product():
             (g.store_id, name, category, cost, sell, stock, lead),
         )
         product = cur.fetchone()
+        _record_inventory_log(
+            cur,
+            g.store_id,
+            product["id"],
+            product["name"],
+            "created",
+            qty_change=stock,
+            stock_before=0,
+            stock_after=stock,
+            reason="Initial stock" if stock > 0 else "Product added",
+        )
 
     _invalidate_store_caches(g.store_id)
     return ok({"product": product}), 201
@@ -511,15 +581,41 @@ def update_product(product_id):
             fields.append(f"{column} = %s")
             values.append(val)
 
+    add_delta = None
+    remove_delta = None
     if "add_stock" in data and data["add_stock"] is not None:
         if "stock" in data and data["stock"] is not None:
             return bad("Specify either stock or add_stock, not both.")
+        if "remove_stock" in data and data["remove_stock"] is not None:
+            return bad("Specify either add_stock or remove_stock, not both.")
         try:
-            delta = _parse_int(data["add_stock"], "Restock quantity", 1, 1_000_000)
+            add_delta = _parse_int(data["add_stock"], "Restock quantity", 1, 1_000_000)
         except (TypeError, ValueError) as exc:
             return bad(str(exc) if "must be" in str(exc) else "Restock quantity must be a whole number.")
         fields.append("stock = least(1000000, stock + %s)")
-        values.append(delta)
+        values.append(add_delta)
+
+    if "remove_stock" in data and data["remove_stock"] is not None:
+        if "stock" in data and data["stock"] is not None:
+            return bad("Specify either stock or remove_stock, not both.")
+        try:
+            remove_delta = _parse_int(data["remove_stock"], "Stock-out quantity", 1, 1_000_000)
+        except (TypeError, ValueError) as exc:
+            return bad(str(exc) if "must be" in str(exc) else "Stock-out quantity must be a whole number.")
+        fields.append("stock = stock - %s")
+        values.append(remove_delta)
+
+    reason = (data.get("reason") or "").strip()
+    note = (data.get("note") or "").strip()
+    if len(reason) > 80:
+        return bad("Reason is too long (max 80 characters).")
+    if len(note) > 200:
+        return bad("Note is too long (max 200 characters).")
+    if remove_delta is not None:
+        if not reason:
+            reason = "Damaged / Spoiled"
+        elif reason not in STOCK_OUT_REASONS:
+            return bad("Invalid stock-out reason.")
 
     if "is_active" in data and data["is_active"] is not None:
         if not isinstance(data["is_active"], bool):
@@ -530,8 +626,24 @@ def update_product(product_id):
     if not fields:
         return bad("Nothing to update.")
 
-    values.extend([product_id, g.store_id])
     with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            select id, name, category, cost_price, sell_price, stock, lead_time_days, is_active
+            from products
+            where id = %s and store_id = %s
+            for update
+            """,
+            (product_id, g.store_id),
+        )
+        prev = cur.fetchone()
+        if not prev:
+            return bad("Product not found.", 404)
+
+        if remove_delta is not None and remove_delta > int(prev["stock"]):
+            return bad(f"Cannot stock out {remove_delta} unit(s); only {prev['stock']} in stock.")
+
+        values.extend([product_id, g.store_id])
         cur.execute(
             f"update products set {', '.join(fields)} "
             "where id = %s and store_id = %s "
@@ -539,8 +651,52 @@ def update_product(product_id):
             values,
         )
         product = cur.fetchone()
-        if not product:
-            return bad("Product not found.", 404)
+
+        old_stock = int(prev["stock"])
+        new_stock = int(product["stock"])
+        if add_delta is not None:
+            _record_inventory_log(
+                cur, g.store_id, product["id"], product["name"], "stock_in",
+                qty_change=new_stock - old_stock,
+                stock_before=old_stock, stock_after=new_stock,
+                reason=reason or "Supplier delivery", note=note,
+            )
+        elif remove_delta is not None:
+            _record_inventory_log(
+                cur, g.store_id, product["id"], product["name"], "stock_out",
+                qty_change=new_stock - old_stock,
+                stock_before=old_stock, stock_after=new_stock,
+                reason=reason, note=note,
+            )
+        elif prev["is_active"] != product["is_active"]:
+            action = "activated" if product["is_active"] else "deactivated"
+            _record_inventory_log(
+                cur, g.store_id, product["id"], product["name"], action,
+                qty_change=0, stock_before=old_stock, stock_after=new_stock,
+                reason="Product restored" if product["is_active"] else "Product deactivated",
+            )
+        else:
+            changes = []
+            if prev["name"] != product["name"]:
+                changes.append(f"Name updated ({prev['name']})")
+            if prev["category"] != product["category"]:
+                changes.append(f"Category {prev['category']} -> {product['category']}")
+            if float(prev["cost_price"]) != float(product["cost_price"]):
+                changes.append(f"Cost PHP {float(prev['cost_price']):.2f} -> PHP {float(product['cost_price']):.2f}")
+            if float(prev["sell_price"]) != float(product["sell_price"]):
+                changes.append(f"Sell PHP {float(prev['sell_price']):.2f} -> PHP {float(product['sell_price']):.2f}")
+            if old_stock != new_stock:
+                changes.append(f"Stock {old_stock} -> {new_stock}")
+            if int(prev["lead_time_days"]) != int(product["lead_time_days"]):
+                changes.append(f"Lead {prev['lead_time_days']}d -> {product['lead_time_days']}d")
+            if changes:
+                _record_inventory_log(
+                    cur, g.store_id, product["id"], product["name"], "edit",
+                    qty_change=new_stock - old_stock,
+                    stock_before=old_stock, stock_after=new_stock,
+                    reason="Product details updated",
+                    note="; ".join(changes),
+                )
 
     _invalidate_store_caches(g.store_id)
     return ok({"updated": True, "product": product})
@@ -555,14 +711,73 @@ def delete_product(product_id):
     with db_cursor(commit=True) as cur:
         cur.execute(
             "update products set is_active = false "
-            "where id = %s and store_id = %s and is_active = true returning id",
+            "where id = %s and store_id = %s and is_active = true "
+            "returning id, name, stock",
             (product_id, g.store_id),
         )
-        if not cur.fetchone():
+        prod = cur.fetchone()
+        if not prod:
             return bad("Product not found.", 404)
+        _record_inventory_log(
+            cur, g.store_id, prod["id"], prod["name"], "deactivated",
+            qty_change=0, stock_before=int(prod["stock"]), stock_after=int(prod["stock"]),
+            reason="Product deactivated",
+        )
 
     _invalidate_store_caches(g.store_id)
     return ok({"deleted": True})
+
+
+@app.get("/api/inventory/logs")
+@require_auth
+def list_inventory_logs():
+    if not _has_inventory_logs_table():
+        return ok({"logs": [], "ready": False})
+
+    try:
+        days = max(1, min(int(request.args.get("days", 90)), 365))
+    except ValueError:
+        days = 90
+
+    action = (request.args.get("action") or "").strip().lower()
+    allowed_actions = {"stock_in", "stock_out", "edit", "created", "activated", "deactivated", "sale_undo"}
+    product_id = (request.args.get("product_id") or "").strip()
+    search_q = (request.args.get("q") or "").strip()
+
+    where = ["store_id = %s", "created_at >= now() - (%s || ' days')::interval"]
+    params = [g.store_id, days]
+
+    if action and action != "all":
+        if action not in allowed_actions:
+            return bad("Invalid log action filter.")
+        where.append("action = %s")
+        params.append(action)
+
+    if product_id:
+        if not _UUID_RE.match(product_id):
+            return bad("Invalid product filter.")
+        where.append("product_id = %s")
+        params.append(product_id)
+
+    if search_q:
+        like = f"%{search_q[:80]}%"
+        where.append("(product_name ilike %s or coalesce(reason, '') ilike %s or coalesce(note, '') ilike %s)")
+        params.extend([like, like, like])
+
+    with db_cursor() as cur:
+        cur.execute(
+            f"""
+            select id, product_id, product_name, action, qty_change,
+                   stock_before, stock_after, reason, note, created_at
+            from inventory_logs
+            where {' and '.join(where)}
+            order by created_at desc, id desc
+            limit 200
+            """,
+            params,
+        )
+        rows = cur.fetchall()
+    return ok({"logs": rows, "ready": True})
 
 
 # Sales recording and listing endpoints.
@@ -666,11 +881,20 @@ def delete_sale(sale_id: int):
 
         cur.execute(
             "update products set stock = least(1000000, stock + %s) "
-            "where id = %s and store_id = %s returning stock",
+            "where id = %s and store_id = %s returning name, stock",
             (removed["quantity"], removed["product_id"], g.store_id),
         )
         prod_row = cur.fetchone()
         new_stock = int(prod_row["stock"]) if prod_row else None
+        if prod_row:
+            restored = int(removed["quantity"])
+            _record_inventory_log(
+                cur, g.store_id, removed["product_id"], prod_row["name"], "sale_undo",
+                qty_change=restored,
+                stock_before=max(0, new_stock - restored),
+                stock_after=new_stock,
+                reason="Sale undone",
+            )
 
     _invalidate_store_caches(g.store_id)
     return ok({
@@ -684,26 +908,78 @@ def delete_sale(sale_id: int):
 @app.get("/api/sales")
 @require_auth
 def list_sales():
-    try:
-        days = max(1, min(int(request.args.get("days", 7)), 90))
-    except ValueError:
-        days = 7
+    raw_start = (request.args.get("start") or "").strip()
+    raw_end = (request.args.get("end") or "").strip()
+    product_id = (request.args.get("product_id") or "").strip()
+    search_q = (request.args.get("q") or "").strip()
 
+    try:
+        limit = max(1, min(int(request.args.get("limit", 200)), 500))
+    except ValueError:
+        limit = 200
+
+    today = today_ph()
+    if raw_start or raw_end:
+        try:
+            end_date = date.fromisoformat(raw_end) if raw_end else today
+            start_date = date.fromisoformat(raw_start) if raw_start else (end_date - timedelta(days=30))
+        except ValueError:
+            return bad("Invalid date format. Use YYYY-MM-DD.")
+        if start_date > end_date:
+            return bad("Start date must be on or before end date.")
+        if (end_date - start_date).days > 365:
+            return bad("Date range cannot exceed 365 days.")
+    else:
+        try:
+            days = max(1, min(int(request.args.get("days", 7)), 365))
+        except ValueError:
+            days = 7
+        end_date = today
+        start_date = today - timedelta(days=days)
+
+    where = ["s.store_id = %s", "s.sold_at >= %s", "s.sold_at <= %s"]
+    params = [g.store_id, start_date, end_date]
+
+    if product_id:
+        if not _UUID_RE.match(product_id):
+            return bad("Invalid product filter.")
+        where.append("s.product_id = %s")
+        params.append(product_id)
+
+    if search_q:
+        where.append("p.name ilike %s")
+        params.append(f"%{search_q[:80]}%")
+
+    clause = " and ".join(where)
     with db_cursor() as cur:
         cur.execute(
-            """
-            select s.id, s.product_id, s.quantity, s.unit_price, s.sold_at,
-                   p.name as product_name
+            f"""
+            select count(*) as transactions,
+                   coalesce(sum(s.quantity), 0)::int as total_units,
+                   coalesce(sum(s.quantity * s.unit_price), 0) as total_revenue
             from sales s
             join products p on p.id = s.product_id
-            where s.store_id = %s and s.sold_at >= %s
-            order by s.created_at desc
-            limit 200
+            where {clause}
             """,
-            (g.store_id, today_ph() - timedelta(days=days)),
+            params,
+        )
+        summary = cur.fetchone()
+
+        cur.execute(
+            f"""
+            select s.id, s.product_id, s.quantity, s.unit_price, s.sold_at, s.created_at,
+                   (s.created_at >= now() - interval '24 hours') as can_undo,
+                   p.name as product_name, p.category
+            from sales s
+            join products p on p.id = s.product_id
+            where {clause}
+            order by s.sold_at desc, s.created_at desc
+            limit %s
+            """,
+            [*params, limit],
         )
         rows = cur.fetchall()
-    return ok({"sales": rows})
+    return ok({"sales": rows, "summary": summary})
 
 
 # Restock metrics and demand forecast calculations.

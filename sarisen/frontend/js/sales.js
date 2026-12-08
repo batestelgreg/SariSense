@@ -1,12 +1,33 @@
-/* Sales page script for tap-to-sell recording and recent transactions. */
+/* Sales page script for tap-to-sell recording, sales history filters, undo, and CSV export. */
 (function () {
   if (!requireLogin()) return;
   paintChrome();
 
   const $ = (id) => document.getElementById(id);
   let products = [];
+  let salesRows = [];
   let selectedId = null;
   let searchTerm = "";
+  let histMode = "7";
+  let histQuery = "";
+  let histSeq = 0;
+
+  function isoToday() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function isoDaysAgo(n) {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
 
   async function loadProducts() {
     try {
@@ -122,16 +143,45 @@
     }
   });
 
+  function paintRangeButtons() {
+    document.querySelectorAll("[data-hist-days]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.histDays === histMode);
+    });
+    const wrap = $("customRangeWrap");
+    if (wrap) {
+      wrap.style.setProperty("display", histMode === "custom" ? "flex" : "none", "important");
+    }
+  }
+
   async function loadRecent() {
+    const seq = ++histSeq;
+    const qs = new URLSearchParams({ limit: "300" });
+    if (histMode === "custom") {
+      const s = $("histStart").value;
+      const e = $("histEnd").value;
+      if (s) qs.set("start", s);
+      if (e) qs.set("end", e);
+    } else {
+      qs.set("days", histMode);
+    }
+    if (histQuery.trim()) qs.set("q", histQuery.trim());
+
     try {
-      const res = await api("/api/sales?days=7");
-      const rows = res.sales || [];
+      const res = await api(`/api/sales?${qs.toString()}`);
+      if (seq !== histSeq) return;
+      salesRows = res.sales || [];
+      const sum = res.summary || {};
+      const tx = sum.transactions ?? salesRows.length;
+      const units = sum.total_units ?? salesRows.reduce((a, r) => a + Number(r.quantity || 0), 0);
+      const rev = sum.total_revenue ?? salesRows.reduce((a, r) => a + Number(r.quantity || 0) * Number(r.unit_price || 0), 0);
+      $("histSummary").textContent = `${tx} sale${tx === 1 ? "" : "s"} · ${units} units · ${peso(rev)}`;
+
       const body = $("recentBody");
-      if (!rows.length) {
-        body.innerHTML = `<tr><td colspan="5"><div class="empty">No sales in the last 7 days.</div></td></tr>`;
+      if (!salesRows.length) {
+        body.innerHTML = `<tr><td colspan="5"><div class="empty">No matching sales found in this period.</div></td></tr>`;
         return;
       }
-      body.innerHTML = rows
+      body.innerHTML = salesRows
         .map(
           (s) => `
           <tr>
@@ -140,15 +190,17 @@
             <td class="num text-end">${s.quantity}</td>
             <td class="num text-end">${peso(s.quantity * s.unit_price)}</td>
             <td class="text-end" style="white-space:nowrap">
-              <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-undo-sale="${escapeHtml(s.id)}" title="Undo sale and restore stock" aria-label="Undo sale">
-                <i class="bi bi-arrow-counterclockwise"></i>
-              </button>
+              ${
+                s.can_undo !== false
+                  ? `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-undo-sale="${escapeHtml(s.id)}" title="Undo sale and restore stock" aria-label="Undo sale"><i class="bi bi-arrow-counterclockwise"></i></button>`
+                  : ""
+              }
             </td>
           </tr>`
         )
         .join("");
     } catch (e) {
-      toast(e.message);
+      if (seq === histSeq) toast(e.message);
     }
   }
 
@@ -172,6 +224,48 @@
     }
   });
 
+  document.querySelectorAll("[data-hist-days]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      histMode = btn.dataset.histDays;
+      if (histMode === "custom" && !$("histStart").value) {
+        $("histStart").value = isoDaysAgo(30);
+        $("histEnd").value = isoToday();
+      }
+      paintRangeButtons();
+      if (histMode !== "custom") loadRecent();
+    });
+  });
+
+  $("applyRangeBtn")?.addEventListener("click", loadRecent);
+
+  let searchTimer = null;
+  $("histSearch")?.addEventListener("input", (e) => {
+    histQuery = e.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadRecent, 220);
+  });
+
+  $("exportSalesBtn")?.addEventListener("click", () => {
+    if (!salesRows.length) {
+      toast("No sales rows to export.");
+      return;
+    }
+    const headers = ["Date", "Product", "Category", "Quantity", "Unit Price (PHP)", "Total Amount (PHP)"];
+    const rows = salesRows.map((s) => [
+      s.sold_at,
+      s.product_name,
+      s.category || "General",
+      s.quantity,
+      Number(s.unit_price || 0).toFixed(2),
+      (Number(s.quantity || 0) * Number(s.unit_price || 0)).toFixed(2),
+    ]);
+    downloadCsv(`sarisense-sales-${histMode}-${isoToday()}.csv`, headers, rows);
+    toast(`Exported ${salesRows.length} sale record(s) to CSV.`, "success");
+  });
+
+  $("histStart").value = isoDaysAgo(30);
+  $("histEnd").value = isoToday();
+  paintRangeButtons();
   loadProducts();
   loadRecent();
 })();

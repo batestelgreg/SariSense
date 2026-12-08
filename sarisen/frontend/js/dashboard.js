@@ -364,5 +364,31 @@
 
   $("refreshBtn")?.addEventListener("click", () => load(true));
 
+  $("exportRestockBtn")?.addEventListener("click", () => {
+    const payload = restockCache.get(horizon);
+    const items = payload?.items || [];
+    if (!items.length) {
+      toast("No restock data to export.");
+      return;
+    }
+    const headers = [
+      "Product", "Category", "Stock", "Predicted Demand", "Days Until Stockout",
+      "Urgency", "Suggested Order", "Capital Needed (PHP)",
+    ];
+    const rows = items.map((i) => [
+      i.name,
+      i.category || "General",
+      i.stock,
+      i.predicted_demand,
+      i.days_until_stockout === null ? "N/A" : i.days_until_stockout,
+      i.urgency,
+      i.suggested_quantity,
+      Number(i.capital_needed || 0).toFixed(2),
+    ]);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    downloadCsv(`sarisense-restock-${horizon}d-${todayIso}.csv`, headers, rows);
+    toast(`Exported ${items.length} product(s) to CSV.`, "success");
+  });
+
   load();
 })();
