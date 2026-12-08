@@ -91,7 +91,13 @@ def add_security_headers(response):
         response.headers["Cache-Control"] = "no-store"
     return response
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
+GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+_DEFAULT_FALLBACK_MODELS = "gemini-3.8-flash,gemini-3.7-flash,gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODELS = [
+    m.strip()
+    for m in os.environ.get("GEMINI_FALLBACK_MODELS", _DEFAULT_FALLBACK_MODELS).split(",")
+    if m.strip() and m.strip() != GEMINI_MODEL
+]
 
 _DATA_URL_AVATAR_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$")
 _avatar_col_ready = False
@@ -1177,16 +1183,12 @@ def verify_alert(alert_id: int):
 
 # Gemini AI assistant and chat history endpoints.
 _gemini_client = None
+_model_cooldown: dict = {}
+_COOLDOWN_SECONDS = 300
 
 
 def _get_gemini():
-    """
-    Return a cached Gemini client, or None when no usable key is configured.
-
-    A key that still looks like the .env.example placeholder is treated as
-    "not configured" so the app quietly uses the rules engine instead of
-    firing a doomed request at Google on every question.
-    """
+    """Return a cached Gemini client, or None when no usable key is configured."""
     global _gemini_client
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
 
@@ -1195,7 +1197,10 @@ def _get_gemini():
 
     if _gemini_client is None:
         from google import genai
-        _gemini_client = genai.Client(api_key=api_key)
+        try:
+            _gemini_client = genai.Client(api_key=api_key, http_options={"timeout": 15000})
+        except TypeError:
+            _gemini_client = genai.Client(api_key=api_key)
     return _gemini_client
 
 
@@ -1217,21 +1222,12 @@ SYSTEM_PROMPT = (
     "with numbers. If the data does not contain the answer, say so plainly."
 )
 
-# Errors worth retrying: Google is busy, not our fault.
-_TRANSIENT = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded")
+_TRANSIENT = ("503", "504", "429", "UNAVAILABLE", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "overloaded")
+_HARD_SKIP = ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED")
 
 
 def _build_configs(types):
-    """
-    Two configs, tried in order.
-
-    gemini-4-* are "thinking" models. If the thinking budget is left
-    unbounded it consumes the whole output allowance and `response.text`
-    comes back empty - which showed up as a blank chat bubble. So we first
-    ask for no thinking (or a tiny budget); if the installed SDK/API
-    rejects that field we fall back to a plain config with a bigger
-    token allowance so the real answer still fits.
-    """
+    """Return primary thinking-disabled config and plain fallback config for schema compatibility."""
     configs = []
     try:
         configs.append(
@@ -1255,8 +1251,32 @@ def _build_configs(types):
     return configs
 
 
+def _call_model(client, model_name: str, payload: str, configs: list):
+    """Invoke one Gemini model, switching config only if an argument field is rejected."""
+    last_error = None
+    for idx, config in enumerate(configs):
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=payload,
+                config=config,
+            )
+            text = (getattr(response, "text", None) or "").strip()
+            if text:
+                return text, None
+            last_error = RuntimeError("empty response text")
+        except Exception as exc:                   # noqa: BLE001
+            last_error = exc
+            err_str = str(exc)
+            # Only retry with plain config if this model rejects thinking_config.
+            if idx == 0 and len(configs) > 1 and ("400" in err_str or "INVALID_ARGUMENT" in err_str):
+                continue
+            break
+    return None, last_error
+
+
 def _gemini_answer(context: str, question: str, history=None, preferred_lang: str = "en"):
-    """Ask Gemini. Returns the answer text, or None to use the fallback."""
+    """Try primary Gemini model with retry, then backup Gemini models on transient outages."""
     client = _get_gemini()
     if client is None:
         return None
@@ -1273,35 +1293,56 @@ def _gemini_answer(context: str, question: str, history=None, preferred_lang: st
         parts.append(f"RECENT CONVERSATION\n{turns}")
     parts.append(f"OWNER QUESTION\n{question}")
     payload = "\n\n".join(parts)
+
+    configs = _build_configs(types)
+    now = time.time()
+    deadline = now + 22.0
     last_error = "no configuration worked"
 
-    for config in _build_configs(types):
-        for attempt in range(2):
-            try:
-                response = client.models.generate_content(
-                    model=GEMINI_MODEL,
-                    contents=payload,
-                    config=config,
-                )
-                text = (getattr(response, "text", None) or "").strip()
-                if text:
-                    return text
-                last_error = "empty response text"
-            except Exception as exc:               # noqa: BLE001
-                last_error = exc
-                if not any(token in str(exc) for token in _TRANSIENT):
-                    break                          # not transient - try next config
-                time.sleep(1.0 + attempt)
+    # Tier 1: retry the proposed primary model (up to 2 attempts) on transient spikes.
+    for attempt in range(2):
+        if time.time() >= deadline:
+            break
+        text, exc = _call_model(client, GEMINI_MODEL, payload, configs)
+        if text:
+            return text
+        last_error = exc
+        if not any(tok in str(exc) for tok in _TRANSIENT):
+            break
+        if attempt == 0 and (time.time() + 1.0) < deadline:
+            time.sleep(0.8)
+
+    # Tier 2: seamlessly fail over to active backup Gemini models when primary is unavailable.
+    for backup in GEMINI_FALLBACK_MODELS:
+        if time.time() >= deadline:
+            break
+        if _model_cooldown.get(backup, 0.0) > time.time():
+            continue
+        text, exc = _call_model(client, backup, payload, configs)
+        if text:
+            app.logger.info("Answered via backup Gemini model %s", backup)
+            return text
+        last_error = exc
+        if any(tok in str(exc) for tok in _HARD_SKIP):
+            _model_cooldown[backup] = time.time() + _COOLDOWN_SECONDS
 
     app.logger.warning("Gemini call failed: %s", last_error)
     return None
 
 
+def _assistant_data(store_id: str) -> dict:
+    """Fetch store snapshot and 7/30-day restock data once per assistant request."""
+    return {
+        "restock_7": _restock_cached(store_id, 7),
+        "restock_30": _restock_cached(store_id, 30),
+        "snap": _store_snapshot(store_id),
+    }
 
-def _assistant_context(store_id: str):
-    restock_payload = _restock_cached(store_id, 7)
-    restock_30 = _restock_cached(store_id, 30)["summary"]
-    snap = _store_snapshot(store_id)
+
+def _format_assistant_context(bundle: dict):
+    restock_payload = bundle["restock_7"]
+    restock_30 = bundle["restock_30"]["summary"]
+    snap = bundle["snap"]
     items = restock_payload["items"][:25]
     summary = restock_payload["summary"]
     today_s = snap["today"]
@@ -1353,26 +1394,150 @@ def _assistant_context(store_id: str):
     return "\n".join(lines), snap.get("language", "en")
 
 
-def _fallback_answer(context: str, preferred_lang: str = "en") -> str:
-    if preferred_lang == "ceb":
-        return (
-            "Mao ni ang pinakabag-ong restock summary base sa imong sales data:\n\n"
-            + context
-            + "\n\nTip: unaha og palit ang mga item nga critical kay hapit na mahurot "
-            "sa dili pa moabot ang sunod nga delivery."
+_LANG_WORDS = {
+    "ceb": {"unsa", "akong", "paliton", "sunod", "semana", "karon", "halin", "pila", "asa",
+            "ngano", "mga", "daghan", "mahurot", "hurot", "tagpila", "kumusta", "adlaw",
+            "baligya", "unaha", "unahon", "kinahanglan", "niubos", "nidaghan", "naa", "naay",
+            "walay", "nako", "nimo", "bay"},
+    "tl": {"ano", "aking", "bilhin", "magkano", "alin", "saan", "bakit", "ngayon", "bukas",
+           "kahapon", "nakaraan", "nakaraang", "araw", "linggo", "pinakamabenta", "mabenta",
+           "benta", "tinda", "ubos", "paubos", "kailangan", "meron", "may", "ko", "iyong", "ito"},
+    "en": {"what", "which", "how", "much", "many", "why", "where", "when", "do", "does",
+           "are", "is", "my", "there", "have", "need", "should", "show", "tell"},
+}
+
+
+def _detect_question_language(question: str, preferred_lang: str = "en") -> str:
+    """Detect whether the owner asked in Cebuano, Tagalog, or English."""
+    words = set(re.findall(r"[a-z]+", (question or "").lower()))
+    if not words:
+        return preferred_lang if preferred_lang in ("en", "tl", "ceb") else "en"
+
+    scores = {lang: len(words & vocab) for lang, vocab in _LANG_WORDS.items()}
+    if scores["ceb"] > scores["tl"] and scores["ceb"] >= scores["en"]:
+        return "ceb"
+    if scores["tl"] > scores["ceb"] and scores["tl"] >= scores["en"]:
+        return "tl"
+    if scores["en"] > max(scores["ceb"], scores["tl"]):
+        return "en"
+    return preferred_lang if preferred_lang in ("en", "tl", "ceb") else "en"
+
+
+_FALLBACK_COPY = {
+    "ceb": {
+        "top_head": "Mao ni ang imong **pinakahalinon nga mga produkto** sa milabay nga 30 ka adlaw:",
+        "top_empty": "Wala pa'y na-record nga halin sa milabay nga 30 ka adlaw.",
+        "alerts_head": "Naa kay **{unverified} ka unverified anomaly alert(s)**:",
+        "alerts_empty": "Walay na-detect nga unusual sales o anomaly alerts karon.",
+        "restock_head": "Mao ni ang angay nimong **unahon og palit / restock** ({n_crit} critical, {n_high} high urgency):",
+        "restock_cap": "**Total capital nga kinahanglan:** PHP {cap7:,.2f} (sunod 7 ka adlaw) · PHP {cap30:,.2f} (30 ka adlaw).",
+        "restock_healthy": "Maayo pa ang stock sa tanang produkto — walay critical o high-urgency items karon.",
+        "sales_head": "**Summary sa halin:**\n* **Karon:** PHP {rev_t:,.2f} ({u_t} units, {tx_t} transaction(s))\n* **Milabay nga 7 ka adlaw:** PHP {rev_w:,.2f} ({u_w} units)",
+        "left": "nahibilin",
+        "order": "paliton",
+        "days": "ka adlaw",
+        "no_sales": "walay halin",
+        "units": "units",
+    },
+    "tl": {
+        "top_head": "Narito ang iyong mga **pinakamabentang produkto** sa nakaraang 30 araw:",
+        "top_empty": "Wala pang naitalang benta sa nakaraang 30 araw.",
+        "alerts_head": "Mayroon kang **{unverified} unverified anomaly alert(s)**:",
+        "alerts_empty": "Walang naitalang unusual sales o anomaly alerts sa ngayon.",
+        "restock_head": "Narito ang mga **dapat unahing bilhin / i-restock** ({n_crit} critical, {n_high} high urgency):",
+        "restock_cap": "**Kabuuang puhunan na kailangan:** PHP {cap7:,.2f} (susunod na 7 araw) · PHP {cap30:,.2f} (30 araw).",
+        "restock_healthy": "Maayos pa ang stock ng lahat ng produkto — walang critical o high-urgency items ngayon.",
+        "sales_head": "**Ulat ng benta:**\n* **Ngayong araw:** PHP {rev_t:,.2f} ({u_t} units, {tx_t} transaction(s))\n* **Nakaraang 7 araw:** PHP {rev_w:,.2f} ({u_w} units)",
+        "left": "natitira",
+        "order": "order",
+        "days": "araw",
+        "no_sales": "walang benta",
+        "units": "units",
+    },
+    "en": {
+        "top_head": "Here are your **top-selling products** over the last 30 days:",
+        "top_empty": "No sales have been recorded in the last 30 days yet.",
+        "alerts_head": "You have **{unverified} unverified anomaly alert(s)**:",
+        "alerts_empty": "No unusual sales or anomaly alerts are recorded right now.",
+        "restock_head": "Here are the **priority items to restock** ({n_crit} critical, {n_high} high urgency):",
+        "restock_cap": "**Total capital needed:** PHP {cap7:,.2f} (next 7 days) · PHP {cap30:,.2f} (30 days).",
+        "restock_healthy": "All products look well-stocked — there are no critical or high-urgency items right now.",
+        "sales_head": "**Sales summary:**\n* **Today:** PHP {rev_t:,.2f} ({u_t} units, {tx_t} transaction(s))\n* **Last 7 days:** PHP {rev_w:,.2f} ({u_w} units)",
+        "left": "left",
+        "order": "order",
+        "days": "d",
+        "no_sales": "no recent sales",
+        "units": "units",
+    },
+}
+
+
+def _fallback_answer(bundle: dict, question: str = "", preferred_lang: str = "en") -> str:
+    """Return a concise, question-specific and language-matched answer when Gemini is unreachable."""
+    lang = _detect_question_language(question, preferred_lang)
+    c = _FALLBACK_COPY[lang]
+    snap = bundle["snap"]
+    summary = bundle["restock_7"]["summary"]
+    cap30 = bundle["restock_30"]["summary"]["total_capital"]
+    items = bundle["restock_7"]["items"]
+    words = set(re.findall(r"[a-z]+", (question or "").lower()))
+
+    if words & {"pinakamabenta", "mabenta", "top", "best", "bestseller", "popular", "pinakahalin", "halin", "kusog"} and not (words & {"paliton", "bilhin", "buy", "restock", "critical", "capital", "puhunan"}):
+        top = snap["top_products"]
+        if not top:
+            return c["top_empty"]
+        lines = [c["top_head"], ""]
+        for i, p in enumerate(top, 1):
+            lines.append(f"{i}. **{p['name']}** — {p['units']} {c['units']} (PHP {float(p['revenue']):,.2f})")
+        return "\n".join(lines)
+
+    if words & {"unusual", "alert", "alerts", "anomaly", "anomalies", "suspicious", "spike", "drop", "katingalahan", "kaduda"}:
+        alerts_list = snap["recent_alerts"]
+        if not alerts_list:
+            return c["alerts_empty"]
+        lines = [c["alerts_head"].format(unverified=snap["unverified_alerts"]), ""]
+        for a in alerts_list:
+            status = "verified" if a["is_verified"] else "unverified"
+            pname = a["product_name"] or "Product"
+            lines.append(f"* **{a['alert_date']} – {pname}** *({a['severity']}, {status})*: {a['message']}")
+        return "\n".join(lines)
+
+    if words & {"paliton", "bilhin", "buy", "restock", "order", "critical", "low", "ubos", "paubos", "mahurot", "hurot", "stock", "capital", "puhunan", "budget", "unaha", "unahon", "unahin", "semana", "linggo", "week"}:
+        urgent = [i for i in items if i["suggested_quantity"] > 0 and i["urgency"] in ("critical", "high")]
+        target = urgent[:8] if urgent else [i for i in items if i["suggested_quantity"] > 0][:6]
+        lines = [c["restock_head"].format(n_crit=summary["critical_count"], n_high=summary["high_count"]), ""]
+        if not target:
+            lines.append(c["restock_healthy"])
+        else:
+            for i in target:
+                d_txt = f"{i['days_until_stockout']} {c['days']}" if i["days_until_stockout"] is not None else c["no_sales"]
+                lines.append(
+                    f"* **{i['name']}** *({i['urgency']})*: {i['stock']} {c['left']} ({d_txt}) — "
+                    f"{c['order']} **{i['suggested_quantity']}** (PHP {i['capital_needed']:,.2f})"
+                )
+        lines.append("")
+        lines.append(c["restock_cap"].format(cap7=summary["total_capital"], cap30=cap30))
+        return "\n".join(lines)
+
+    if words & {"sales", "revenue", "income", "kita", "benta", "halin", "today", "karon", "ngayon", "kahapon"}:
+        t, w = snap["today"], snap["week"]
+        return c["sales_head"].format(
+            rev_t=float(t["revenue"]), u_t=t["units"], tx_t=t["transactions"],
+            rev_w=float(w["revenue"]), u_w=w["units"],
         )
-    if preferred_lang == "tl":
-        return (
-            "Narito ang pinakabagong restock summary batay sa iyong sales data:\n\n"
-            + context
-            + "\n\nTip: unahin bilhin ang mga item na critical dahil malapit na itong "
-            "maubos bago ang susunod na delivery."
-        )
-    return (
-        "Here is the current restocking summary from your sales data:\n\n" + context +
-        "\n\nTip: items marked critical should be bought first because they may run out "
-        "before your next delivery."
-    )
+
+    t, w = snap["today"], snap["week"]
+    parts = [
+        c["sales_head"].format(
+            rev_t=float(t["revenue"]), u_t=t["units"], tx_t=t["transactions"],
+            rev_w=float(w["revenue"]), u_w=w["units"],
+        ),
+        "",
+        c["restock_cap"].format(cap7=summary["total_capital"], cap30=cap30),
+    ]
+    if snap["top_products"]:
+        parts.append(f"\n**Top seller (30d):** {snap['top_products'][0]['name']} ({snap['top_products'][0]['units']} {c['units']})")
+    return "\n".join(parts)
 
 
 def _session_title(question: str) -> str:
@@ -1528,12 +1693,13 @@ def assistant():
             )
             history = list(reversed(cur.fetchall()))
 
-    context, preferred_lang = _assistant_context(g.store_id)
+    bundle = _assistant_data(g.store_id)
+    context, preferred_lang = _format_assistant_context(bundle)
     gemini_reply = _gemini_answer(context, question, history=history, preferred_lang=preferred_lang)
     if gemini_reply:
         answer, source = gemini_reply, "gemini"
     else:
-        answer = _fallback_answer(context, preferred_lang=preferred_lang)
+        answer = _fallback_answer(bundle, question=question, preferred_lang=preferred_lang)
         source = "fallback" if _get_gemini() else "rules"
 
     if should_save:
