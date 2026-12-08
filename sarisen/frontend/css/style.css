@@ -756,6 +756,147 @@ a { text-decoration: none; }
   .card-x { padding: 15px; }
   .table-x { font-size: 13px; }
   .table-x th, .table-x td { padding: 8px 6px; }
+  .prod-picker { width: 100%; max-width: none; }
+}
+
+/* Searchable product picker dropdown on Forecasts page. */
+.prod-picker {
+  position: relative;
+  min-width: 245px;
+  max-width: 330px;
+}
+.prod-picker-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink);
+}
+.prod-picker-btn:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+.prod-picker.is-open .prod-picker-btn {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(14,159,159,.15);
+}
+.prod-picker-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prod-picker-caret {
+  font-size: 12px;
+  color: var(--muted);
+  transition: transform .15s ease;
+  flex-shrink: 0;
+}
+.prod-picker.is-open .prod-picker-caret {
+  transform: rotate(180deg);
+}
+.prod-picker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  min-width: 280px;
+  z-index: 1040;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px -10px rgba(16,24,40,.22);
+  overflow: hidden;
+}
+.prod-picker-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+  color: var(--muted);
+}
+.prod-picker-search {
+  border: none;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.prod-picker-list {
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 5px;
+}
+.prod-picker-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background .1s ease;
+}
+.prod-picker-opt.is-active {
+  background: #f2f5fa;
+}
+.prod-picker-opt.is-selected {
+  background: var(--accent-soft);
+}
+.prod-picker-opt-main {
+  min-width: 0;
+  flex: 1;
+}
+.prod-picker-opt-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prod-picker-opt.is-selected .prod-picker-opt-name {
+  color: var(--navy);
+}
+.prod-picker-opt-cat {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.prod-picker-opt-stock {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475467;
+  background: #f1f5f9;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.prod-picker-opt-stock.is-low {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.prod-picker-opt-stock.is-out {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.prod-picker-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 /* Bond-paper print/PDF report styles. */
