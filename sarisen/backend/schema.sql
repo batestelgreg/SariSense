@@ -138,15 +138,36 @@ create index if not exists idx_chat_sessions_store_updated
 create index if not exists idx_chat_messages_session_id
     on chat_messages (session_id, id asc);
 
+-- 8. INVENTORY_LOGS  (audit trail for stock-in, stock-out, edits, and sale undos)
+create table if not exists inventory_logs (
+    id            bigserial   primary key,
+    store_id      uuid        not null references stores(id) on delete cascade,
+    product_id    uuid        references products(id) on delete set null,
+    product_name  text        not null,
+    action        text        not null
+                              check (action in ('stock_in', 'stock_out', 'edit', 'created', 'activated', 'deactivated', 'sale_undo')),
+    qty_change    integer     not null default 0,
+    stock_before  integer,
+    stock_after   integer,
+    reason        text,
+    note          text,
+    created_at    timestamptz not null default now()
+);
+
+-- Inventory history logs per store, newest first
+create index if not exists idx_inventory_logs_store_created
+    on inventory_logs (store_id, created_at desc);
+
 -- Security lockdown: enable Row-Level Security on all tables and revoke direct
 -- Supabase PostgREST access from anon/authenticated roles (Flask uses owner role).
-alter table stores        enable row level security;
-alter table users         enable row level security;
-alter table products      enable row level security;
-alter table sales         enable row level security;
-alter table alerts        enable row level security;
-alter table chat_sessions enable row level security;
-alter table chat_messages enable row level security;
+alter table stores         enable row level security;
+alter table users          enable row level security;
+alter table products       enable row level security;
+alter table sales          enable row level security;
+alter table alerts         enable row level security;
+alter table chat_sessions  enable row level security;
+alter table chat_messages  enable row level security;
+alter table inventory_logs enable row level security;
 
 do $$
 begin

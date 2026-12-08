@@ -76,10 +76,43 @@ const prettyDate = (iso) => {
   return d.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
 };
 
+const prettyDateTime = (iso) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString("en-PH", {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
+};
+
 const escapeHtml = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
   );
+
+/* Download rows as an Excel-friendly UTF-8 CSV file with spreadsheet formula protection. */
+function downloadCsv(filename, headers, rows) {
+  const safeCell = (val) => {
+    if (val === null || val === undefined) return '""';
+    let s = String(val);
+    if (typeof val === "string" && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim())) {
+      s = "'" + s;
+    }
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const lines = [
+    headers.map(safeCell).join(","),
+    ...rows.map((r) => r.map(safeCell).join(",")),
+  ];
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /* Safely render basic AI markdown (bold, italic, bullets, headings, inline code) after escaping HTML. */
 function formatChatMarkdown(text) {
