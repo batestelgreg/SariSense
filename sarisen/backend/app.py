@@ -101,6 +101,7 @@ GEMINI_FALLBACK_MODELS = [
 
 _DATA_URL_AVATAR_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$")
 _avatar_col_ready = False
+_owner_parts_ready = False
 _inv_logs_ready = False
 
 STOCK_OUT_REASONS = (
@@ -126,6 +127,36 @@ def _has_avatar_column() -> bool:
             _avatar_col_ready = True
             return True
     return False
+
+
+def _has_owner_name_parts() -> bool:
+    """Check once whether split owner name columns exist on stores."""
+    global _owner_parts_ready
+    if _owner_parts_ready:
+        return True
+    with db_cursor() as cur:
+        cur.execute(
+            "select count(*) as cnt from information_schema.columns "
+            "where table_name = 'stores' "
+            "  and column_name in ('owner_last_name', 'owner_first_name', 'owner_middle_name')"
+        )
+        row = cur.fetchone()
+        if row and int(row["cnt"]) == 3:
+            _owner_parts_ready = True
+            return True
+    return False
+
+
+def _norm_space(val) -> str:
+    return re.sub(r"\s+", " ", str(val or "").strip())
+
+
+def _norm_cmp(val) -> str:
+    return _norm_space(val).lower()
+
+
+def _build_owner_name(first: str, middle: str, last: str) -> str:
+    return " ".join(part for part in (_norm_space(first), _norm_space(middle), _norm_space(last)) if part)[:100]
 
 
 def _has_inventory_logs_table() -> bool:
@@ -268,16 +299,21 @@ def health():
 @limiter.limit("5 per minute")
 def register():
     data = request.get_json(silent=True) or {}
-    store_name = (data.get("store_name") or "").strip()
-    owner_name = (data.get("owner_name") or "").strip()
+    store_name = _norm_space(data.get("store_name"))
+    last_name = _norm_space(data.get("owner_last_name"))
+    first_name = _norm_space(data.get("owner_first_name"))
+    middle_name = _norm_space(data.get("owner_middle_name"))
+    owner_name = _build_owner_name(first_name, middle_name, last_name) or _norm_space(data.get("owner_name"))
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
     language = (data.get("language") or "en").lower()
 
     if len(store_name) < 2 or len(store_name) > 100:
         return bad("Store name must be between 2 and 100 characters.")
-    if len(owner_name) > 100:
-        return bad("Owner name is too long (max 100 characters).")
+    if not last_name or not first_name:
+        return bad("Last name and first name are required.")
+    if len(last_name) > 60 or len(first_name) > 60 or len(middle_name) > 60:
+        return bad("Name fields must be at most 60 characters each.")
     if len(email) > 254 or not EMAIL_RE.match(email):
         return bad("Please enter a valid email address.")
     if len(password) < 6 or len(password) > 128:
@@ -286,16 +322,28 @@ def register():
         language = "en"
 
     pw_hash = hash_password(password)
+    has_parts = _has_owner_name_parts()
     try:
         with db_cursor(commit=True) as cur:
             cur.execute("select 1 from users where lower(email) = %s", (email,))
             if cur.fetchone():
                 return bad("That email is already registered.", 409)
 
-            cur.execute(
-                "insert into stores (name, owner_name, language) values (%s,%s,%s) returning id",
-                (store_name, owner_name, language),
-            )
+            if has_parts:
+                cur.execute(
+                    """
+                    insert into stores
+                        (name, owner_name, owner_last_name, owner_first_name, owner_middle_name, language)
+                    values (%s,%s,%s,%s,%s,%s)
+                    returning id
+                    """,
+                    (store_name, owner_name, last_name, first_name, middle_name or None, language),
+                )
+            else:
+                cur.execute(
+                    "insert into stores (name, owner_name, language) values (%s,%s,%s) returning id",
+                    (store_name, owner_name, language),
+                )
             store_id = cur.fetchone()["id"]
 
             cur.execute(
@@ -312,6 +360,9 @@ def register():
             "id": str(store_id),
             "name": store_name,
             "owner_name": owner_name,
+            "owner_last_name": last_name,
+            "owner_first_name": first_name,
+            "owner_middle_name": middle_name,
             "email": email,
             "language": language,
             "avatar_url": "",
@@ -330,11 +381,16 @@ def login():
         return bad("Incorrect email or password.", 401)
 
     avatar_sel = ", s.avatar_url" if _has_avatar_column() else ""
+    parts_sel = (
+        ", s.owner_last_name, s.owner_first_name, s.owner_middle_name"
+        if _has_owner_name_parts()
+        else ""
+    )
     with db_cursor() as cur:
         cur.execute(
             f"""
             select u.id as user_id, u.email, u.password_hash,
-                   s.id as store_id, s.name as store_name, s.owner_name, s.language{avatar_sel}
+                   s.id as store_id, s.name as store_name, s.owner_name, s.language{avatar_sel}{parts_sel}
             from users u
             join stores s on s.id = u.store_id
             where lower(u.email) = %s
@@ -346,12 +402,20 @@ def login():
     if not row or not verify_password(password, row["password_hash"]):
         return bad("Incorrect email or password.", 401)
 
+    first = row.get("owner_first_name") or ""
+    middle = row.get("owner_middle_name") or ""
+    last = row.get("owner_last_name") or ""
+    combined = row["owner_name"] or _build_owner_name(first, middle, last)
+
     return ok({
         "token": make_token(row["user_id"], row["store_id"], password_fingerprint(row["password_hash"])),
         "store": {
             "id": str(row["store_id"]),
             "name": row["store_name"],
-            "owner_name": row["owner_name"] or "",
+            "owner_name": combined,
+            "owner_last_name": last,
+            "owner_first_name": first,
+            "owner_middle_name": middle,
             "email": row["email"],
             "language": row["language"],
             "avatar_url": row.get("avatar_url") or "",
@@ -359,12 +423,92 @@ def login():
     })
 
 
+@app.post("/api/auth/forgot-password")
+@limiter.limit("5 per 15 minutes")
+def forgot_password():
+    """Verify store and owner identity fields to reset a forgotten password."""
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    store_name = _norm_space(data.get("store_name"))
+    last_name = _norm_space(data.get("owner_last_name"))
+    first_name = _norm_space(data.get("owner_first_name"))
+    middle_name = _norm_space(data.get("owner_middle_name"))
+    new_pw = data.get("new_password") or ""
+
+    if not email or len(email) > 254 or not EMAIL_RE.match(email):
+        return bad("Please enter a valid email address.")
+    if email == "demo@sarisen.app":
+        return bad("The demo account password cannot be reset here.", 403)
+    if not store_name or not last_name or not first_name:
+        return bad("Email, store name, last name, and first name are required.")
+    if len(new_pw) < 6 or len(new_pw) > 128:
+        return bad("New password must be between 6 and 128 characters.")
+
+    has_parts = _has_owner_name_parts()
+    parts_sel = (
+        ", s.owner_last_name, s.owner_first_name, s.owner_middle_name"
+        if has_parts
+        else ""
+    )
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            f"""
+            select u.id as user_id, s.name as store_name, s.owner_name{parts_sel}
+            from users u
+            join stores s on s.id = u.store_id
+            where lower(u.email) = %s
+            """,
+            (email,),
+        )
+        row = cur.fetchone()
+
+        if not row or _norm_cmp(row["store_name"]) != _norm_cmp(store_name):
+            return bad("Account details do not match our records. Please check your entries.")
+
+        stored_last = row.get("owner_last_name") or ""
+        stored_first = row.get("owner_first_name") or ""
+        stored_middle = row.get("owner_middle_name") or ""
+
+        if has_parts and (stored_last or stored_first):
+            name_ok = (
+                _norm_cmp(stored_last) == _norm_cmp(last_name)
+                and _norm_cmp(stored_first) == _norm_cmp(first_name)
+                and _norm_cmp(stored_middle) == _norm_cmp(middle_name)
+            )
+        else:
+            # Fallback for legacy accounts created before split owner-name columns.
+            stored_owner = _norm_cmp(row.get("owner_name"))
+            if not stored_owner:
+                return bad("This account has no owner name on record. Contact support to reset.")
+            candidate = _norm_cmp(_build_owner_name(first_name, middle_name, last_name))
+            candidate_alt = _norm_cmp(f"{last_name} {first_name} {middle_name}")
+            name_ok = stored_owner in (candidate, candidate_alt)
+
+        if not name_ok:
+            return bad("Account details do not match our records. Please check your entries.")
+
+        new_hash = hash_password(new_pw)
+        cur.execute(
+            "update users set password_hash = %s where id = %s",
+            (new_hash, row["user_id"]),
+        )
+
+    invalidate_user_token_cache(row["user_id"])
+    return ok({"reset": True})
+
+
 def _fetch_store_profile(store_id: str, user_id: str):
     avatar_sel = ", s.avatar_url" if _has_avatar_column() else ""
+    parts_sel = (
+        ", s.owner_last_name, s.owner_first_name, s.owner_middle_name"
+        if _has_owner_name_parts()
+        else ""
+    )
     with db_cursor() as cur:
         cur.execute(
             f"""
-            select s.id, s.name, s.owner_name, s.language, s.created_at{avatar_sel},
+            select s.id, s.name, s.owner_name, s.language, s.created_at{avatar_sel}{parts_sel},
                    u.email
             from stores s
             left join users u on u.id = %s and u.store_id = s.id
@@ -373,8 +517,15 @@ def _fetch_store_profile(store_id: str, user_id: str):
             (user_id, store_id),
         )
         store = cur.fetchone()
-    if store and "avatar_url" not in store:
-        store["avatar_url"] = ""
+    if store:
+        store.setdefault("avatar_url", "")
+        store["owner_last_name"] = store.get("owner_last_name") or ""
+        store["owner_first_name"] = store.get("owner_first_name") or ""
+        store["owner_middle_name"] = store.get("owner_middle_name") or ""
+        if not store.get("owner_name"):
+            store["owner_name"] = _build_owner_name(
+                store["owner_first_name"], store["owner_middle_name"], store["owner_last_name"]
+            )
     return store
 
 
@@ -394,14 +545,35 @@ def update_me():
     fields, values = [], []
 
     if "name" in data and data["name"] is not None:
-        name = str(data["name"]).strip()
+        name = _norm_space(data["name"])
         if len(name) < 2 or len(name) > 100:
             return bad("Store name must be between 2 and 100 characters.")
         fields.append("name = %s")
         values.append(name)
 
-    if "owner_name" in data and data["owner_name"] is not None:
-        owner = str(data["owner_name"]).strip()
+    has_parts_payload = any(
+        k in data for k in ("owner_last_name", "owner_first_name", "owner_middle_name")
+    )
+    if has_parts_payload:
+        last_name = _norm_space(data.get("owner_last_name"))
+        first_name = _norm_space(data.get("owner_first_name"))
+        middle_name = _norm_space(data.get("owner_middle_name"))
+        if len(last_name) > 60 or len(first_name) > 60 or len(middle_name) > 60:
+            return bad("Name fields must be at most 60 characters each.")
+        if (last_name and not first_name) or (first_name and not last_name):
+            return bad("Please provide both last name and first name.")
+        combined = _build_owner_name(first_name, middle_name, last_name)
+        fields.append("owner_name = %s")
+        values.append(combined)
+        if _has_owner_name_parts():
+            fields.extend([
+                "owner_last_name = %s",
+                "owner_first_name = %s",
+                "owner_middle_name = %s",
+            ])
+            values.extend([last_name or None, first_name or None, middle_name or None])
+    elif "owner_name" in data and data["owner_name"] is not None:
+        owner = _norm_space(data["owner_name"])
         if len(owner) > 100:
             return bad("Owner name is too long (max 100 characters).")
         fields.append("owner_name = %s")

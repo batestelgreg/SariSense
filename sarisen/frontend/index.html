@@ -48,6 +48,7 @@
       </div>
 
       <div id="authError" class="alert alert-danger py-2 px-3" style="display:none;font-size:13.5px"></div>
+      <div id="authSuccess" class="alert alert-success py-2 px-3" style="display:none;font-size:13.5px"></div>
 
       <!-- Login -->
       <form id="loginForm">
@@ -56,7 +57,10 @@
           <input type="email" class="input-x" id="loginEmail" placeholder="you@email.com" required />
         </div>
         <div class="mb-3">
-          <label class="label-x" for="loginPassword">Password</label>
+          <div class="d-flex align-items-center justify-content-between">
+            <label class="label-x" for="loginPassword">Password</label>
+            <button type="button" class="auth-link-btn" id="forgotLink">Forgot password?</button>
+          </div>
           <input type="password" class="input-x" id="loginPassword" placeholder="••••••••" required />
         </div>
         <button type="submit" class="btn-x btn-primary-x w-100">Log in</button>
@@ -71,9 +75,19 @@
           <label class="label-x" for="regStore">Store name</label>
           <input type="text" class="input-x" id="regStore" placeholder="Sari-Sari ni Aling Nena" required />
         </div>
-        <div class="mb-3">
-          <label class="label-x" for="regOwner">Your name</label>
-          <input type="text" class="input-x" id="regOwner" placeholder="Full name" />
+        <div class="row g-2 mb-3">
+          <div class="col-sm-6">
+            <label class="label-x" for="regLastName">Last name</label>
+            <input type="text" class="input-x" id="regLastName" placeholder="Dela Cruz" required />
+          </div>
+          <div class="col-sm-6">
+            <label class="label-x" for="regFirstName">First name</label>
+            <input type="text" class="input-x" id="regFirstName" placeholder="Juan" required />
+          </div>
+          <div class="col-12">
+            <label class="label-x" for="regMiddleName">Middle name <span style="color:#98a2b3;font-weight:400">(optional)</span></label>
+            <input type="text" class="input-x" id="regMiddleName" placeholder="Optional" />
+          </div>
         </div>
         <div class="mb-3">
           <label class="label-x" for="regEmail">Email</label>
@@ -92,6 +106,50 @@
           </select>
         </div>
         <button type="submit" class="btn-x btn-primary-x w-100">Create my store</button>
+      </form>
+
+      <!-- Forgot Password -->
+      <form id="forgotForm" style="display:none">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <strong style="font-size:15px;color:var(--navy)">Reset forgotten password</strong>
+          <button type="button" class="auth-link-btn" id="backToLoginLink">&larr; Back to log in</button>
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px">
+          Confirm your store email, store name, and owner name to set a new password.
+        </p>
+        <div class="mb-2">
+          <label class="label-x" for="fpEmail">Email</label>
+          <input type="email" class="input-x" id="fpEmail" placeholder="you@email.com" required />
+        </div>
+        <div class="mb-2">
+          <label class="label-x" for="fpStore">Store name</label>
+          <input type="text" class="input-x" id="fpStore" placeholder="Sari-Sari ni Aling Nena" required />
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-sm-6">
+            <label class="label-x" for="fpLastName">Last name</label>
+            <input type="text" class="input-x" id="fpLastName" placeholder="Dela Cruz" required />
+          </div>
+          <div class="col-sm-6">
+            <label class="label-x" for="fpFirstName">First name</label>
+            <input type="text" class="input-x" id="fpFirstName" placeholder="Juan" required />
+          </div>
+          <div class="col-12">
+            <label class="label-x" for="fpMiddleName">Middle name <span style="color:#98a2b3;font-weight:400">(optional)</span></label>
+            <input type="text" class="input-x" id="fpMiddleName" placeholder="Leave blank if none" />
+          </div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-sm-6">
+            <label class="label-x" for="fpNewPassword">New password</label>
+            <input type="password" class="input-x" id="fpNewPassword" placeholder="Min 6 chars" minlength="6" required />
+          </div>
+          <div class="col-sm-6">
+            <label class="label-x" for="fpConfPassword">Confirm password</label>
+            <input type="password" class="input-x" id="fpConfPassword" placeholder="Repeat password" minlength="6" required />
+          </div>
+        </div>
+        <button type="submit" class="btn-x btn-primary-x w-100">Reset password</button>
       </form>
 
       <p style="font-size:11.5px;color:#98a2b3;margin:18px 0 0;text-align:center">
