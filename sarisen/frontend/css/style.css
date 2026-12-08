@@ -498,6 +498,11 @@ a { text-decoration: none; }
   font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer;
 }
 .auth-tab.active { background: #fff; color: var(--navy); box-shadow: 0 1px 4px rgba(16,24,40,.12); }
+.auth-link-btn {
+  border: none; background: transparent; padding: 0; margin-bottom: 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.auth-link-btn:hover { text-decoration: underline; }
 
 /* Dashboard quick assistant chat styles. */
 .chat-box {

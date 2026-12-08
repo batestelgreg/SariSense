@@ -507,7 +507,7 @@ let _storeSynced = false;
 async function syncStoreInBackground() {
   if (_storeSynced) return;
   const store = Store.get() || {};
-  if (store.email !== undefined && store.avatar_url !== undefined) {
+  if (store.email !== undefined && store.avatar_url !== undefined && store.owner_last_name !== undefined) {
     _storeSynced = true;
     return;
   }
@@ -549,9 +549,19 @@ function ensureSettingsModal() {
             `<label class="label-x" for="ssStoreName">Store name</label>` +
             `<input class="input-x" id="ssStoreName" required minlength="2" />` +
           `</div>` +
-          `<div class="mb-3">` +
-            `<label class="label-x" for="ssOwnerName">Owner name</label>` +
-            `<input class="input-x" id="ssOwnerName" placeholder="Full name" />` +
+          `<div class="row g-2 mb-3">` +
+            `<div class="col-sm-6">` +
+              `<label class="label-x" for="ssLastName">Last name</label>` +
+              `<input class="input-x" id="ssLastName" placeholder="Dela Cruz" />` +
+            `</div>` +
+            `<div class="col-sm-6">` +
+              `<label class="label-x" for="ssFirstName">First name</label>` +
+              `<input class="input-x" id="ssFirstName" placeholder="Juan" />` +
+            `</div>` +
+            `<div class="col-12">` +
+              `<label class="label-x" for="ssMiddleName">Middle name <span style="color:#98a2b3;font-weight:400">(optional)</span></label>` +
+              `<input class="input-x" id="ssMiddleName" placeholder="Optional" />` +
+            `</div>` +
           `</div>` +
           `<div class="mb-3">` +
             `<label class="label-x" for="ssLanguage">Assistant language</label>` +
@@ -703,16 +713,29 @@ function ensureSettingsModal() {
 
   panes.profile.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const last = modal.querySelector("#ssLastName").value.trim();
+    const first = modal.querySelector("#ssFirstName").value.trim();
+    const middle = modal.querySelector("#ssMiddleName").value.trim();
+    if ((last && !first) || (first && !last)) {
+      toast("Please provide both last name and first name.");
+      return;
+    }
+    const payload = {
+      name: modal.querySelector("#ssStoreName").value.trim(),
+      language: modal.querySelector("#ssLanguage").value,
+    };
+    const existing = Store.get() || {};
+    if (last || first || middle || existing.owner_last_name || existing.owner_first_name) {
+      payload.owner_last_name = last;
+      payload.owner_first_name = first;
+      payload.owner_middle_name = middle;
+    }
     const btn = modal.querySelector("#ssProfileBtn");
     btn.disabled = true;
     try {
       const res = await api("/api/me", {
         method: "PATCH",
-        body: {
-          name: modal.querySelector("#ssStoreName").value.trim(),
-          owner_name: modal.querySelector("#ssOwnerName").value.trim(),
-          language: modal.querySelector("#ssLanguage").value,
-        },
+        body: payload,
       });
       if (res.store) {
         Store.set(res.store);
@@ -764,18 +787,21 @@ async function openSettingsModal(tabName = "profile") {
     document.getElementById("mobileBackdrop")?.classList.remove("open");
   }
   const modal = ensureSettingsModal();
-  const store = Store.get() || {};
-  modal.querySelector("#ssStoreName").value = store.name || "";
-  modal.querySelector("#ssOwnerName").value = store.owner_name || "";
-  modal.querySelector("#ssLanguage").value = store.language || "en";
+  function fillProfileFields(store) {
+    modal.querySelector("#ssStoreName").value = store.name || "";
+    modal.querySelector("#ssLastName").value = store.owner_last_name || "";
+    modal.querySelector("#ssFirstName").value = store.owner_first_name || "";
+    modal.querySelector("#ssMiddleName").value = store.owner_middle_name || "";
+    modal.querySelector("#ssLanguage").value = store.language || "en";
+  }
+
+  fillProfileFields(Store.get() || {});
   modal._switchTab(tabName);
   modal.classList.add("open");
 
   await syncStoreInBackground();
   const fresh = Store.get() || {};
-  modal.querySelector("#ssStoreName").value = fresh.name || "";
-  modal.querySelector("#ssOwnerName").value = fresh.owner_name || "";
-  modal.querySelector("#ssLanguage").value = fresh.language || "en";
+  fillProfileFields(fresh);
   if (tabName === "photo") renderAvatarEl(modal.querySelector("#ssPhotoPreview"), fresh);
 }
 

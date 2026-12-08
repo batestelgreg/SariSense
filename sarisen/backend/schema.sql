@@ -3,13 +3,16 @@ create extension if not exists pgcrypto;
 
 -- 1. STORES  (one row per sari-sari store)
 create table if not exists stores (
-    id          uuid        primary key default gen_random_uuid(),
-    name        text        not null check (length(trim(name)) > 0),
-    owner_name  text,
-    language    text        not null default 'en'
-                            check (language in ('en', 'tl', 'ceb')),
-    avatar_url  text,
-    created_at  timestamptz not null default now()
+    id                uuid        primary key default gen_random_uuid(),
+    name              text        not null check (length(trim(name)) > 0),
+    owner_name        text,
+    owner_last_name   text,
+    owner_first_name  text,
+    owner_middle_name text,
+    language          text        not null default 'en'
+                                  check (language in ('en', 'tl', 'ceb')),
+    avatar_url        text,
+    created_at        timestamptz not null default now()
 );
 
 
