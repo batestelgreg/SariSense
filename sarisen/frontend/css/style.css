@@ -904,7 +904,7 @@ a { text-decoration: none; }
 
 @page {
   size: letter portrait;
-  margin: 12mm;
+  margin: 0;
 }
 
 @media print {
@@ -929,6 +929,22 @@ a { text-decoration: none; }
   #ssPrintRoot {
     display: block !important;
     width: 100%;
+  }
+
+  .ss-print-page {
+    width: 100%;
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+  .ss-print-margin td {
+    height: 12mm;
+    padding: 0;
+    border: none;
+  }
+  .ss-print-body > tr > td {
+    padding: 0 12mm;
+    border: none;
+    vertical-align: top;
   }
 
   .ss-print-sheet {
@@ -1049,15 +1065,5 @@ a { text-decoration: none; }
   .ss-print-table .num {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-
-  .ss-print-foot {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 12px;
-    padding-top: 8px;
-    border-top: 1px solid #cbd5e1;
-    font-size: 8pt;
-    color: #64748b;
   }
 }
