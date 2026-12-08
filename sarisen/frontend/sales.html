@@ -82,9 +82,14 @@
         <div class="card-x h-100">
           <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
             <h2 class="mb-0">Sales history <span class="hint" id="histSummary">0 sales</span></h2>
-            <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="exportSalesBtn" title="Export sales history to CSV">
-              <i class="bi bi-download"></i> Export CSV
-            </button>
+            <div class="d-flex align-items-center gap-1">
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="printSalesBtn" title="Print or save sales history as Bond Paper PDF">
+                <i class="bi bi-printer"></i> Print / PDF
+              </button>
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="exportSalesBtn" title="Export sales history to Excel CSV">
+                <i class="bi bi-filetype-csv"></i> CSV
+              </button>
+            </div>
           </div>
 
           <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">

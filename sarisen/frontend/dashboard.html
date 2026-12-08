@@ -119,10 +119,15 @@
         <div class="card-x">
           <h2 class="d-flex align-items-center gap-2 flex-wrap">
             Smart restock list
-            <span class="hint ms-auto" id="modelInfo"></span>
-            <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="exportRestockBtn" title="Export restock list to CSV">
-              <i class="bi bi-download"></i> Export CSV
-            </button>
+            <div class="d-flex align-items-center gap-1 ms-auto flex-wrap">
+              <span class="hint me-1" id="modelInfo"></span>
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="printRestockBtn" title="Print or save restock list as Bond Paper PDF">
+                <i class="bi bi-printer"></i> Print / PDF
+              </button>
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="exportRestockBtn" title="Export restock list to Excel CSV">
+                <i class="bi bi-filetype-csv"></i> CSV
+              </button>
+            </div>
           </h2>
           <div class="table-responsive">
             <table class="table-x">

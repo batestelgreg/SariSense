@@ -203,6 +203,12 @@
     $("logsPane").style.display = isLogs ? "block" : "none";
     $("prodControls").style.setProperty("display", isLogs ? "none" : "flex", "important");
     $("logControls").style.setProperty("display", isLogs ? "flex" : "none", "important");
+    if ($("printInvBtn")) {
+      $("printInvBtn").title = isLogs ? "Print or save history logs as Bond Paper PDF" : "Print or save inventory as Bond Paper PDF";
+    }
+    if ($("exportInvBtn")) {
+      $("exportInvBtn").title = isLogs ? "Export history logs to Excel CSV" : "Export inventory to Excel CSV";
+    }
 
     if (isLogs) {
       loadLogs();
@@ -550,12 +556,52 @@
     logSearchTimer = setTimeout(loadLogs, 220);
   });
 
-  $("exportInvBtn")?.addEventListener("click", () => {
+  function exportProducts(asPrint) {
     const list = filteredProducts();
     if (!list.length) {
-      toast("No products to export.");
+      toast(asPrint ? "No products to print." : "No products to export.");
       return;
     }
+    const statusLabel = (p) =>
+      !p.is_active ? "Inactive" : p.stock === 0 ? "Out of stock" : p.stock <= 5 ? "Low stock" : "In stock";
+
+    if (asPrint) {
+      const totalUnits = list.reduce((a, p) => a + Number(p.stock || 0), 0);
+      const stockCost = list.reduce((a, p) => a + Number(p.stock || 0) * Number(p.cost_price || 0), 0);
+      const needRestock = list.filter((p) => p.is_active && Number(p.stock || 0) <= 5).length;
+      const q = searchTerm.trim();
+      const subtitle = `View: ${filterMode}${q ? ` · Search: "${q}"` : ""}`;
+      printReport({
+        title: "Inventory Stock Report",
+        subtitle,
+        summary: [
+          { label: "Products Listed", value: String(list.length) },
+          { label: "Total Units", value: String(totalUnits) },
+          { label: "Stock Cost Value", value: peso(stockCost) },
+          { label: "Low / Out of Stock", value: String(needRestock) },
+        ],
+        columns: [
+          { label: "Product" },
+          { label: "Category" },
+          { label: "Cost", align: "end" },
+          { label: "Sell Price", align: "end" },
+          { label: "Stock", align: "end" },
+          { label: "Lead Time", align: "end" },
+          { label: "Status", align: "center" },
+        ],
+        rows: list.map((p) => [
+          p.name,
+          p.category || "General",
+          peso(p.cost_price),
+          peso(p.sell_price),
+          p.stock,
+          `${p.lead_time_days} d`,
+          statusLabel(p),
+        ]),
+      });
+      return;
+    }
+
     const headers = ["Product", "Category", "Cost Price (PHP)", "Selling Price (PHP)", "Stock", "Lead Time (days)", "Status"];
     const rows = list.map((p) => [
       p.name,
@@ -564,21 +610,62 @@
       Number(p.sell_price || 0).toFixed(2),
       p.stock,
       p.lead_time_days,
-      !p.is_active ? "Inactive" : p.stock === 0 ? "Out of stock" : p.stock <= 5 ? "Low stock" : "In stock",
+      statusLabel(p),
     ]);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    downloadCsv(`sarisense-inventory-${todayIso}.csv`, headers, rows);
+    downloadCsv(`sarisense-inventory-${phIsoToday()}.csv`, headers, rows);
     toast(`Exported ${list.length} product(s) to CSV.`, "success");
-  });
+  }
 
-  $("exportLogsBtn")?.addEventListener("click", () => {
+  function exportLogs(asPrint) {
     if (!logs.length) {
-      toast("No history logs to export.");
+      toast(asPrint ? "No history logs to print." : "No history logs to export.");
       return;
     }
-    const headers = ["Date & Time", "Product", "Action", "Qty Change", "Stock Before", "Stock After", "Reason", "Note"];
+    if (asPrint) {
+      const actionSel = $("logActionFilter");
+      const actionText = actionSel?.options[actionSel.selectedIndex]?.text || "All actions";
+      const daysVal = $("logDaysFilter")?.value || "90";
+      const q = ($("logSearch")?.value || "").trim();
+      const stockInCount = logs.filter((l) => l.action === "stock_in").length;
+      const stockOutCount = logs.filter((l) => l.action === "stock_out").length;
+      printReport({
+        title: "Inventory History Logs",
+        subtitle: `${actionText} · Last ${daysVal} days${q ? ` · Search: "${q}"` : ""}`,
+        summary: [
+          { label: "Log Entries", value: String(logs.length) },
+          { label: "Stock In Events", value: String(stockInCount) },
+          { label: "Stock Out Events", value: String(stockOutCount) },
+        ],
+        columns: [
+          { label: "Date & Time (PH)" },
+          { label: "Product" },
+          { label: "Action", align: "center" },
+          { label: "Change", align: "end" },
+          { label: "Stock", align: "end" },
+          { label: "Reason / Note" },
+        ],
+        rows: logs.map((l) => {
+          const qChange = Number(l.qty_change || 0);
+          const stockSpan =
+            l.stock_before !== null && l.stock_after !== null
+              ? `${l.stock_before} → ${l.stock_after}`
+              : "—";
+          return [
+            prettyDateTime(l.created_at),
+            l.product_name,
+            ACTION_META[l.action]?.label || l.action,
+            qChange > 0 ? `+${qChange}` : String(qChange),
+            stockSpan,
+            [l.reason, l.note].filter(Boolean).join(" · ") || "—",
+          ];
+        }),
+      });
+      return;
+    }
+
+    const headers = ["Date & Time (PH)", "Product", "Action", "Qty Change", "Stock Before", "Stock After", "Reason", "Note"];
     const rows = logs.map((l) => [
-      l.created_at,
+      csvDateTimeText(l.created_at),
       l.product_name,
       ACTION_META[l.action]?.label || l.action,
       l.qty_change,
@@ -587,9 +674,18 @@
       l.reason || "",
       l.note || "",
     ]);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    downloadCsv(`sarisense-inventory-logs-${todayIso}.csv`, headers, rows);
+    downloadCsv(`sarisense-inventory-logs-${phIsoToday()}.csv`, headers, rows);
     toast(`Exported ${logs.length} log entry(ies) to CSV.`, "success");
+  }
+
+  $("printInvBtn")?.addEventListener("click", () => {
+    if (activeView === "logs") exportLogs(true);
+    else exportProducts(true);
+  });
+
+  $("exportInvBtn")?.addEventListener("click", () => {
+    if (activeView === "logs") exportLogs(false);
+    else exportProducts(false);
   });
 
   loadProducts();

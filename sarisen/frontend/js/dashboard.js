@@ -210,7 +210,7 @@
           <div class="flex-grow-1 min-w-0">
             <div class="alert-title">${escapeHtml(a.message)}</div>
             <div class="alert-meta">
-              ${escapeHtml(a.product_name || "Product")} · ${prettyDate(a.alert_date)}
+              ${escapeHtml(a.product_name || "Product")} · ${prettyDateFull(a.alert_date)}
               ${a.is_verified ? ' · <span class="badge-x bg-low">verified</span>' : ""}
             </div>
           </div>
@@ -256,7 +256,8 @@
       el.textContent = "Model: baseline forecast mode";
       return;
     }
-    el.textContent = `Model: ${model.model} · MAPE ${model.mape}% · trained ${model.trained_at?.slice(0, 10)}`;
+    const trainedLabel = model.trained_at ? prettyDateFull(model.trained_at.slice(0, 10)) : "—";
+    el.textContent = `Model: ${model.model} · MAPE ${model.mape}% · trained ${trainedLabel}`;
   }
 
   /* Handle quick AI assistant chat interactions. */
@@ -364,6 +365,48 @@
 
   $("refreshBtn")?.addEventListener("click", () => load(true));
 
+  $("printRestockBtn")?.addEventListener("click", () => {
+    const payload = restockCache.get(horizon);
+    const items = payload?.items || [];
+    if (!items.length) {
+      toast("No restock data to print.");
+      return;
+    }
+    const critHigh = items.filter((i) => i.urgency === "critical" || i.urgency === "high").length;
+    const toOrder = items.filter((i) => Number(i.suggested_quantity || 0) > 0).length;
+    const modelText = $("modelInfo")?.textContent?.trim();
+    printReport({
+      title: "Smart Restock Priority Report",
+      subtitle: `${horizon}-day demand horizon${modelText ? ` · ${modelText}` : ""}`,
+      summary: [
+        { label: "Products Evaluated", value: String(items.length) },
+        { label: "Critical / High", value: String(critHigh) },
+        { label: "Items to Order", value: String(toOrder) },
+        { label: "Total Capital Needed", value: peso(payload.summary?.total_capital || 0) },
+      ],
+      columns: [
+        { label: "Product" },
+        { label: "Category" },
+        { label: "Stock", align: "end" },
+        { label: "Predicted", align: "end" },
+        { label: "Runs Out", align: "end" },
+        { label: "Urgency", align: "center" },
+        { label: "Order Qty", align: "end" },
+        { label: "Capital", align: "end" },
+      ],
+      rows: items.map((i) => [
+        i.name,
+        i.category || "General",
+        i.stock,
+        i.predicted_demand,
+        i.days_until_stockout === null ? "—" : `${i.days_until_stockout} d`,
+        i.urgency,
+        i.suggested_quantity,
+        peso(i.capital_needed),
+      ]),
+    });
+  });
+
   $("exportRestockBtn")?.addEventListener("click", () => {
     const payload = restockCache.get(horizon);
     const items = payload?.items || [];
@@ -385,8 +428,7 @@
       i.suggested_quantity,
       Number(i.capital_needed || 0).toFixed(2),
     ]);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    downloadCsv(`sarisense-restock-${horizon}d-${todayIso}.csv`, headers, rows);
+    downloadCsv(`sarisense-restock-${horizon}d-${phIsoToday()}.csv`, headers, rows);
     toast(`Exported ${items.length} product(s) to CSV.`, "success");
   });
 
