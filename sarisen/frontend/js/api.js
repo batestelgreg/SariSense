@@ -192,7 +192,7 @@ function printReport({ title, subtitle = "", columns = [], rows = [], summary = 
 
   const store = Store.get() || {};
   const storeName = store.name || "My Sari-Sari Store";
-  const ownerLine = store.owner_name ? `Owner: ${store.owner_name}` : "SariSense Smart Retail Report";
+  const ownerLine = store.owner_name ? `Owner: ${store.owner_name}` : "";
   const printedAt = phNowPretty();
 
   const summaryHtml = summary.length
@@ -224,31 +224,33 @@ function printReport({ title, subtitle = "", columns = [], rows = [], summary = 
     .join("");
 
   root.innerHTML = `
-    <div class="ss-print-sheet">
-      <header class="ss-print-head">
-        <div class="ss-print-brand">
-          <img src="img/SariSense-Circle.png" alt="SariSense" />
-          <div>
-            <div class="ss-print-store">${escapeHtml(storeName)}</div>
-            <div class="ss-print-owner">${escapeHtml(ownerLine)}</div>
-          </div>
+    <table class="ss-print-page">
+      <thead class="ss-print-margin"><tr><td></td></tr></thead>
+      <tbody class="ss-print-body"><tr><td>
+        <div class="ss-print-sheet">
+          <header class="ss-print-head">
+            <div class="ss-print-brand">
+              <img src="img/SariSense-Circle.png" alt="SariSense" />
+              <div>
+                <div class="ss-print-store">${escapeHtml(storeName)}</div>
+                ${ownerLine ? `<div class="ss-print-owner">${escapeHtml(ownerLine)}</div>` : ""}
+              </div>
+            </div>
+            <div class="ss-print-meta">
+              <div class="ss-print-title">${escapeHtml(title)}</div>
+              ${subtitle ? `<div class="ss-print-sub">${escapeHtml(subtitle)}</div>` : ""}
+              <div class="ss-print-time">Generated: ${escapeHtml(printedAt)}</div>
+            </div>
+          </header>
+          ${summaryHtml}
+          <table class="ss-print-table">
+            <thead><tr>${headHtml}</tr></thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
         </div>
-        <div class="ss-print-meta">
-          <div class="ss-print-title">${escapeHtml(title)}</div>
-          ${subtitle ? `<div class="ss-print-sub">${escapeHtml(subtitle)}</div>` : ""}
-          <div class="ss-print-time">Generated: ${escapeHtml(printedAt)} (PH Time)</div>
-        </div>
-      </header>
-      ${summaryHtml}
-      <table class="ss-print-table">
-        <thead><tr>${headHtml}</tr></thead>
-        <tbody>${bodyHtml}</tbody>
-      </table>
-      <footer class="ss-print-foot">
-        <span>SariSense · Philippine Time (Asia/Manila)</span>
-        <span>${rows.length} row${rows.length === 1 ? "" : "s"}</span>
-      </footer>
-    </div>`;
+      </td></tr></tbody>
+      <tfoot class="ss-print-margin"><tr><td></td></tr></tfoot>
+    </table>`;
 
   const prevTitle = document.title;
   document.title = `${title} - ${storeName}`;
