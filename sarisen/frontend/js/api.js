@@ -150,6 +150,47 @@ function csvSaleDate(soldAt, createdAt) {
   return csvDateText(soldAt);
 }
 
+/* Compute expiration status against Philippine today with a 14-day default warning window. */
+function getExpirationStatus(isoDate, warnDays = 14) {
+  const s = String(isoDate || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return { state: "none", label: "—", sub: "", cls: "", daysLeft: null, dateText: "—" };
+  }
+  const [ey, em, ed] = s.split("-").map(Number);
+  const [ty, tm, td] = phIsoToday().split("-").map(Number);
+  const daysLeft = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(ty, tm - 1, td)) / 86400000);
+  const dateText = prettyDateFull(s);
+
+  if (daysLeft <= 0) {
+    return {
+      state: "expired",
+      label: "Expired",
+      sub: daysLeft === 0 ? "Expires today" : `${Math.abs(daysLeft)}d ago`,
+      cls: "bg-critical",
+      daysLeft,
+      dateText,
+    };
+  }
+  if (daysLeft <= warnDays) {
+    return {
+      state: "soon",
+      label: "Almost expired",
+      sub: `${daysLeft}d left`,
+      cls: "bg-high",
+      daysLeft,
+      dateText,
+    };
+  }
+  return {
+    state: "good",
+    label: "Good",
+    sub: `${daysLeft}d left`,
+    cls: "bg-low",
+    daysLeft,
+    dateText,
+  };
+}
+
 const escapeHtml = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])

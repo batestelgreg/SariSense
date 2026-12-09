@@ -33,16 +33,17 @@ create unique index if not exists uq_users_email_lower
 
 -- 3. PRODUCTS  (master data — one row per item, never duplicated)
 create table if not exists products (
-    id             uuid          primary key default gen_random_uuid(),
-    store_id       uuid          not null references stores(id) on delete cascade,
-    name           text          not null check (length(trim(name)) > 0),
-    category       text          not null default 'General',
-    cost_price     numeric(10,2) not null default 0 check (cost_price >= 0),
-    sell_price     numeric(10,2) not null default 0 check (sell_price >= 0),
-    stock          integer       not null default 0 check (stock >= 0),
-    lead_time_days integer       not null default 3 check (lead_time_days >= 0),
-    is_active      boolean       not null default true,
-    created_at     timestamptz   not null default now()
+    id              uuid          primary key default gen_random_uuid(),
+    store_id        uuid          not null references stores(id) on delete cascade,
+    name            text          not null check (length(trim(name)) > 0),
+    category        text          not null default 'General',
+    cost_price      numeric(10,2) not null default 0 check (cost_price >= 0),
+    sell_price      numeric(10,2) not null default 0 check (sell_price >= 0),
+    stock           integer       not null default 0 check (stock >= 0),
+    lead_time_days  integer       not null default 3 check (lead_time_days >= 0),
+    expiration_date date,
+    is_active       boolean       not null default true,
+    created_at      timestamptz   not null default now()
 );
 
 
@@ -84,6 +85,11 @@ create table if not exists alerts (
 create index if not exists idx_products_store_active
     on products (store_id)
     where is_active;
+
+-- Expiring/expired product lookups per store.
+create index if not exists idx_products_store_expiration
+    on products (store_id, expiration_date)
+    where is_active and expiration_date is not null;
 
 -- Dashboard: "sales for this store in the last N days"
 create index if not exists idx_sales_store_date

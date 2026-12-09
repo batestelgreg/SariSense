@@ -102,6 +102,7 @@ GEMINI_FALLBACK_MODELS = [
 _DATA_URL_AVATAR_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$")
 _avatar_col_ready = False
 _owner_parts_ready = False
+_exp_col_ready = False
 _inv_logs_ready = False
 
 STOCK_OUT_REASONS = (
@@ -145,6 +146,38 @@ def _has_owner_name_parts() -> bool:
             _owner_parts_ready = True
             return True
     return False
+
+
+def _has_expiration_column() -> bool:
+    """Check once whether products.expiration_date exists so deploys stay backwards-compatible."""
+    global _exp_col_ready
+    if _exp_col_ready:
+        return True
+    with db_cursor() as cur:
+        cur.execute(
+            "select 1 from information_schema.columns "
+            "where table_name = 'products' and column_name = 'expiration_date'"
+        )
+        if cur.fetchone():
+            _exp_col_ready = True
+            return True
+    return False
+
+
+def _parse_expiration_date(raw):
+    """Parse optional YYYY-MM-DD expiration date or return None."""
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    try:
+        d = date.fromisoformat(s)
+    except ValueError as exc:
+        raise ValueError("Invalid expiration date format. Use YYYY-MM-DD.") from exc
+    if d.year < 2000 or d.year > 2100:
+        raise ValueError("Expiration date must be between year 2000 and 2100.")
+    return d
 
 
 def _norm_space(val) -> str:
@@ -649,11 +682,12 @@ def change_password():
 def list_products():
     include_inactive = request.args.get("include_inactive", "").lower() in ("1", "true", "yes")
     active_filter = "" if include_inactive else "and is_active = true"
+    exp_sel = "expiration_date" if _has_expiration_column() else "null::date as expiration_date"
     with db_cursor() as cur:
         cur.execute(
             f"""
             select id, name, category, cost_price, sell_price, stock,
-                   lead_time_days, is_active, created_at
+                   lead_time_days, {exp_sel}, is_active, created_at
             from products
             where store_id = %s {active_filter}
             order by is_active desc, name
@@ -685,20 +719,39 @@ def create_product():
         sell = 0.0 if raw_sell is None or raw_sell == "" else _parse_float(raw_sell, "Selling price", 0.0, 1_000_000.0)
         stock = 0 if raw_stock is None or raw_stock == "" else _parse_int(raw_stock, "Stock", 0, 1_000_000)
         lead = 3 if raw_lead is None or raw_lead == "" else _parse_int(raw_lead, "Lead time", 0, 365)
+        exp_date = _parse_expiration_date(data.get("expiration_date"))
     except (TypeError, ValueError) as exc:
-        return bad(str(exc) if "must be" in str(exc) else "Prices, stock and lead time must be valid numbers.")
+        return bad(str(exc) if ("must be" in str(exc) or "Invalid expiration" in str(exc)) else "Prices, stock and lead time must be valid numbers.")
+
+    has_exp = _has_expiration_column()
+    if exp_date is not None and not has_exp:
+        return bad("Expiration date column is not enabled in Supabase yet.")
 
     with db_cursor(commit=True) as cur:
-        cur.execute(
-            """
-            insert into products
-                (store_id, name, category, cost_price, sell_price, stock, lead_time_days)
-            values (%s,%s,%s,%s,%s,%s,%s)
-            returning id, name, category, cost_price, sell_price, stock, lead_time_days, is_active, created_at
-            """,
-            (g.store_id, name, category, cost, sell, stock, lead),
-        )
-        product = cur.fetchone()
+        if has_exp:
+            cur.execute(
+                """
+                insert into products
+                    (store_id, name, category, cost_price, sell_price, stock, lead_time_days, expiration_date)
+                values (%s,%s,%s,%s,%s,%s,%s,%s)
+                returning id, name, category, cost_price, sell_price, stock, lead_time_days, expiration_date, is_active, created_at
+                """,
+                (g.store_id, name, category, cost, sell, stock, lead, exp_date),
+            )
+            product = cur.fetchone()
+        else:
+            cur.execute(
+                """
+                insert into products
+                    (store_id, name, category, cost_price, sell_price, stock, lead_time_days)
+                values (%s,%s,%s,%s,%s,%s,%s)
+                returning id, name, category, cost_price, sell_price, stock, lead_time_days, is_active, created_at
+                """,
+                (g.store_id, name, category, cost, sell, stock, lead),
+            )
+            product = cur.fetchone()
+            product["expiration_date"] = None
+
         _record_inventory_log(
             cur,
             g.store_id,
@@ -709,6 +762,7 @@ def create_product():
             stock_before=0,
             stock_after=stock,
             reason="Initial stock" if stock > 0 else "Product added",
+            note=f"Exp {exp_date.isoformat()}" if exp_date else None,
         )
 
     _invalidate_store_caches(g.store_id)
@@ -723,6 +777,7 @@ def update_product(product_id):
 
     data = request.get_json(silent=True) or {}
     fields, values = [], []
+    has_exp = _has_expiration_column()
 
     if "name" in data and data["name"] is not None:
         name = str(data["name"]).strip()
@@ -752,6 +807,18 @@ def update_product(product_id):
                 return bad(str(exc) if "must be" in str(exc) else f"{label} must be a valid number.")
             fields.append(f"{column} = %s")
             values.append(val)
+
+    exp_touched = "expiration_date" in data
+    if exp_touched:
+        try:
+            exp_date = _parse_expiration_date(data.get("expiration_date"))
+        except ValueError as exc:
+            return bad(str(exc))
+        if has_exp:
+            fields.append("expiration_date = %s")
+            values.append(exp_date)
+        elif exp_date is not None:
+            return bad("Expiration date column is not enabled in Supabase yet.")
 
     add_delta = None
     remove_delta = None
@@ -798,10 +865,11 @@ def update_product(product_id):
     if not fields:
         return bad("Nothing to update.")
 
+    exp_sel = "expiration_date" if has_exp else "null::date as expiration_date"
     with db_cursor(commit=True) as cur:
         cur.execute(
-            """
-            select id, name, category, cost_price, sell_price, stock, lead_time_days, is_active
+            f"""
+            select id, name, category, cost_price, sell_price, stock, lead_time_days, {exp_sel}, is_active
             from products
             where id = %s and store_id = %s
             for update
@@ -819,19 +887,24 @@ def update_product(product_id):
         cur.execute(
             f"update products set {', '.join(fields)} "
             "where id = %s and store_id = %s "
-            "returning id, name, category, cost_price, sell_price, stock, lead_time_days, is_active, created_at",
+            f"returning id, name, category, cost_price, sell_price, stock, lead_time_days, {exp_sel}, is_active, created_at",
             values,
         )
         product = cur.fetchone()
 
         old_stock = int(prev["stock"])
         new_stock = int(product["stock"])
+        prev_exp = prev.get("expiration_date")
+        new_exp = product.get("expiration_date")
+
         if add_delta is not None:
+            exp_note = f"Exp -> {new_exp.isoformat()}" if (exp_touched and prev_exp != new_exp and new_exp) else ""
+            full_note = "; ".join(p for p in (note, exp_note) if p) or None
             _record_inventory_log(
                 cur, g.store_id, product["id"], product["name"], "stock_in",
                 qty_change=new_stock - old_stock,
                 stock_before=old_stock, stock_after=new_stock,
-                reason=reason or "Supplier delivery", note=note,
+                reason=reason or "Supplier delivery", note=full_note,
             )
         elif remove_delta is not None:
             _record_inventory_log(
@@ -861,6 +934,10 @@ def update_product(product_id):
                 changes.append(f"Stock {old_stock} -> {new_stock}")
             if int(prev["lead_time_days"]) != int(product["lead_time_days"]):
                 changes.append(f"Lead {prev['lead_time_days']}d -> {product['lead_time_days']}d")
+            if prev_exp != new_exp:
+                old_lbl = prev_exp.isoformat() if prev_exp else "none"
+                new_lbl = new_exp.isoformat() if new_exp else "none"
+                changes.append(f"Exp {old_lbl} -> {new_lbl}")
             if changes:
                 _record_inventory_log(
                     cur, g.store_id, product["id"], product["name"], "edit",

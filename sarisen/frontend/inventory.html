@@ -70,6 +70,7 @@
             <button type="button" class="seg-btn active" data-filter="all">All</button>
             <button type="button" class="seg-btn" data-filter="active">Active</button>
             <button type="button" class="seg-btn" data-filter="low">Low stock</button>
+            <button type="button" class="seg-btn" data-filter="expiring">Expiring</button>
             <button type="button" class="seg-btn" data-filter="inactive">Inactive</button>
           </div>
           <input type="search" class="input-x" id="invSearch" placeholder="Search product…"
@@ -106,12 +107,13 @@
               <th class="text-end">Sell price</th>
               <th class="text-end">Stock</th>
               <th class="text-end">Lead time</th>
+              <th class="text-center">Expiration</th>
               <th class="text-center" style="padding-left:20px;padding-right:20px">Status</th>
               <th class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody id="inventoryBody">
-            <tr><td colspan="7"><div class="empty">Loading products…</div></td></tr>
+            <tr><td colspan="8"><div class="empty">Loading products…</div></td></tr>
           </tbody>
         </table>
       </div>
@@ -175,6 +177,11 @@
             <div class="col-6 mb-3">
               <label class="label-x" for="pPrice">Selling price (₱)</label>
               <input type="number" class="input-x" id="pPrice" value="0" min="0" step="0.01" />
+              <div class="d-flex gap-1 flex-wrap mt-1" id="priceDiscountWrap">
+                <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-discount="10" title="Apply 10% clearance discount">-10%</button>
+                <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-discount="20" title="Apply 20% clearance discount">-20%</button>
+                <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-discount="30" title="Apply 30% clearance discount">-30%</button>
+              </div>
             </div>
             <div class="col-6 mb-3">
               <label class="label-x" for="pStock">Stock on hand</label>
@@ -183,6 +190,13 @@
             <div class="col-6 mb-3">
               <label class="label-x" for="pLead">Lead time (days)</label>
               <input type="number" class="input-x" id="pLead" value="3" min="0" step="1" />
+            </div>
+            <div class="col-12 mb-1">
+              <label class="label-x" for="pExpiration">Expiration date <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+              <div class="d-flex gap-2">
+                <input type="date" class="input-x" id="pExpiration" />
+                <button type="button" class="btn-x btn-ghost-x btn-sm-x" id="clearExpBtn" title="Clear expiration date" style="flex-shrink:0">Clear</button>
+              </div>
             </div>
           </div>
         </div>
@@ -232,6 +246,14 @@
               <option value="Lost / Shrinkage">Lost / Shrinkage</option>
               <option value="Other">Other</option>
             </select>
+          </div>
+
+          <div id="rInExpWrap" class="mt-2">
+            <label class="label-x" for="rExpiration">Batch expiration date <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+            <div class="d-flex gap-2">
+              <input type="date" class="input-x" id="rExpiration" style="padding:8px 10px;font-size:13.5px" />
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="rClearExpBtn" style="flex-shrink:0">Clear</button>
+            </div>
           </div>
 
           <div class="mt-2">

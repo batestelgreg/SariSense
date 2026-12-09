@@ -55,15 +55,22 @@
     }
 
     grid.innerHTML = list
-      .map(
-        (p) => `
+      .map((p) => {
+        const exp = getExpirationStatus(p.expiration_date);
+        const expTag =
+          exp.state === "expired"
+            ? `<span class="prod-exp-tag is-expired">Expired</span>`
+            : exp.state === "soon"
+              ? `<span class="prod-exp-tag is-soon">Exp ${escapeHtml(exp.sub)}</span>`
+              : "";
+        return `
         <button type="button" class="prod-btn ${p.id === selectedId ? "selected" : ""}"
                 data-id="${escapeHtml(p.id)}">
           <div class="prod-name">${escapeHtml(p.name)}</div>
-          <div class="prod-meta">Stock: ${p.stock}</div>
+          <div class="prod-meta">Stock: ${p.stock}${expTag ? " " + expTag : ""}</div>
           <div class="prod-price">${peso(p.sell_price)}</div>
-        </button>`
-      )
+        </button>`;
+      })
       .join("");
   }
 
