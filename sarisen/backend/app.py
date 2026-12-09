@@ -1351,6 +1351,280 @@ def restock():
     return ok(_restock_cached(g.store_id, horizon))
 
 
+@app.get("/api/reports")
+@require_auth
+@limiter.limit("30 per minute")
+def reports():
+    """Return store-scoped sales profit, inventory valuation, stock movement losses, and restock budget."""
+    raw_start = (request.args.get("start") or "").strip()
+    raw_end = (request.args.get("end") or "").strip()
+    today = today_ph()
+
+    if raw_start or raw_end:
+        try:
+            end_date = date.fromisoformat(raw_end) if raw_end else today
+            start_date = date.fromisoformat(raw_start) if raw_start else (end_date - timedelta(days=30))
+        except ValueError:
+            return bad("Invalid date format. Use YYYY-MM-DD.")
+        if start_date > end_date:
+            return bad("Start date must be on or before end date.")
+        if (end_date - start_date).days > 365:
+            return bad("Date range cannot exceed 365 days.")
+    else:
+        try:
+            days = max(0, min(int(request.args.get("days", 30)), 365))
+        except ValueError:
+            days = 30
+        end_date = today
+        start_date = today if days == 0 else today - timedelta(days=days)
+
+    try:
+        horizon = int(request.args.get("horizon", 7))
+    except ValueError:
+        horizon = 7
+    horizon = 7 if horizon not in (7, 14, 30) else horizon
+
+    has_exp = _has_expiration_column()
+    exp_sel = "expiration_date" if has_exp else "null::date as expiration_date"
+    has_logs = _has_inventory_logs_table()
+
+    with db_cursor() as cur:
+        cur.execute(
+            """
+            select s.sold_at as date,
+                   sum(s.quantity)::int as units,
+                   round(sum(s.quantity * s.unit_price), 2) as revenue,
+                   round(sum(s.quantity * p.cost_price), 2) as cost,
+                   round(sum(s.quantity * (s.unit_price - p.cost_price)), 2) as profit
+            from sales s
+            join products p on p.id = s.product_id
+            where s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s
+            group by s.sold_at
+            order by s.sold_at
+            """,
+            (g.store_id, start_date, end_date),
+        )
+        daily_rows = cur.fetchall()
+
+        cur.execute(
+            """
+            select p.id as product_id, p.name, p.category,
+                   sum(s.quantity)::int as units,
+                   round(sum(s.quantity * s.unit_price), 2) as revenue,
+                   round(sum(s.quantity * p.cost_price), 2) as cost,
+                   round(sum(s.quantity * (s.unit_price - p.cost_price)), 2) as profit
+            from sales s
+            join products p on p.id = s.product_id
+            where s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s
+            group by p.id, p.name, p.category
+            order by profit desc, revenue desc, p.name
+            """,
+            (g.store_id, start_date, end_date),
+        )
+        product_sales = cur.fetchall()
+
+        cur.execute(
+            f"""
+            select id, name, category, cost_price, sell_price, stock, {exp_sel}, is_active
+            from products
+            where store_id = %s and is_active = true
+            order by name
+            """,
+            (g.store_id,),
+        )
+        inv_products = cur.fetchall()
+
+        log_rows = []
+        if has_logs:
+            cur.execute(
+                """
+                select l.id, l.product_id, l.product_name, l.action, l.qty_change,
+                       l.stock_before, l.stock_after, l.reason, l.note, l.created_at,
+                       coalesce(p.cost_price, 0) as unit_cost
+                from inventory_logs l
+                left join products p on p.id = l.product_id and p.store_id = l.store_id
+                where l.store_id = %s
+                  and (l.created_at at time zone 'Asia/Manila')::date >= %s
+                  and (l.created_at at time zone 'Asia/Manila')::date <= %s
+                order by l.created_at desc, l.id desc
+                limit 300
+                """,
+                (g.store_id, start_date, end_date),
+            )
+            log_rows = cur.fetchall()
+
+    # Zero-fill continuous dates for the Sales & Profit chart.
+    daily_map = {r["date"]: r for r in daily_rows}
+    daily_series = []
+    span_days = (end_date - start_date).days
+    for i in range(span_days + 1):
+        d = start_date + timedelta(days=i)
+        hit = daily_map.get(d)
+        daily_series.append({
+            "date": d.isoformat(),
+            "units": int(hit["units"]) if hit else 0,
+            "revenue": float(hit["revenue"]) if hit else 0.0,
+            "cost": float(hit["cost"]) if hit else 0.0,
+            "profit": float(hit["profit"]) if hit else 0.0,
+        })
+
+    for row in product_sales:
+        rev = float(row["revenue"] or 0)
+        prof = float(row["profit"] or 0)
+        row["margin_pct"] = round((prof / rev) * 100, 1) if rev > 0 else 0.0
+
+    total_units = sum(int(r["units"] or 0) for r in product_sales)
+    total_rev = round(sum(float(r["revenue"] or 0) for r in product_sales), 2)
+    total_cost = round(sum(float(r["cost"] or 0) for r in product_sales), 2)
+    total_profit = round(sum(float(r["profit"] or 0) for r in product_sales), 2)
+    margin_pct = round((total_profit / total_rev) * 100, 1) if total_rev > 0 else 0.0
+
+    # Inventory valuation and expiration summary (14-day PH window).
+    cat_agg = defaultdict(lambda: {"cost_value": 0.0, "retail_value": 0.0, "units": 0, "products": 0})
+    inv_items = []
+    inv_cost_total = 0.0
+    inv_retail_total = 0.0
+    out_of_stock = 0
+    low_stock = 0
+    expired_count = 0
+    almost_expired_count = 0
+
+    for p in inv_products:
+        stock = int(p["stock"] or 0)
+        c_price = float(p["cost_price"] or 0)
+        s_price = float(p["sell_price"] or 0)
+        c_val = round(stock * c_price, 2)
+        r_val = round(stock * s_price, 2)
+        inv_cost_total += c_val
+        inv_retail_total += r_val
+
+        if stock == 0:
+            out_of_stock += 1
+        elif stock <= 5:
+            low_stock += 1
+
+        exp = p.get("expiration_date")
+        if exp is not None:
+            days_left = (exp - today).days
+            if days_left <= 0:
+                expired_count += 1
+            elif days_left <= 14:
+                almost_expired_count += 1
+
+        cat = p["category"] or "General"
+        cat_agg[cat]["cost_value"] += c_val
+        cat_agg[cat]["retail_value"] += r_val
+        cat_agg[cat]["units"] += stock
+        cat_agg[cat]["products"] += 1
+
+        inv_items.append({
+            "id": str(p["id"]),
+            "name": p["name"],
+            "category": cat,
+            "stock": stock,
+            "cost_price": c_price,
+            "sell_price": s_price,
+            "cost_value": c_val,
+            "retail_value": r_val,
+            "potential_profit": round(r_val - c_val, 2),
+            "expiration_date": exp,
+        })
+
+    by_category = sorted(
+        (
+            {
+                "category": k,
+                "cost_value": round(v["cost_value"], 2),
+                "retail_value": round(v["retail_value"], 2),
+                "units": v["units"],
+                "products": v["products"],
+            }
+            for k, v in cat_agg.items()
+        ),
+        key=lambda x: x["cost_value"],
+        reverse=True,
+    )
+
+    # Stock movement & shrinkage loss aggregation.
+    reason_agg = defaultdict(lambda: {"events": 0, "units": 0, "est_loss": 0.0})
+    stock_in_events = 0
+    stock_in_units = 0
+    stock_out_events = 0
+    stock_out_units = 0
+    est_loss_total = 0.0
+
+    for l in log_rows:
+        act = l["action"]
+        q = int(l["qty_change"] or 0)
+        if act == "stock_in":
+            stock_in_events += 1
+            stock_in_units += max(0, q)
+        elif act == "stock_out":
+            removed = abs(q)
+            loss = round(removed * float(l.get("unit_cost") or 0), 2)
+            stock_out_events += 1
+            stock_out_units += removed
+            est_loss_total += loss
+            rsn = l.get("reason") or "Other"
+            reason_agg[rsn]["events"] += 1
+            reason_agg[rsn]["units"] += removed
+            reason_agg[rsn]["est_loss"] = round(reason_agg[rsn]["est_loss"] + loss, 2)
+        l["est_value"] = round(abs(q) * float(l.get("unit_cost") or 0), 2) if act in ("stock_in", "stock_out") else 0.0
+
+    by_reason = sorted(
+        ({"reason": k, **v} for k, v in reason_agg.items()),
+        key=lambda x: (x["est_loss"], x["units"]),
+        reverse=True,
+    )
+
+    restock_payload = _restock_cached(g.store_id, horizon)
+
+    return ok({
+        "range": {"start": start_date.isoformat(), "end": end_date.isoformat()},
+        "sales_profit": {
+            "summary": {
+                "total_units": total_units,
+                "total_revenue": total_rev,
+                "total_cost": total_cost,
+                "total_profit": total_profit,
+                "margin_pct": margin_pct,
+                "products_sold": len(product_sales),
+            },
+            "daily": daily_series,
+            "by_product": product_sales,
+        },
+        "inventory": {
+            "summary": {
+                "products": len(inv_items),
+                "total_units": sum(i["stock"] for i in inv_items),
+                "cost_value": round(inv_cost_total, 2),
+                "retail_value": round(inv_retail_total, 2),
+                "potential_profit": round(inv_retail_total - inv_cost_total, 2),
+                "out_of_stock": out_of_stock,
+                "low_stock": low_stock,
+                "expired": expired_count,
+                "almost_expired": almost_expired_count,
+            },
+            "by_category": by_category,
+            "items": inv_items,
+        },
+        "movements": {
+            "ready": has_logs,
+            "summary": {
+                "total_events": len(log_rows),
+                "stock_in_events": stock_in_events,
+                "stock_in_units": stock_in_units,
+                "stock_out_events": stock_out_events,
+                "stock_out_units": stock_out_units,
+                "est_loss": round(est_loss_total, 2),
+            },
+            "by_reason": by_reason,
+            "logs": log_rows,
+        },
+        "restock": restock_payload,
+    })
+
+
 @app.get("/api/forecast/<product_id>")
 @require_auth
 def forecast(product_id):

@@ -221,8 +221,8 @@ function downloadCsv(filename, headers, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/* Render a clean bond-paper print/PDF report and open the browser print dialog. */
-function printReport({ title, subtitle = "", columns = [], rows = [], summary = [] }) {
+/* Render a clean bond-paper print/PDF report (with optional chart image) and open the print dialog. */
+function printReport({ title, subtitle = "", columns = [], rows = [], summary = [], chartImage = "", chartTitle = "" }) {
   let root = document.getElementById("ssPrintRoot");
   if (!root) {
     root = document.createElement("div");
@@ -246,6 +246,10 @@ function printReport({ title, subtitle = "", columns = [], rows = [], summary = 
           </div>`
         )
         .join("")}</div>`
+    : "";
+
+  const safeImg = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(chartImage || ""))
+    ? `<div class="ss-print-chart">${chartTitle ? `<div class="ss-print-chart-title">${escapeHtml(chartTitle)}</div>` : ""}<img src="${chartImage}" alt="Report chart" /></div>`
     : "";
 
   const alignClass = (col) =>
@@ -284,6 +288,7 @@ function printReport({ title, subtitle = "", columns = [], rows = [], summary = 
             </div>
           </header>
           ${summaryHtml}
+          ${safeImg}
           <table class="ss-print-table">
             <thead><tr>${headHtml}</tr></thead>
             <tbody>${bodyHtml}</tbody>
