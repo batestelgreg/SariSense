@@ -108,9 +108,38 @@
     return $("pCategory").value;
   }
 
+  function productPriority(p) {
+    if (!p.is_active) return 99;
+    const stock = Number(p.stock || 0);
+    const exp = getExpirationStatus(p.expiration_date);
+    if (stock === 0 && exp.state === "expired") return 0;
+    if (stock === 0) return 1;
+    if (exp.state === "expired") return 2;
+    if (stock <= 5 && exp.state === "soon") return 3;
+    if (stock <= 5) return 4;
+    if (exp.state === "soon") return 5;
+    return 6;
+  }
+
   function sortProducts() {
     products.sort((a, b) => {
-      if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+      if (filterMode === "expiring") {
+        const da = getExpirationStatus(a.expiration_date).daysLeft ?? 999999;
+        const db = getExpirationStatus(b.expiration_date).daysLeft ?? 999999;
+        if (da !== db) return da - db;
+        return a.name.localeCompare(b.name);
+      }
+      const pa = productPriority(a);
+      const pb = productPriority(b);
+      if (pa !== pb) return pa - pb;
+      if (pa === 2 || pa === 5) {
+        const da = getExpirationStatus(a.expiration_date).daysLeft ?? 999999;
+        const db = getExpirationStatus(b.expiration_date).daysLeft ?? 999999;
+        if (da !== db) return da - db;
+      }
+      if (pa === 4 && Number(a.stock || 0) !== Number(b.stock || 0)) {
+        return Number(a.stock || 0) - Number(b.stock || 0);
+      }
       return a.name.localeCompare(b.name);
     });
   }
@@ -131,6 +160,10 @@
       if (filterMode === "active" && !p.is_active) return false;
       if (filterMode === "inactive" && p.is_active) return false;
       if (filterMode === "low" && (!p.is_active || p.stock > 5)) return false;
+      if (filterMode === "expiring") {
+        const exp = getExpirationStatus(p.expiration_date);
+        if (!p.is_active || (exp.state !== "expired" && exp.state !== "soon")) return false;
+      }
       if (!q) return true;
       return p.name.toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q);
     });
@@ -143,24 +176,37 @@
     return `<span class="badge-x bg-low">In stock</span>`;
   }
 
+  function expirationCell(p) {
+    const exp = getExpirationStatus(p.expiration_date);
+    if (exp.state === "none") return `<span style="color:var(--muted)">—</span>`;
+    const sub = exp.state === "soon" ? `${exp.dateText} · ${exp.sub}` : exp.dateText;
+    return `<span class="badge-x ${exp.cls}">${escapeHtml(exp.label)}</span>` +
+      `<div class="prod-meta">${escapeHtml(sub)}</div>`;
+  }
+
   function renderInventory() {
     sortProducts();
     const body = $("inventoryBody");
     if (activeView === "products") {
       const activeCount = products.filter((p) => p.is_active).length;
       const inactiveCount = products.length - activeCount;
-      $("invCount").textContent = inactiveCount
-        ? `${activeCount} active · ${inactiveCount} inactive`
-        : `${activeCount} active product${activeCount === 1 ? "" : "s"}`;
+      const expAlertCount = products.filter((p) => {
+        if (!p.is_active) return false;
+        const st = getExpirationStatus(p.expiration_date).state;
+        return st === "expired" || st === "soon";
+      }).length;
+      const parts = [inactiveCount ? `${activeCount} active · ${inactiveCount} inactive` : `${activeCount} active product${activeCount === 1 ? "" : "s"}`];
+      if (expAlertCount) parts.push(`${expAlertCount} expiring/expired`);
+      $("invCount").textContent = parts.join(" · ");
     }
 
     const list = filteredProducts();
     if (!products.length) {
-      body.innerHTML = `<tr><td colspan="7"><div class="empty">No products yet. Click "Add product" to add your first item.</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="8"><div class="empty">No products yet. Click "Add product" to add your first item.</div></td></tr>`;
       return;
     }
     if (!list.length) {
-      body.innerHTML = `<tr><td colspan="7"><div class="empty">No matching products found.</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="8"><div class="empty">No matching products found.</div></td></tr>`;
       return;
     }
 
@@ -181,6 +227,7 @@
           <td class="num text-end">${peso(p.sell_price)}</td>
           <td class="num text-end"><strong>${p.stock}</strong></td>
           <td class="num text-end">${p.lead_time_days} d</td>
+          <td class="text-center" style="white-space:nowrap">${expirationCell(p)}</td>
           <td class="text-center" style="white-space:nowrap;padding-left:20px;padding-right:20px">${statusBadge(p)}</td>
           <td class="text-end" style="white-space:nowrap">
             <button type="button" class="btn-x btn-accent-x btn-xs-x" data-action="restock" title="Stock In or Stock Out">Stock</button>
@@ -280,6 +327,7 @@
 
   /* Add or edit product modal logic. */
   let prevCategory = "General";
+  let baseSellPrice = 0;
 
   function openProductModal(product = null) {
     editingId = product ? product.id : null;
@@ -294,11 +342,35 @@
 
     $("pStock").value = product ? product.stock : 0;
     $("pCost").value = product ? product.cost_price : 0;
-    $("pPrice").value = product ? product.sell_price : 0;
+    const priceVal = product ? Number(product.sell_price || 0) : 0;
+    baseSellPrice = priceVal;
+    $("pPrice").value = priceVal;
     $("pLead").value = product ? product.lead_time_days : 3;
+    $("pExpiration").value = product?.expiration_date ? String(product.expiration_date).slice(0, 10) : "";
 
     productModal().show();
   }
+
+  $("pPrice")?.addEventListener("input", () => {
+    const val = parseFloat($("pPrice").value || "0");
+    if (Number.isFinite(val) && val >= 0) baseSellPrice = val;
+  });
+
+  $("priceDiscountWrap")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-discount]");
+    if (!btn) return;
+    const pct = Number(btn.dataset.discount || 0);
+    const refPrice = baseSellPrice > 0 ? baseSellPrice : parseFloat($("pPrice").value || "0");
+    if (!Number.isFinite(refPrice) || refPrice <= 0) {
+      toast("Enter a selling price greater than zero first.");
+      return;
+    }
+    $("pPrice").value = (refPrice * (1 - pct / 100)).toFixed(2);
+  });
+
+  $("clearExpBtn")?.addEventListener("click", () => {
+    $("pExpiration").value = "";
+  });
 
   $("pCategory").addEventListener("change", () => {
     if ($("pCategory").value === NEW_CAT_VALUE) {
@@ -336,6 +408,7 @@
       sell_price: parseFloat($("pPrice").value || "0"),
       stock: parseInt($("pStock").value || "0", 10),
       lead_time_days: parseInt($("pLead").value || "3", 10),
+      expiration_date: $("pExpiration").value || "",
     };
     if (payload.name.length < 2) {
       toast("Product name must be at least 2 characters.");
@@ -396,6 +469,7 @@
     const isOut = mode === "out";
     $("rQtyLabel").textContent = isOut ? "Quantity to remove from stock" : "Quantity received from supplier";
     $("rOutReasonWrap").style.display = isOut ? "block" : "none";
+    if ($("rInExpWrap")) $("rInExpWrap").style.display = isOut ? "none" : "block";
     $("rAddQty").value = isOut ? 1 : 12;
 
     const presets = isOut ? [1, 3, 5, 10] : [6, 12, 24, 50];
@@ -415,9 +489,16 @@
     $("rProdName").textContent = product.name;
     $("rCurrentStock").textContent = `Current stock: ${product.stock} unit(s)`;
     $("rNote").value = "";
+    if ($("rExpiration")) {
+      $("rExpiration").value = product.expiration_date ? String(product.expiration_date).slice(0, 10) : "";
+    }
     applyStockMode("in");
     restockModal().show();
   }
+
+  $("rClearExpBtn")?.addEventListener("click", () => {
+    if ($("rExpiration")) $("rExpiration").value = "";
+  });
 
   document.querySelectorAll("[data-stock-mode]").forEach((tab) => {
     tab.addEventListener("click", () => applyStockMode(tab.dataset.stockMode));
@@ -449,6 +530,12 @@
       stockMode === "out"
         ? { remove_stock: qty, reason: $("rOutReason").value, note }
         : { add_stock: qty, reason: "Supplier delivery", note };
+
+    if (stockMode === "in" && $("rExpiration")) {
+      const nextExp = $("rExpiration").value || "";
+      const prevExp = restockingProduct.expiration_date ? String(restockingProduct.expiration_date).slice(0, 10) : "";
+      if (nextExp !== prevExp) body.expiration_date = nextExp;
+    }
 
     const btn = $("restockSubmitBtn");
     btn.disabled = true;
@@ -564,11 +651,20 @@
     }
     const statusLabel = (p) =>
       !p.is_active ? "Inactive" : p.stock === 0 ? "Out of stock" : p.stock <= 5 ? "Low stock" : "In stock";
+    const expLabel = (p) => {
+      const exp = getExpirationStatus(p.expiration_date);
+      return exp.state === "none" ? "—" : `${exp.dateText} (${exp.label})`;
+    };
 
     if (asPrint) {
       const totalUnits = list.reduce((a, p) => a + Number(p.stock || 0), 0);
       const stockCost = list.reduce((a, p) => a + Number(p.stock || 0) * Number(p.cost_price || 0), 0);
       const needRestock = list.filter((p) => p.is_active && Number(p.stock || 0) <= 5).length;
+      const expAlerts = list.filter((p) => {
+        if (!p.is_active) return false;
+        const st = getExpirationStatus(p.expiration_date).state;
+        return st === "expired" || st === "soon";
+      }).length;
       const q = searchTerm.trim();
       const subtitle = `View: ${filterMode}${q ? ` · Search: "${q}"` : ""}`;
       printReport({
@@ -579,6 +675,7 @@
           { label: "Total Units", value: String(totalUnits) },
           { label: "Stock Cost Value", value: peso(stockCost) },
           { label: "Low / Out of Stock", value: String(needRestock) },
+          { label: "Expired / Expiring", value: String(expAlerts) },
         ],
         columns: [
           { label: "Product" },
@@ -587,6 +684,7 @@
           { label: "Sell Price", align: "end" },
           { label: "Stock", align: "end" },
           { label: "Lead Time", align: "end" },
+          { label: "Expiration" },
           { label: "Status", align: "center" },
         ],
         rows: list.map((p) => [
@@ -596,22 +694,31 @@
           peso(p.sell_price),
           p.stock,
           `${p.lead_time_days} d`,
+          expLabel(p),
           statusLabel(p),
         ]),
       });
       return;
     }
 
-    const headers = ["Product", "Category", "Cost Price (PHP)", "Selling Price (PHP)", "Stock", "Lead Time (days)", "Status"];
-    const rows = list.map((p) => [
-      p.name,
-      p.category || "General",
-      Number(p.cost_price || 0).toFixed(2),
-      Number(p.sell_price || 0).toFixed(2),
-      p.stock,
-      p.lead_time_days,
-      statusLabel(p),
-    ]);
+    const headers = [
+      "Product", "Category", "Cost Price (PHP)", "Selling Price (PHP)",
+      "Stock", "Lead Time (days)", "Expiration Date", "Expiration Status", "Status",
+    ];
+    const rows = list.map((p) => {
+      const exp = getExpirationStatus(p.expiration_date);
+      return [
+        p.name,
+        p.category || "General",
+        Number(p.cost_price || 0).toFixed(2),
+        Number(p.sell_price || 0).toFixed(2),
+        p.stock,
+        p.lead_time_days,
+        exp.state === "none" ? "" : csvDateText(p.expiration_date),
+        exp.state === "none" ? "" : exp.label,
+        statusLabel(p),
+      ];
+    });
     downloadCsv(`sarisense-inventory-${phIsoToday()}.csv`, headers, rows);
     toast(`Exported ${list.length} product(s) to CSV.`, "success");
   }
