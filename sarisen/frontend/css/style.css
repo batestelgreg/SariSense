@@ -1171,6 +1171,28 @@ a { text-decoration: none; }
     margin-top: 1px;
   }
 
+  .ss-print-chart {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    background: #fff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .ss-print-chart-title {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #1F3864;
+    margin-bottom: 6px;
+  }
+  .ss-print-chart img {
+    display: block;
+    width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+  }
+
   .ss-print-table {
     width: 100%;
     border-collapse: collapse;
