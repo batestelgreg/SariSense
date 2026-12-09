@@ -2129,12 +2129,188 @@ def _gemini_answer(context: str, question: str, history=None, preferred_lang: st
     return None
 
 
+def _clean_ctx_text(val, limit: int = 100) -> str:
+    """Collapse newlines/control chars so user fields stay single-line inside prompt context."""
+    return " ".join(str(val or "").split())[:limit]
+
+
+def _assistant_extra_metrics(store_id: str) -> dict:
+    """Fetch store-scoped inventory valuation, 14-day expiration, 30d profit, and movement losses."""
+    today = today_ph()
+    month_start = today - timedelta(days=29)
+    exp_sel = "expiration_date" if _has_expiration_column() else "null::date as expiration_date"
+    has_logs = _has_inventory_logs_table()
+
+    with db_cursor() as cur:
+        cur.execute(
+            f"""
+            select name, category, cost_price, sell_price, stock, lead_time_days,
+                   {exp_sel}, is_active
+            from products
+            where store_id = %s
+            order by is_active desc, name
+            """,
+            (store_id,),
+        )
+        all_products = cur.fetchall()
+
+        cur.execute(
+            """
+            select
+                coalesce(sum(case when s.sold_at = %s then s.quantity * (s.unit_price - p.cost_price) else 0 end), 0) as today_profit,
+                coalesce(sum(s.quantity * s.unit_price), 0) as month_revenue,
+                coalesce(sum(s.quantity * p.cost_price), 0) as month_cost,
+                coalesce(sum(s.quantity * (s.unit_price - p.cost_price)), 0) as month_profit,
+                coalesce(sum(s.quantity), 0)::int as month_units
+            from sales s
+            join products p on p.id = s.product_id
+            where s.store_id = %s and s.sold_at >= %s
+            """,
+            (today, store_id, month_start),
+        )
+        profit_row = cur.fetchone() or {}
+
+        mov_agg = []
+        recent_logs = []
+        if has_logs:
+            cur.execute(
+                """
+                select l.action, l.reason, count(*)::int as events,
+                       coalesce(sum(abs(l.qty_change)), 0)::int as units,
+                       coalesce(sum(abs(l.qty_change) * coalesce(p.cost_price, 0)), 0) as est_value
+                from inventory_logs l
+                left join products p on p.id = l.product_id and p.store_id = l.store_id
+                where l.store_id = %s and l.created_at >= now() - interval '30 days'
+                group by l.action, l.reason
+                order by est_value desc, units desc
+                """,
+                (store_id,),
+            )
+            mov_agg = cur.fetchall()
+
+            cur.execute(
+                """
+                select l.product_name, l.action, l.qty_change, l.reason,
+                       (l.created_at at time zone 'Asia/Manila')::date as log_date
+                from inventory_logs l
+                where l.store_id = %s
+                order by l.created_at desc, l.id desc
+                limit 5
+                """,
+                (store_id,),
+            )
+            recent_logs = cur.fetchall()
+
+    active_prods = [p for p in all_products if p["is_active"]]
+    inactive_count = len(all_products) - len(active_prods)
+    expired = []
+    almost_expired = []
+    out_of_stock = []
+    cost_value = 0.0
+    retail_value = 0.0
+    total_units = 0
+
+    for p in active_prods:
+        stock = int(p["stock"] or 0)
+        c_price = float(p["cost_price"] or 0)
+        s_price = float(p["sell_price"] or 0)
+        total_units += stock
+        cost_value += stock * c_price
+        retail_value += stock * s_price
+        if stock == 0:
+            out_of_stock.append(p["name"])
+
+        exp = p.get("expiration_date")
+        if exp is not None:
+            days_left = (exp - today).days
+            entry = {
+                "name": p["name"],
+                "category": p.get("category") or "General",
+                "stock": stock,
+                "sell_price": s_price,
+                "expiration_date": exp.isoformat(),
+                "days_left": days_left,
+            }
+            if days_left <= 0:
+                expired.append(entry)
+            elif days_left <= 14:
+                almost_expired.append(entry)
+
+    expired.sort(key=lambda x: (x["days_left"], x["name"]))
+    almost_expired.sort(key=lambda x: (x["days_left"], x["name"]))
+
+    m_rev = float(profit_row.get("month_revenue") or 0)
+    m_cost = float(profit_row.get("month_cost") or 0)
+    m_profit = float(profit_row.get("month_profit") or 0)
+    m_margin = round((m_profit / m_rev) * 100, 1) if m_rev > 0 else 0.0
+
+    stock_in_units = 0
+    stock_in_events = 0
+    stock_out_units = 0
+    stock_out_events = 0
+    est_loss = 0.0
+    loss_by_reason = []
+    for r in mov_agg:
+        act = r["action"]
+        u = int(r["units"] or 0)
+        ev = int(r["events"] or 0)
+        val = float(r["est_value"] or 0)
+        if act == "stock_in":
+            stock_in_units += u
+            stock_in_events += ev
+        elif act == "stock_out":
+            stock_out_units += u
+            stock_out_events += ev
+            est_loss += val
+            loss_by_reason.append({
+                "reason": r.get("reason") or "Other",
+                "units": u,
+                "events": ev,
+                "est_loss": round(val, 2),
+            })
+
+    return {
+        "today_ph": today.isoformat(),
+        "profit": {
+            "today_profit": round(float(profit_row.get("today_profit") or 0), 2),
+            "month_units": int(profit_row.get("month_units") or 0),
+            "month_revenue": round(m_rev, 2),
+            "month_cost": round(m_cost, 2),
+            "month_profit": round(m_profit, 2),
+            "margin_pct": m_margin,
+        },
+        "inventory": {
+            "active_count": len(active_prods),
+            "inactive_count": inactive_count,
+            "total_units": total_units,
+            "cost_value": round(cost_value, 2),
+            "retail_value": round(retail_value, 2),
+            "potential_profit": round(retail_value - cost_value, 2),
+            "out_of_stock": out_of_stock,
+            "expired": expired,
+            "almost_expired": almost_expired,
+            "catalog": active_prods[:60],
+        },
+        "movements": {
+            "ready": has_logs,
+            "stock_in_units": stock_in_units,
+            "stock_in_events": stock_in_events,
+            "stock_out_units": stock_out_units,
+            "stock_out_events": stock_out_events,
+            "est_loss": round(est_loss, 2),
+            "loss_by_reason": loss_by_reason,
+            "recent_logs": recent_logs,
+        },
+    }
+
+
 def _assistant_data(store_id: str) -> dict:
-    """Fetch store snapshot and 7/30-day restock data once per assistant request."""
+    """Fetch store snapshot, 7/30-day restock data, expiration, profit, and movement metrics."""
     return {
         "restock_7": _restock_cached(store_id, 7),
         "restock_30": _restock_cached(store_id, 30),
         "snap": _store_snapshot(store_id),
+        "extra": _assistant_extra_metrics(store_id),
     }
 
 
@@ -2142,30 +2318,86 @@ def _format_assistant_context(bundle: dict):
     restock_payload = bundle["restock_7"]
     restock_30 = bundle["restock_30"]["summary"]
     snap = bundle["snap"]
+    extra = bundle.get("extra") or {}
+    prof = extra.get("profit") or {}
+    inv = extra.get("inventory") or {}
+    mov = extra.get("movements") or {}
     items = restock_payload["items"][:25]
     summary = restock_payload["summary"]
     today_s = snap["today"]
     week_s = snap["week"]
 
     lines = [
-        f"Sales performance: today PHP {float(today_s['revenue']):.2f} "
-        f"({today_s['units']} units, {today_s['transactions']} transactions); "
-        f"last 7 days PHP {float(week_s['revenue']):.2f} ({week_s['units']} units).",
-        f"Inventory & restock summary (next 7 days): {summary['products']} active products, "
-        f"{summary['critical_count']} critical and {summary['high_count']} high urgency items, "
-        f"total 7-day restocking capital needed PHP {summary['total_capital']:.2f}; "
-        f"30-day restocking capital needed PHP {restock_30['total_capital']:.2f}.",
+        f"Current date (Philippine Time): {extra.get('today_ph', today_ph().isoformat())}.",
+        f"Sales & profit performance: today PHP {float(today_s['revenue']):.2f} "
+        f"({today_s['units']} units, {today_s['transactions']} transactions, est. gross profit PHP {prof.get('today_profit', 0):.2f}); "
+        f"last 7 days PHP {float(week_s['revenue']):.2f} ({week_s['units']} units); "
+        f"last 30 days revenue PHP {prof.get('month_revenue', 0):.2f}, cost PHP {prof.get('month_cost', 0):.2f}, "
+        f"est. gross profit PHP {prof.get('month_profit', 0):.2f} ({prof.get('margin_pct', 0):.1f}% margin).",
+        f"Inventory valuation & health: {inv.get('active_count', summary['products'])} active products "
+        f"({inv.get('inactive_count', 0)} inactive), {inv.get('total_units', 0)} total units on hand; "
+        f"cost value PHP {inv.get('cost_value', 0):.2f}, potential retail value PHP {inv.get('retail_value', 0):.2f}, "
+        f"potential profit PHP {inv.get('potential_profit', 0):.2f}; "
+        f"{len(inv.get('out_of_stock', []))} out-of-stock, {len(snap['low_stock'])} low-stock (<=5 units), "
+        f"{len(inv.get('expired', []))} expired, {len(inv.get('almost_expired', []))} almost expired (within 14 days).",
+        f"Restock budget summary: {summary['critical_count']} critical and {summary['high_count']} high urgency items; "
+        f"7-day capital needed PHP {summary['total_capital']:.2f}; "
+        f"30-day capital needed PHP {restock_30['total_capital']:.2f}.",
     ]
+
+    expired_list = inv.get("expired") or []
+    soon_list = inv.get("almost_expired") or []
+    if expired_list:
+        lines.append(f"Expired products ({len(expired_list)}):")
+        for e in expired_list:
+            ago = "expires today" if e["days_left"] == 0 else f"expired {abs(e['days_left'])}d ago"
+            lines.append(
+                f"- {_clean_ctx_text(e['name'])} [{_clean_ctx_text(e['category'], 40)}]: "
+                f"stock {e['stock']}, sell PHP {e['sell_price']:.2f}, exp {e['expiration_date']} ({ago})."
+            )
+    else:
+        lines.append("Expired products: 0.")
+
+    if soon_list:
+        lines.append(f"Almost expired products (within 14 days, {len(soon_list)} total):")
+        for e in soon_list:
+            lines.append(
+                f"- {_clean_ctx_text(e['name'])} [{_clean_ctx_text(e['category'], 40)}]: "
+                f"stock {e['stock']}, sell PHP {e['sell_price']:.2f}, exp {e['expiration_date']} ({e['days_left']}d left)."
+            )
+    else:
+        lines.append("Almost expired products (within 14 days): 0.")
+
+    if mov.get("ready"):
+        lines.append(
+            f"Stock movement & shrinkage losses (last 30 days): "
+            f"Stock In {mov.get('stock_in_units', 0)} units ({mov.get('stock_in_events', 0)} deliveries); "
+            f"Stock Out {mov.get('stock_out_units', 0)} units ({mov.get('stock_out_events', 0)} deductions, "
+            f"estimated cost loss PHP {mov.get('est_loss', 0):.2f})."
+        )
+        if mov.get("loss_by_reason"):
+            reasons_txt = ", ".join(
+                f"{_clean_ctx_text(r['reason'], 40)}: {r['units']} units (PHP {r['est_loss']:.2f})"
+                for r in mov["loss_by_reason"]
+            )
+            lines.append(f"Stock-out loss breakdown by reason: {reasons_txt}.")
+        if mov.get("recent_logs"):
+            recent_txt = "; ".join(
+                f"{l['log_date']} {_clean_ctx_text(l['product_name'], 50)} ({l['action']} {l['qty_change']:+d}"
+                + (f", {_clean_ctx_text(l['reason'], 40)}" if l.get("reason") else "") + ")"
+                for l in mov["recent_logs"]
+            )
+            lines.append(f"Recent inventory history logs: {recent_txt}.")
 
     if snap["top_products"]:
         lines.append("Top-selling products (last 30 days):")
         for rank_idx, p in enumerate(snap["top_products"], 1):
             lines.append(
-                f"{rank_idx}. {p['name']}: {p['units']} units sold (PHP {float(p['revenue']):.2f})."
+                f"{rank_idx}. {_clean_ctx_text(p['name'])}: {p['units']} units sold (PHP {float(p['revenue']):.2f})."
             )
 
     if snap["low_stock"]:
-        low_list = ", ".join(f"{p['name']} ({p['stock']} left)" for p in snap["low_stock"])
+        low_list = ", ".join(f"{_clean_ctx_text(p['name'])} ({p['stock']} left)" for p in snap["low_stock"])
         lines.append(f"Low-stock items (5 or fewer): {low_list}.")
 
     lines.append("Top restock priorities:")
@@ -2173,7 +2405,7 @@ def _format_assistant_context(bundle: dict):
         days = item["days_until_stockout"]
         days_text = f"{days} days left" if days is not None else "no recent sales"
         lines.append(
-            f"- {item['name']}: stock {item['stock']}, predicted 7-day demand "
+            f"- {_clean_ctx_text(item['name'])}: stock {item['stock']}, predicted 7-day demand "
             f"{item['predicted_demand']}, {days_text}, urgency {item['urgency']}, "
             f"suggested order {item['suggested_quantity']} "
             f"(PHP {item['capital_needed']:.2f})."
@@ -2183,12 +2415,23 @@ def _format_assistant_context(bundle: dict):
         lines.append(f"Anomaly alerts ({snap['unverified_alerts']} unverified):")
         for a in snap["recent_alerts"]:
             status = "verified" if a["is_verified"] else "unverified"
-            pname = a["product_name"] or "Product"
+            pname = _clean_ctx_text(a["product_name"] or "Product")
             lines.append(
-                f"- {a['alert_date']} [{a['severity']}, {status}] {pname}: {a['message']}"
+                f"- {a['alert_date']} [{a['severity']}, {status}] {pname}: {_clean_ctx_text(a['message'], 160)}"
             )
     else:
         lines.append("Anomaly alerts: none recorded.")
+
+    catalog = inv.get("catalog") or []
+    if catalog:
+        lines.append(f"Active product catalog ({len(catalog)} shown):")
+        for p in catalog:
+            exp_part = f", exp {p['expiration_date'].isoformat()}" if p.get("expiration_date") else ""
+            lines.append(
+                f"- {_clean_ctx_text(p['name'])} [{_clean_ctx_text(p.get('category') or 'General', 40)}]: "
+                f"stock {int(p['stock'] or 0)}, cost PHP {float(p['cost_price'] or 0):.2f}, "
+                f"sell PHP {float(p['sell_price'] or 0):.2f}{exp_part}"
+            )
 
     return "\n".join(lines), snap.get("language", "en")
 
@@ -2197,10 +2440,12 @@ _LANG_WORDS = {
     "ceb": {"unsa", "akong", "paliton", "sunod", "semana", "karon", "halin", "pila", "asa",
             "ngano", "mga", "daghan", "mahurot", "hurot", "tagpila", "kumusta", "adlaw",
             "baligya", "unaha", "unahon", "kinahanglan", "niubos", "nidaghan", "naa", "naay",
-            "walay", "nako", "nimo", "bay"},
+            "walay", "nako", "nimo", "bay", "kabouk", "kabuok", "maexpire", "hapit",
+            "ginansiya", "ganansya", "alkansi", "wala", "diri"},
     "tl": {"ano", "aking", "bilhin", "magkano", "alin", "saan", "bakit", "ngayon", "bukas",
            "kahapon", "nakaraan", "nakaraang", "araw", "linggo", "pinakamabenta", "mabenta",
-           "benta", "tinda", "ubos", "paubos", "kailangan", "meron", "may", "ko", "iyong", "ito"},
+           "benta", "tinda", "ubos", "paubos", "kailangan", "meron", "may", "ko", "iyong", "ito",
+           "ilan", "malapit", "kita", "tubo", "lugi"},
     "en": {"what", "which", "how", "much", "many", "why", "where", "when", "do", "does",
            "are", "is", "my", "there", "have", "need", "should", "show", "tell"},
 }
@@ -2232,6 +2477,10 @@ _FALLBACK_COPY = {
         "restock_cap": "**Total capital nga kinahanglan:** PHP {cap7:,.2f} (sunod 7 ka adlaw) · PHP {cap30:,.2f} (30 ka adlaw).",
         "restock_healthy": "Maayo pa ang stock sa tanang produkto — walay critical o high-urgency items karon.",
         "sales_head": "**Summary sa halin:**\n* **Karon:** PHP {rev_t:,.2f} ({u_t} units, {tx_t} transaction(s))\n* **Milabay nga 7 ka adlaw:** PHP {rev_w:,.2f} ({u_w} units)",
+        "exp_head": "Naa kay **{n_exp} expired** ug **{n_soon} almost expired** (sulod sa 14 ka adlaw):",
+        "exp_none": "Walay expired o almost expired (≤14 days) nga produkto karon.",
+        "profit_head": "**Summary sa ginansiya (30 ka adlaw) ug inventory value:**\n* **Revenue:** PHP {rev:,.2f} · **Cost:** PHP {cost:,.2f}\n* **Est. Gross Profit:** PHP {prof:,.2f} ({margin:.1f}% margin)\n* **Inventory Cost Value:** PHP {inv_cost:,.2f} (Retail: PHP {inv_ret:,.2f})",
+        "loss_head": "**Stock movement ug alkansi (30 ka adlaw):**\n* **Stock In:** {in_u} units ({in_ev} deliveries)\n* **Stock Out / Losses:** {out_u} units ({out_ev} events, est. PHP {loss:,.2f})",
         "left": "nahibilin",
         "order": "paliton",
         "days": "ka adlaw",
@@ -2247,6 +2496,10 @@ _FALLBACK_COPY = {
         "restock_cap": "**Kabuuang puhunan na kailangan:** PHP {cap7:,.2f} (susunod na 7 araw) · PHP {cap30:,.2f} (30 araw).",
         "restock_healthy": "Maayos pa ang stock ng lahat ng produkto — walang critical o high-urgency items ngayon.",
         "sales_head": "**Ulat ng benta:**\n* **Ngayong araw:** PHP {rev_t:,.2f} ({u_t} units, {tx_t} transaction(s))\n* **Nakaraang 7 araw:** PHP {rev_w:,.2f} ({u_w} units)",
+        "exp_head": "Mayroon kang **{n_exp} expired** at **{n_soon} malapit nang mag-expire** (sa loob ng 14 araw):",
+        "exp_none": "Walang expired o malapit mag-expire (≤14 araw) na produkto ngayon.",
+        "profit_head": "**Ulat ng kita (30 araw) at halaga ng imbentaryo:**\n* **Benta:** PHP {rev:,.2f} · **Puhunan:** PHP {cost:,.2f}\n* **Est. Kita:** PHP {prof:,.2f} ({margin:.1f}% margin)\n* **Halaga ng Imbentaryo:** PHP {inv_cost:,.2f} (Retail: PHP {inv_ret:,.2f})",
+        "loss_head": "**Paggalaw ng stock at pagkalugi (30 araw):**\n* **Stock In:** {in_u} units ({in_ev} deliveries)\n* **Stock Out / Losses:** {out_u} units ({out_ev} events, est. PHP {loss:,.2f})",
         "left": "natitira",
         "order": "order",
         "days": "araw",
@@ -2262,6 +2515,10 @@ _FALLBACK_COPY = {
         "restock_cap": "**Total capital needed:** PHP {cap7:,.2f} (next 7 days) · PHP {cap30:,.2f} (30 days).",
         "restock_healthy": "All products look well-stocked — there are no critical or high-urgency items right now.",
         "sales_head": "**Sales summary:**\n* **Today:** PHP {rev_t:,.2f} ({u_t} units, {tx_t} transaction(s))\n* **Last 7 days:** PHP {rev_w:,.2f} ({u_w} units)",
+        "exp_head": "You have **{n_exp} expired** and **{n_soon} almost expired** product(s) within 14 days:",
+        "exp_none": "No expired or almost-expired (≤14 days) products right now.",
+        "profit_head": "**30-day profit & inventory valuation:**\n* **Revenue:** PHP {rev:,.2f} · **COGS:** PHP {cost:,.2f}\n* **Est. Gross Profit:** PHP {prof:,.2f} ({margin:.1f}% margin)\n* **Inventory Cost Value:** PHP {inv_cost:,.2f} (Retail: PHP {inv_ret:,.2f})",
+        "loss_head": "**30-day stock movement & shrinkage losses:**\n* **Stock In:** {in_u} units ({in_ev} deliveries)\n* **Stock Out / Losses:** {out_u} units ({out_ev} events, est. PHP {loss:,.2f})",
         "left": "left",
         "order": "order",
         "days": "d",
@@ -2276,10 +2533,46 @@ def _fallback_answer(bundle: dict, question: str = "", preferred_lang: str = "en
     lang = _detect_question_language(question, preferred_lang)
     c = _FALLBACK_COPY[lang]
     snap = bundle["snap"]
+    extra = bundle.get("extra") or {}
+    inv = extra.get("inventory") or {}
+    prof = extra.get("profit") or {}
+    mov = extra.get("movements") or {}
     summary = bundle["restock_7"]["summary"]
     cap30 = bundle["restock_30"]["summary"]["total_capital"]
     items = bundle["restock_7"]["items"]
     words = set(re.findall(r"[a-z]+", (question or "").lower()))
+
+    if words & {"expire", "expired", "expiring", "expiration", "maexpire", "expiry"}:
+        expired_list = inv.get("expired") or []
+        soon_list = inv.get("almost_expired") or []
+        if not expired_list and not soon_list:
+            return c["exp_none"]
+        lines = [c["exp_head"].format(n_exp=len(expired_list), n_soon=len(soon_list)), ""]
+        for e in expired_list:
+            lines.append(f"* **{e['name']}** *(Expired {e['expiration_date']})* — {e['stock']} {c['left']}")
+        for e in soon_list:
+            lines.append(f"* **{e['name']}** *({e['days_left']}d left · {e['expiration_date']})* — {e['stock']} {c['left']}")
+        return "\n".join(lines)
+
+    if words & {"profit", "ginansiya", "ganansya", "tubo", "margin", "valuation", "value", "kita"} and not (words & {"paliton", "bilhin", "buy", "restock"}):
+        return c["profit_head"].format(
+            rev=prof.get("month_revenue", 0),
+            cost=prof.get("month_cost", 0),
+            prof=prof.get("month_profit", 0),
+            margin=prof.get("margin_pct", 0),
+            inv_cost=inv.get("cost_value", 0),
+            inv_ret=inv.get("retail_value", 0),
+        )
+
+    if words & {"loss", "losses", "alkansi", "lugi", "damaged", "spoiled", "shrinkage", "movement", "logs"}:
+        lines = [c["loss_head"].format(
+            in_u=mov.get("stock_in_units", 0), in_ev=mov.get("stock_in_events", 0),
+            out_u=mov.get("stock_out_units", 0), out_ev=mov.get("stock_out_events", 0),
+            loss=mov.get("est_loss", 0),
+        )]
+        for r in mov.get("loss_by_reason", []):
+            lines.append(f"* **{r['reason']}**: {r['units']} {c['units']} (PHP {r['est_loss']:,.2f})")
+        return "\n".join(lines)
 
     if words & {"pinakamabenta", "mabenta", "top", "best", "bestseller", "popular", "pinakahalin", "halin", "kusog"} and not (words & {"paliton", "bilhin", "buy", "restock", "critical", "capital", "puhunan"}):
         top = snap["top_products"]
