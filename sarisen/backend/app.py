@@ -2172,6 +2172,7 @@ def _assistant_extra_metrics(store_id: str) -> dict:
 
         mov_agg = []
         recent_logs = []
+        price_edits = []
         if has_logs:
             cur.execute(
                 """
@@ -2190,16 +2191,32 @@ def _assistant_extra_metrics(store_id: str) -> dict:
 
             cur.execute(
                 """
-                select l.product_name, l.action, l.qty_change, l.reason,
+                select l.product_name, l.action, l.qty_change, l.reason, l.note,
                        (l.created_at at time zone 'Asia/Manila')::date as log_date
                 from inventory_logs l
                 where l.store_id = %s
                 order by l.created_at desc, l.id desc
-                limit 5
+                limit 10
                 """,
                 (store_id,),
             )
             recent_logs = cur.fetchall()
+
+            cur.execute(
+                """
+                select l.product_name, l.note,
+                       (l.created_at at time zone 'Asia/Manila')::date as log_date
+                from inventory_logs l
+                where l.store_id = %s
+                  and l.action = 'edit'
+                  and l.note ilike '%%Sell PHP%%'
+                  and l.created_at >= now() - interval '30 days'
+                order by l.created_at desc, l.id desc
+                limit 10
+                """,
+                (store_id,),
+            )
+            price_edits = cur.fetchall()
 
     active_prods = [p for p in all_products if p["is_active"]]
     inactive_count = len(all_products) - len(active_prods)
@@ -2300,6 +2317,7 @@ def _assistant_extra_metrics(store_id: str) -> dict:
             "est_loss": round(est_loss, 2),
             "loss_by_reason": loss_by_reason,
             "recent_logs": recent_logs,
+            "price_edits": price_edits,
         },
     }
 
@@ -2381,10 +2399,17 @@ def _format_assistant_context(bundle: dict):
                 for r in mov["loss_by_reason"]
             )
             lines.append(f"Stock-out loss breakdown by reason: {reasons_txt}.")
+        if mov.get("price_edits"):
+            edits_txt = "; ".join(
+                f"{e['log_date']} {_clean_ctx_text(e['product_name'], 50)}: {_clean_ctx_text(e['note'], 90)}"
+                for e in mov["price_edits"]
+            )
+            lines.append(f"Recent price & discount edits (last 30 days): {edits_txt}.")
         if mov.get("recent_logs"):
             recent_txt = "; ".join(
                 f"{l['log_date']} {_clean_ctx_text(l['product_name'], 50)} ({l['action']} {l['qty_change']:+d}"
-                + (f", {_clean_ctx_text(l['reason'], 40)}" if l.get("reason") else "") + ")"
+                + (f", {_clean_ctx_text(l['reason'], 40)}" if l.get("reason") else "")
+                + (f": {_clean_ctx_text(l['note'], 80)}" if l.get("note") else "") + ")"
                 for l in mov["recent_logs"]
             )
             lines.append(f"Recent inventory history logs: {recent_txt}.")
@@ -2441,11 +2466,11 @@ _LANG_WORDS = {
             "ngano", "mga", "daghan", "mahurot", "hurot", "tagpila", "kumusta", "adlaw",
             "baligya", "unaha", "unahon", "kinahanglan", "niubos", "nidaghan", "naa", "naay",
             "walay", "nako", "nimo", "bay", "kabouk", "kabuok", "maexpire", "hapit",
-            "ginansiya", "ganansya", "alkansi", "wala", "diri"},
+            "ginansiya", "ganansya", "alkansi", "wala", "diri", "kay", "nga", "presyo"},
     "tl": {"ano", "aking", "bilhin", "magkano", "alin", "saan", "bakit", "ngayon", "bukas",
            "kahapon", "nakaraan", "nakaraang", "araw", "linggo", "pinakamabenta", "mabenta",
            "benta", "tinda", "ubos", "paubos", "kailangan", "meron", "may", "ko", "iyong", "ito",
-           "ilan", "malapit", "kita", "tubo", "lugi"},
+           "ilan", "malapit", "kita", "tubo", "lugi", "magkano"},
     "en": {"what", "which", "how", "much", "many", "why", "where", "when", "do", "does",
            "are", "is", "my", "there", "have", "need", "should", "show", "tell"},
 }
@@ -2481,6 +2506,14 @@ _FALLBACK_COPY = {
         "exp_none": "Walay expired o almost expired (≤14 days) nga produkto karon.",
         "profit_head": "**Summary sa ginansiya (30 ka adlaw) ug inventory value:**\n* **Revenue:** PHP {rev:,.2f} · **Cost:** PHP {cost:,.2f}\n* **Est. Gross Profit:** PHP {prof:,.2f} ({margin:.1f}% margin)\n* **Inventory Cost Value:** PHP {inv_cost:,.2f} (Retail: PHP {inv_ret:,.2f})",
         "loss_head": "**Stock movement ug alkansi (30 ka adlaw):**\n* **Stock In:** {in_u} units ({in_ev} deliveries)\n* **Stock Out / Losses:** {out_u} units ({out_ev} events, est. PHP {loss:,.2f})",
+        "price_head": "**Mga na-usab nga presyo / discount (milabay nga 30 ka adlaw):**",
+        "price_none": "Walay na-record nga pag-usab sa presyo o discount sa milabay nga 30 ka adlaw.",
+        "no_edit": "Walay bag-ong discount/price change nga na-log sa milabay nga 30 ka adlaw.",
+        "exp_lbl": "Expiration",
+        "price_lbl": "Presyo",
+        "cost_lbl": "Cost",
+        "stock_lbl": "Stock",
+        "recent_edit_lbl": "Bag-ong usab sa presyo",
         "left": "nahibilin",
         "order": "paliton",
         "days": "ka adlaw",
@@ -2500,6 +2533,14 @@ _FALLBACK_COPY = {
         "exp_none": "Walang expired o malapit mag-expire (≤14 araw) na produkto ngayon.",
         "profit_head": "**Ulat ng kita (30 araw) at halaga ng imbentaryo:**\n* **Benta:** PHP {rev:,.2f} · **Puhunan:** PHP {cost:,.2f}\n* **Est. Kita:** PHP {prof:,.2f} ({margin:.1f}% margin)\n* **Halaga ng Imbentaryo:** PHP {inv_cost:,.2f} (Retail: PHP {inv_ret:,.2f})",
         "loss_head": "**Paggalaw ng stock at pagkalugi (30 araw):**\n* **Stock In:** {in_u} units ({in_ev} deliveries)\n* **Stock Out / Losses:** {out_u} units ({out_ev} events, est. PHP {loss:,.2f})",
+        "price_head": "**Mga pagbabago sa presyo / discount (nakaraang 30 araw):**",
+        "price_none": "Walang naitalang pagbabago sa presyo o discount sa nakaraang 30 araw.",
+        "no_edit": "Walang bagong discount o pagbabago sa presyo na naitala sa nakaraang 30 araw.",
+        "exp_lbl": "Expiration",
+        "price_lbl": "Presyo",
+        "cost_lbl": "Puhunan",
+        "stock_lbl": "Stock",
+        "recent_edit_lbl": "Huling pagbabago sa presyo",
         "left": "natitira",
         "order": "order",
         "days": "araw",
@@ -2519,6 +2560,14 @@ _FALLBACK_COPY = {
         "exp_none": "No expired or almost-expired (≤14 days) products right now.",
         "profit_head": "**30-day profit & inventory valuation:**\n* **Revenue:** PHP {rev:,.2f} · **COGS:** PHP {cost:,.2f}\n* **Est. Gross Profit:** PHP {prof:,.2f} ({margin:.1f}% margin)\n* **Inventory Cost Value:** PHP {inv_cost:,.2f} (Retail: PHP {inv_ret:,.2f})",
         "loss_head": "**30-day stock movement & shrinkage losses:**\n* **Stock In:** {in_u} units ({in_ev} deliveries)\n* **Stock Out / Losses:** {out_u} units ({out_ev} events, est. PHP {loss:,.2f})",
+        "price_head": "**Recent price & discount updates (last 30 days):**",
+        "price_none": "No price or discount changes have been logged in the last 30 days.",
+        "no_edit": "No recent price or discount update is logged in the last 30 days.",
+        "exp_lbl": "Expiration",
+        "price_lbl": "Sell price",
+        "cost_lbl": "Cost",
+        "stock_lbl": "Stock",
+        "recent_edit_lbl": "Latest price update",
         "left": "left",
         "order": "order",
         "days": "d",
@@ -2526,6 +2575,36 @@ _FALLBACK_COPY = {
         "units": "units",
     },
 }
+
+
+_PROD_STOP_WORDS = {"per", "piece", "pack", "pcs", "bottle", "sachet", "bar"}
+
+
+def _match_catalog_products(question: str, catalog: list) -> list:
+    """Match product names referenced in the owner's question against the active catalog."""
+    q_norm = " ".join(re.findall(r"[a-z0-9]+", (question or "").lower()))
+    q_words = set(re.findall(r"[a-z]{3,}", (question or "").lower()))
+    if not q_norm or not catalog:
+        return []
+
+    scored = []
+    for p in catalog:
+        raw_name = (p.get("name") or "").lower()
+        p_norm = " ".join(re.findall(r"[a-z0-9]+", raw_name))
+        p_tokens = {t for t in re.findall(r"[a-z]{3,}", raw_name) if t not in _PROD_STOP_WORDS}
+        if not p_norm or not p_tokens:
+            continue
+        exact = 1 if len(p_norm) >= 3 and p_norm in q_norm else 0
+        hits = len(p_tokens & q_words)
+        ratio = hits / len(p_tokens)
+        if exact or hits >= 2 or (hits == 1 and (len(p_tokens) == 1 or ratio >= 0.5)):
+            scored.append((exact, hits, ratio, p))
+
+    scored.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+    if not scored:
+        return []
+    top_exact, top_hits, _, _ = scored[0]
+    return [t[3] for t in scored if t[0] == top_exact and t[1] == top_hits][:3]
 
 
 def _fallback_answer(bundle: dict, question: str = "", preferred_lang: str = "en") -> str:
@@ -2541,6 +2620,48 @@ def _fallback_answer(bundle: dict, question: str = "", preferred_lang: str = "en
     cap30 = bundle["restock_30"]["summary"]["total_capital"]
     items = bundle["restock_7"]["items"]
     words = set(re.findall(r"[a-z]+", (question or "").lower()))
+
+    matched_prods = _match_catalog_products(question, inv.get("catalog") or [])
+    if matched_prods and not (words & {"top", "pinakamabenta", "pinakahalin", "anomaly", "anomalies"}):
+        price_edits = mov.get("price_edits") or []
+        exp_lookup = {
+            e["name"]: e for e in ((inv.get("expired") or []) + (inv.get("almost_expired") or []))
+        }
+        lines = []
+        for p in matched_prods:
+            pname = p["name"]
+            sell_val = float(p.get("sell_price") or 0)
+            cost_val = float(p.get("cost_price") or 0)
+            stock_val = int(p.get("stock") or 0)
+            lines.append(
+                f"**{pname}** *({p.get('category') or 'General'})*\n"
+                f"* **{c['price_lbl']}:** PHP {sell_val:,.2f} ({c['cost_lbl']}: PHP {cost_val:,.2f}) · "
+                f"**{c['stock_lbl']}:** {stock_val} {c['left']}"
+            )
+            exp_hit = exp_lookup.get(pname)
+            if exp_hit:
+                d_txt = "expired" if exp_hit["days_left"] <= 0 else f"{exp_hit['days_left']}d left"
+                lines.append(f"* **{c['exp_lbl']}:** {exp_hit['expiration_date']} ({d_txt})")
+            elif p.get("expiration_date"):
+                lines.append(f"* **{c['exp_lbl']}:** {p['expiration_date'].isoformat()}")
+
+            prod_edits = [e for e in price_edits if e.get("product_name") == pname]
+            if prod_edits:
+                ed = prod_edits[0]
+                lines.append(f"* **{c['recent_edit_lbl']}:** {ed['note']} ({ed['log_date']})")
+            elif words & {"discount", "discounted", "presyo", "price", "tagpila", "magkano"}:
+                lines.append(f"* {c['no_edit']}")
+            lines.append("")
+        return "\n".join(lines).strip()
+
+    if words & {"discount", "discounted", "presyo", "price"}:
+        price_edits = mov.get("price_edits") or []
+        if not price_edits:
+            return c["price_none"]
+        lines = [c["price_head"], ""]
+        for e in price_edits:
+            lines.append(f"* **{e['product_name']}** ({e['log_date']}): {e['note']}")
+        return "\n".join(lines)
 
     if words & {"expire", "expired", "expiring", "expiration", "maexpire", "expiry"}:
         expired_list = inv.get("expired") or []
