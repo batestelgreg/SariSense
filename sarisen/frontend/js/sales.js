@@ -4,11 +4,13 @@
   paintChrome();
 
   const $ = (id) => document.getElementById(id);
+  const PROD_PAGE_SIZE = 12;
   let products = [];
   let salesRows = [];
   let salesSummary = { transactions: 0, total_units: 0, total_revenue: 0 };
   let selectedId = null;
   let searchTerm = "";
+  let prodPage = 1;
   let histMode = "7";
   let histQuery = "";
   let histSeq = 0;
@@ -38,6 +40,7 @@
 
   function renderGrid() {
     const grid = $("prodGrid");
+    const pager = $("prodGridPager");
     const q = searchTerm.trim().toLowerCase();
     const list = q
       ? products.filter((p) =>
@@ -47,14 +50,23 @@
 
     if (!products.length) {
       grid.innerHTML = `<div class="empty">No active products yet. <a href="inventory.html" style="color:var(--accent);font-weight:600">Add products in Inventory</a>.</div>`;
+      if (pager) { pager.hidden = true; pager.innerHTML = ""; }
       return;
     }
     if (!list.length) {
       grid.innerHTML = `<div class="empty">No products match "${escapeHtml(searchTerm)}".</div>`;
+      if (pager) { pager.hidden = true; pager.innerHTML = ""; }
       return;
     }
 
-    grid.innerHTML = list
+    prodPage = renderPagination(pager, list.length, PROD_PAGE_SIZE, prodPage, (nextPage) => {
+      prodPage = nextPage;
+      renderGrid();
+    });
+    const startIdx = (prodPage - 1) * PROD_PAGE_SIZE;
+    const pageItems = list.slice(startIdx, startIdx + PROD_PAGE_SIZE);
+
+    grid.innerHTML = pageItems
       .map((p) => {
         const exp = getExpirationStatus(p.expiration_date);
         const expTag =
@@ -85,6 +97,7 @@
 
   $("prodSearch").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    prodPage = 1;
     renderGrid();
   });
 
