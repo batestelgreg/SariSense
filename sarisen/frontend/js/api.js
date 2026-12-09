@@ -362,18 +362,121 @@ function observeAutoScroll(target, wrap, getItems, getHeadHeight, maxRows = 10) 
   sync();
 }
 
+function getPaginationPages(totalPages, current) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(totalPages - 1, current + 1);
+  if (left > 2) pages.push("...");
+  for (let p = left; p <= right; p += 1) pages.push(p);
+  if (right < totalPages - 1) pages.push("...");
+  pages.push(totalPages);
+  return pages;
+}
+
+/** Render a compact pagination bar and return the clamped page number. */
+function renderPagination(pagerEl, totalItems, pageSize, currentPage, onPage) {
+  if (!pagerEl) return 1;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const page = Math.min(Math.max(1, Number(currentPage || 1)), totalPages);
+
+  if (totalItems <= pageSize) {
+    pagerEl.hidden = true;
+    pagerEl.innerHTML = "";
+    return 1;
+  }
+
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(totalItems, page * pageSize);
+  const pageButtons = getPaginationPages(totalPages, page)
+    .map((item) =>
+      item === "..."
+        ? `<span class="ss-pager-dots" aria-hidden="true">&hellip;</span>`
+        : `<button type="button" class="ss-pager-btn${item === page ? " active" : ""}" data-page="${item}" aria-label="Page ${item}"${item === page ? ' aria-current="page"' : ""}>${item}</button>`
+    )
+    .join("");
+
+  pagerEl.hidden = false;
+  pagerEl.innerHTML =
+    `<span class="ss-pager-info">Showing ${start}&ndash;${end} of ${totalItems}</span>` +
+    `<div class="ss-pager-btns">` +
+      `<button type="button" class="ss-pager-btn" data-page="${page - 1}" ${page <= 1 ? "disabled" : ""} aria-label="Previous page">&lsaquo; Prev</button>` +
+      pageButtons +
+      `<button type="button" class="ss-pager-btn" data-page="${page + 1}" ${page >= totalPages ? "disabled" : ""} aria-label="Next page">Next &rsaquo;</button>` +
+    `</div>`;
+
+  pagerEl.onclick = (e) => {
+    const btn = e.target.closest("button[data-page]");
+    if (!btn || btn.disabled) return;
+    const next = Number(btn.dataset.page);
+    if (Number.isFinite(next) && next !== page) onPage(next);
+  };
+  return page;
+}
+
+/** Paginate every .table-x table at `pageSize` rows per page and keep [data-auto-scroll] for lists. */
 function initTableAutoScroll(maxRows = 10) {
   document.querySelectorAll("table.table-x").forEach((table) => {
     const tbody = table.tBodies[0];
     const wrap = table.closest(".table-responsive");
-    if (!tbody || !wrap) return;
-    observeAutoScroll(
-      tbody,
-      wrap,
-      () => Array.from(tbody.rows).filter((r) => !r.querySelector(".empty")),
-      () => (table.tHead ? table.tHead.getBoundingClientRect().height : 0),
-      maxRows
-    );
+    if (!tbody || !wrap || wrap.dataset.ssPaginated) return;
+    wrap.dataset.ssPaginated = "1";
+
+    const pager = document.createElement("div");
+    pager.className = "ss-pager";
+    pager.hidden = true;
+    wrap.after(pager);
+
+    let page = 1;
+    let lastCount = -1;
+
+    const render = () => {
+      const rows = Array.from(tbody.rows).filter((r) => !r.querySelector(".empty"));
+      if (lastCount !== -1 && rows.length !== lastCount) {
+        page = 1;
+      }
+      lastCount = rows.length;
+
+      wrap.style.maxHeight = "";
+      wrap.style.removeProperty("--scroll-max");
+      wrap.classList.remove("is-scrollable");
+
+      if (!rows.length) {
+        pager.hidden = true;
+        pager.innerHTML = "";
+        return;
+      }
+
+      page = renderPagination(pager, rows.length, maxRows, page, (next) => {
+        page = next;
+        render();
+      });
+
+      const startIdx = (page - 1) * maxRows;
+      const endIdx = startIdx + maxRows;
+      rows.forEach((row, idx) => {
+        row.hidden = idx < startIdx || idx >= endIdx;
+      });
+    };
+
+    // Reset to page 1 when the user triggers filters or searches in the same card.
+    const card = wrap.closest(".card-x");
+    if (card) {
+      const onControlChange = (e) => {
+        if (wrap.contains(e.target) || pager.contains(e.target)) return;
+        if (e.target.closest(".seg-btn, select, input[type='search'], input[type='date'], #applyRangeBtn")) {
+          page = 1;
+        }
+      };
+      card.addEventListener("click", onControlChange);
+      card.addEventListener("input", onControlChange);
+      card.addEventListener("change", onControlChange);
+    }
+
+    new MutationObserver(render).observe(tbody, { childList: true });
+    render();
   });
 
   document.querySelectorAll("[data-auto-scroll]").forEach((list) => {

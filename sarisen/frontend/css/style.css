@@ -402,6 +402,61 @@ a { text-decoration: none; }
 }
 .list-scroll .alert-item:last-child { margin-bottom: 0; }
 
+/* Table and product grid pagination bar. */
+.ss-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ss-pager[hidden] { display: none !important; }
+.ss-pager-info {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.ss-pager-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ss-pager-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.ss-pager-btn:hover:not(:disabled):not(.active) {
+  background: #f2f5fa;
+  border-color: #cbd5e1;
+}
+.ss-pager-btn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+.ss-pager-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.ss-pager-dots {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 0 3px;
+}
+#prodGridPager.ss-pager { margin-top: 0; }
+
 /* Segmented horizon buttons. */
 .seg-group {
   display: inline-flex;
@@ -620,6 +675,7 @@ a { text-decoration: none; }
 
 /* Product grid on the sales page. */
 .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px; }
+.prod-grid .empty { grid-column: 1 / -1; }
 .prod-btn {
   border: 1.5px solid var(--line); background: #fff; border-radius: 12px;
   padding: 13px; text-align: left; cursor: pointer; transition: all .15s;
