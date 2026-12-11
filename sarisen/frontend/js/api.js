@@ -204,12 +204,14 @@ function fsnBadgeHtml(fsn, label) {
     normal: "Normal",
     slow: "Slow-Moving",
     non_moving: "Non-Moving",
+    new_suggestion: "Suggested New",
   }[key] || "Non-Moving");
   const tip = {
     fast: "Sells quickly — high customer demand over the last 30 days.",
     normal: "Steady everyday seller — moderate turnover.",
     slow: "Sells slowly — stock tends to sit on the shelf for over 30 days.",
     non_moving: "No units sold in the last 30 days — money is sitting in this stock.",
+    new_suggestion: "Not in your store yet — dynamically suggested based on the upcoming season and items your store already sells.",
   }[key] || "Sales speed classification based on 30-day sales.";
   return `<span class="badge-x bg-fsn-${escapeHtml(key)}" title="${escapeHtml(tip)}">${escapeHtml(text)}</span>`;
 }

@@ -1239,6 +1239,7 @@ a { text-decoration: none; }
 .bg-fsn-normal     { background: #e0f2fe; color: #0369a1; }
 .bg-fsn-slow       { background: #fef3c7; color: #b45309; }
 .bg-fsn-non_moving { background: #fee2e2; color: #b91c1c; }
+.bg-fsn-new_suggestion { background: #ede9fe; color: #6d28d9; }
 
 .trend-up   { color: #15803d; font-weight: 700; font-size: 12px; }
 .trend-down { color: #dc2626; font-weight: 700; font-size: 12px; }

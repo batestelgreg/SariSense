@@ -9,18 +9,25 @@ Provides:
 3. Next-Month & Philippine Occasion Store-Wide Product Forecast backed by
    `ml/data/ph_seasonal_events.csv`.
 """
+import csv
 import math
 import os
+import re
 from datetime import timedelta
 
+import numpy as np
 import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 from ml.engine import today_ph
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 SEASONAL_CSV = os.path.join(DATA_DIR, "ph_seasonal_events.csv")
+SEASONAL_CATALOG_CSV = os.path.join(DATA_DIR, "ph_seasonal_catalog.csv")
 
 _seasonal_df_cache = None
+_catalog_cache = None
 
 FSN_LABELS = {
     "fast": "Fast-Moving",
@@ -75,6 +82,223 @@ def load_seasonal_events() -> list[dict]:
         df = pd.read_csv(SEASONAL_CSV)
         _seasonal_df_cache = df.to_dict(orient="records")
     return _seasonal_df_cache
+
+
+def load_seasonal_catalog() -> list[dict]:
+    """Load the Philippine sari-sari seasonal assortment catalog from CSV."""
+    global _catalog_cache
+    if _catalog_cache is None:
+        rows = []
+        if os.path.exists(SEASONAL_CATALOG_CSV):
+            with open(SEASONAL_CATALOG_CSV, "r", encoding="utf-8") as fh:
+                for raw in csv.DictReader(fh):
+                    months = {
+                        int(m.strip())
+                        for m in str(raw.get("months") or "").split("|")
+                        if m.strip().isdigit()
+                    }
+                    keywords = tuple(
+                        k.strip().lower()
+                        for k in str(raw.get("keywords") or "").split("|")
+                        if k.strip()
+                    )
+                    pair_with = tuple(
+                        p.strip().lower()
+                        for p in str(raw.get("pair_with") or "").split("|")
+                        if p.strip()
+                    )
+                    rows.append({
+                        "months": months,
+                        "product_name": (raw.get("product_name") or "").strip(),
+                        "category": (raw.get("category") or "General").strip() or "General",
+                        "suggested_cost": round(float(raw.get("suggested_cost") or 0), 2),
+                        "suggested_price": round(float(raw.get("suggested_price") or 0), 2),
+                        "base_monthly_units": float(raw.get("base_monthly_units") or 20),
+                        "keywords": keywords,
+                        "pair_with": pair_with,
+                        "occasion_reason": (raw.get("occasion_reason") or "").strip(),
+                    })
+        _catalog_cache = rows
+    return _catalog_cache
+
+
+def _norm_tokens(text: str) -> set[str]:
+    stop = {
+        "the", "and", "with", "for", "pack", "pouch", "can", "bottle", "sachet", "per",
+        "piece", "regular", "style", "sweet", "real", "original", "classic", "active",
+        "del", "monte", "lucky", "me", "nestle", "purefoods", "silver", "swan", "alaska",
+        "eden", "cdo", "datu", "puti", "royal", "fiesta", "san", "marino", "lady", "ladys",
+        "choice", "selecta", "oishi", "tender", "juicy", "great", "blossom", "sunrise", "fresh",
+    }
+    return {
+        t for t in re.findall(r"[a-z0-9]+", (text or "").lower())
+        if len(t) >= 2 and t not in stop and not re.fullmatch(r"\d+(?:g|kg|ml|l|s)?", t)
+    }
+
+
+def recommend_seasonal_catalog_gaps(
+    products: list[dict],
+    fsn_data: dict,
+    target_month: int,
+    occ: dict,
+    horizon: int = 30,
+    limit: int = 8,
+) -> list[dict]:
+    """
+    100% Non-Generative Dynamic Assortment Gap Engine:
+    Uses TF-IDF character/word cosine similarity + token matching against the store's
+    existing catalog, then dynamically ranks missing seasonal products by:
+      1. Occasion month match (exact vs. adjacent preparation month)
+      2. Complementary pairing (`pair_with`) with items the store already sells well
+      3. Store category demand share from the past 30 days
+      4. Gross profit margin & store-scale velocity
+    """
+    catalog = load_seasonal_catalog()
+    if not catalog:
+        return []
+
+    fsn_items = fsn_data.get("items") or []
+    inv_names = [str(p.get("name") or "").strip() for p in products if str(p.get("name") or "").strip()]
+    inv_token_sets = [_norm_tokens(n) for n in inv_names]
+
+    # Build word-level TF-IDF index on core product-type names (brands/sizes stripped)
+    # so "Spaghetti Pasta" and "Spaghetti Sauce" stay distinct complementary items.
+    tfidf_mat_inv = None
+    vec = None
+    inv_core_strings = [" ".join(sorted(ts)) for ts in inv_token_sets]
+    if any(inv_core_strings):
+        try:
+            vec = TfidfVectorizer(analyzer="word", ngram_range=(1, 2), token_pattern=r"(?u)\b[a-z0-9]+\b", lowercase=True)
+            tfidf_mat_inv = vec.fit_transform(inv_core_strings)
+        except ValueError:
+            tfidf_mat_inv = None
+
+    # Compute store's 30-day category sales share & total velocity for dynamic scaling
+    cat_units: dict[str, int] = {}
+    total_units_30d = 0
+    total_daily = 0.0
+    for item in fsn_items:
+        u = int(item.get("units_30d") or 0)
+        c = item.get("category") or "General"
+        cat_units[c] = cat_units.get(c, 0) + u
+        total_units_30d += u
+        total_daily += float(item.get("avg_daily") or 0.0)
+
+    # Dynamic scale adapts estimates to this specific store's customer traffic
+    store_scale = min(2.8, max(0.40, total_daily / 30.0)) if total_daily > 0 else 0.50
+    next_m = (target_month % 12) + 1
+    prev_m = ((target_month - 2) % 12) + 1
+
+    candidates = []
+    for entry in catalog:
+        months = entry["months"]
+        if target_month in months:
+            month_weight = 1.0
+        elif next_m in months or prev_m in months:
+            month_weight = 0.45
+        else:
+            continue
+
+        cand_name = entry["product_name"]
+        cand_tokens = _norm_tokens(cand_name)
+        cand_core = " ".join(sorted(cand_tokens))
+
+        # Skip if the store already sells this item (word TF-IDF similarity OR core token subset)
+        already_in_store = False
+        if vec is not None and tfidf_mat_inv is not None and cand_core:
+            cand_vec = vec.transform([cand_core])
+            sims = cosine_similarity(cand_vec, tfidf_mat_inv).flatten()
+            if sims.size and float(np.max(sims)) >= 0.68:
+                already_in_store = True
+
+        if not already_in_store and cand_tokens:
+            for itoks in inv_token_sets:
+                overlap = cand_tokens & itoks
+                if not overlap:
+                    continue
+                min_len = min(len(cand_tokens), len(itoks))
+                if min_len > 0 and (len(overlap) / min_len) >= 0.85:
+                    already_in_store = True
+                    break
+
+        if already_in_store:
+            continue
+
+        # Dynamic complementary pairing boost from existing store catalog
+        paired_store_item = ""
+        pair_score = 0.0
+        if entry["pair_with"] and fsn_items:
+            best_u = -1
+            for inv_item in fsn_items:
+                inv_lower = (inv_item.get("name") or "").lower()
+                inv_cat_lower = (inv_item.get("category") or "").lower()
+                for pw in entry["pair_with"]:
+                    if pw in inv_lower or pw == inv_cat_lower:
+                        if int(inv_item.get("units_30d") or 0) > best_u:
+                            best_u = int(inv_item.get("units_30d") or 0)
+                            paired_store_item = inv_item["name"]
+            if paired_store_item:
+                pair_score = 0.55 if best_u > 0 else 0.25
+
+        # Store category demand affinity + seasonal occasion specificity
+        cat = entry["category"]
+        cat_share = (cat_units.get(cat, 0) / total_units_30d) if total_units_30d > 0 else 0.15
+        cat_mult = float(occ.get(cat, occ.get("General", 1.0)))
+        lift_pct = int(round((cat_mult - 1.0) * 100.0))
+        occ_specificity = 0.35 if len(months) <= 2 else (0.15 if len(months) <= 4 else 0.0)
+
+        margin_ratio = (
+            (entry["suggested_price"] - entry["suggested_cost"]) / entry["suggested_price"]
+            if entry["suggested_price"] > 0 else 0.2
+        )
+        relevance = round(
+            month_weight + occ_specificity + pair_score + (cat_share * 0.55) + (cat_mult * 0.25) + (margin_ratio * 0.3),
+            3,
+        )
+
+        seasonal_factor = 1.0 + max(0.0, cat_mult - 1.0) * 0.5
+        expected_units = round(entry["base_monthly_units"] * store_scale * (horizon / 30.0) * seasonal_factor, 1)
+        expected_rev = round(expected_units * entry["suggested_price"], 2)
+        expected_prof = round(expected_units * max(0.0, entry["suggested_price"] - entry["suggested_cost"]), 2)
+        starter_order = max(4, min(48, math.ceil(expected_units * 0.65)))
+        cap_needed = round(starter_order * entry["suggested_cost"], 2)
+
+        why_parts = []
+        if paired_store_item:
+            why_parts.append(f"Pairs well with your {paired_store_item}")
+        elif cat_share >= 0.20:
+            why_parts.append(f"Fits your strong {cat} demand")
+        if entry["occasion_reason"]:
+            why_parts.append(entry["occasion_reason"])
+        reason_txt = " · ".join(why_parts) if why_parts else f"Popular for {occ.get('occasion_name', 'this season')}"
+
+        candidates.append({
+            "product_id": None,
+            "name": cand_name,
+            "category": cat,
+            "stock": 0,
+            "in_inventory": False,
+            "is_new_suggestion": True,
+            "fsn": "new_suggestion",
+            "fsn_label": "Suggested New",
+            "base_30d_units": 0,
+            "seasonal_multiplier": round(cat_mult, 2),
+            "seasonal_lift_pct": lift_pct,
+            "expected_units": expected_units,
+            "expected_revenue": expected_rev,
+            "expected_profit": expected_prof,
+            "suggested_order": starter_order,
+            "capital_needed": cap_needed,
+            "suggested_cost": entry["suggested_cost"],
+            "suggested_price": entry["suggested_price"],
+            "starter_stock": starter_order,
+            "relevance_score": relevance,
+            "paired_with": paired_store_item,
+            "reason": reason_txt,
+        })
+
+    candidates.sort(key=lambda r: (r["relevance_score"], r["expected_units"]), reverse=True)
+    return candidates[:limit]
 
 
 def get_occasion_for_month(month: int) -> dict:
@@ -370,10 +594,13 @@ def compute_seasonal_store_forecast(
     products: list[dict],
     fsn_data: dict,
     target_month: int | None = None,
+    horizon: int = 30,
 ) -> dict:
     """
-    Generate a 30-day store-wide & product-ranked forecast for next month or a
-    chosen Philippine retail occasion (Halloween/Undas, Christmas, Summer, etc.).
+    Generate a store-wide & product-ranked forecast for next month or a
+    chosen Philippine retail occasion (Halloween/Undas, Christmas, Summer, etc.),
+    combining existing inventory forecasts with dynamic non-generative new product
+    suggestions from `ph_seasonal_catalog.csv` that the store does not yet carry.
     """
     today = today_ph()
     default_next_month = (today.month % 12) + 1
@@ -400,33 +627,34 @@ def compute_seasonal_store_forecast(
         base_daily = float(meta.get("avg_daily") or 0.0)
         cat_mult = float(occ.get(cat, occ.get("General", 1.0)))
 
-        # Store-wide seasonal 30-day forecast + lead-time safety order
-        expected_30d = round(base_daily * 30.0 * cat_mult, 1)
-        # Even slow items with seasonal surge >= 1.25 get a minimal seasonal prep note if historically sold
-        est_rev = round(expected_30d * sell, 2)
-        est_prof = round(expected_30d * max(0.0, sell - cost), 2)
+        # Store-wide seasonal forecast + lead-time safety order
+        expected_h = round(base_daily * float(horizon) * cat_mult, 1)
+        est_rev = round(expected_h * sell, 2)
+        est_prof = round(expected_h * max(0.0, sell - cost), 2)
         buffer_daily = base_daily * cat_mult
-        suggested_order = max(0, math.ceil(expected_30d + (buffer_daily * lead) - stock)) if expected_30d > 0 else 0
+        suggested_order = max(0, math.ceil(expected_h + (buffer_daily * lead) - stock)) if expected_h > 0 else 0
         cap_needed = round(suggested_order * cost, 2)
         lift_pct = round((cat_mult - 1.0) * 100.0, 0)
 
-        total_units += expected_30d
+        total_units += expected_h
         total_revenue += est_rev
         total_profit += est_prof
         total_capital += cap_needed
-        cat_totals[cat] = round(cat_totals.get(cat, 0.0) + expected_30d, 1)
+        cat_totals[cat] = round(cat_totals.get(cat, 0.0) + expected_h, 1)
 
         ranked.append({
             "product_id": pid,
             "name": p["name"],
             "category": cat,
             "stock": stock,
+            "in_inventory": True,
+            "is_new_suggestion": False,
             "fsn": meta.get("fsn", "non_moving"),
             "fsn_label": meta.get("fsn_label", "Non-Moving"),
             "base_30d_units": int(meta.get("units_30d", 0)),
             "seasonal_multiplier": round(cat_mult, 2),
             "seasonal_lift_pct": int(lift_pct),
-            "expected_units": expected_30d,
+            "expected_units": expected_h,
             "expected_revenue": est_rev,
             "expected_profit": est_prof,
             "suggested_order": suggested_order,
@@ -434,8 +662,23 @@ def compute_seasonal_store_forecast(
             "reason": f"{occ['occasion_name']} (+{int(lift_pct)}% {cat} demand)" if lift_pct > 0 else f"Steady {cat} demand",
         })
 
-    ranked.sort(key=lambda r: (r["expected_units"], r["expected_revenue"], r["seasonal_lift_pct"]), reverse=True)
-    peak_cat = max(cat_totals.items(), key=lambda kv: kv[1])[0] if cat_totals else "General"
+    new_suggestions = recommend_seasonal_catalog_gaps(
+        products, fsn_data, target_month=m, occ=occ, horizon=horizon, limit=8
+    )
+
+    combined = ranked + new_suggestions
+    combined.sort(
+        key=lambda r: (
+            1 if r.get("expected_units", 0) > 0 else 0,
+            r["expected_units"],
+            r.get("relevance_score", 0),
+            r["expected_revenue"],
+        ),
+        reverse=True,
+    )
+    peak_cat = max(cat_totals.items(), key=lambda kv: kv[1])[0] if cat_totals else (
+        new_suggestions[0]["category"] if new_suggestions else "General"
+    )
 
     return {
         "target_month": m,
@@ -464,6 +707,9 @@ def compute_seasonal_store_forecast(
             "total_capital_needed": round(total_capital, 2),
             "peak_category": peak_cat,
             "products_needed": sum(1 for r in ranked if r["expected_units"] > 0),
+            "existing_count": len(ranked),
+            "new_suggestion_count": len(new_suggestions),
         },
-        "products": ranked,
+        "products": combined,
+        "new_suggestions": new_suggestions,
     }
