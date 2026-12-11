@@ -426,7 +426,7 @@
           body: payload,
         });
         const idx = products.findIndex((p) => p.id === editingId);
-        if (idx !== -1 && res.product) products[idx] = res.product;
+        if (idx !== -1 && res.product) products[idx] = { ...products[idx], ...res.product };
         toast("Product updated.", "success");
       } else {
         const res = await api("/api/products", { method: "POST", body: payload });
@@ -547,7 +547,7 @@
         body,
       });
       const idx = products.findIndex((p) => p.id === restockingProduct.id);
-      if (idx !== -1 && res.product) products[idx] = res.product;
+      if (idx !== -1 && res.product) products[idx] = { ...products[idx], ...res.product };
       toast(
         stockMode === "out"
           ? `Deducted ${qty} unit(s) from ${restockingProduct.name}.`
@@ -571,7 +571,7 @@
       body: { is_active: isActive },
     });
     const idx = products.findIndex((p) => p.id === productId);
-    if (idx !== -1 && res.product) products[idx] = res.product;
+    if (idx !== -1 && res.product) products[idx] = { ...products[idx], ...res.product };
     renderInventory();
     markLogsChanged();
   }

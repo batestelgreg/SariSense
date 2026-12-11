@@ -774,31 +774,17 @@ def change_password():
 
 
 # Product management endpoints.
-@app.get("/api/products")
-@require_auth
-def list_products():
-    include_inactive = request.args.get("include_inactive", "").lower() in ("1", "true", "yes")
-    active_filter = "" if include_inactive else "and is_active = true"
-    exp_sel = "expiration_date" if _has_expiration_column() else "null::date as expiration_date"
-    with db_cursor() as cur:
-        cur.execute(
-            f"""
-            select id, name, category, cost_price, sell_price, stock,
-                   lead_time_days, {exp_sel}, is_active, created_at
-            from products
-            where store_id = %s {active_filter}
-            order by is_active desc, name
-            """,
-            (g.store_id,),
-        )
-        products = cur.fetchall()
-    promos = _fetch_store_promotions(g.store_id, include_recent=False)
+def _decorate_products_metadata(store_id: str, products: list[dict]) -> list[dict]:
+    """Attach active promotion pricing and recomputed 30-day FSN analytics to product dicts."""
+    if not products:
+        return products
+    promos = _fetch_store_promotions(store_id, include_recent=False)
     active_disc = {
         str(pr["primary_product_id"]): pr
         for pr in promos
         if pr.get("promo_type") == "discount"
     }
-    fsn_by_id = (_fsn_cached(g.store_id).get("fsn") or {}).get("by_id") or {}
+    fsn_by_id = (_fsn_cached(store_id).get("fsn") or {}).get("by_id") or {}
     for p in products:
         pid_str = str(p["id"])
         disc = active_disc.get(pid_str)
@@ -829,6 +815,28 @@ def list_products():
             p["days_on_hand"] = None
             p["trend_pct"] = 0.0
             p["is_declining"] = False
+    return products
+
+
+@app.get("/api/products")
+@require_auth
+def list_products():
+    include_inactive = request.args.get("include_inactive", "").lower() in ("1", "true", "yes")
+    active_filter = "" if include_inactive else "and is_active = true"
+    exp_sel = "expiration_date" if _has_expiration_column() else "null::date as expiration_date"
+    with db_cursor() as cur:
+        cur.execute(
+            f"""
+            select id, name, category, cost_price, sell_price, stock,
+                   lead_time_days, {exp_sel}, is_active, created_at
+            from products
+            where store_id = %s {active_filter}
+            order by is_active desc, name
+            """,
+            (g.store_id,),
+        )
+        products = cur.fetchall()
+    _decorate_products_metadata(g.store_id, products)
     return ok({"products": products})
 
 
@@ -900,6 +908,7 @@ def create_product():
         )
 
     _invalidate_store_caches(g.store_id)
+    _decorate_products_metadata(g.store_id, [product])
     return ok({"product": product}), 201
 
 
@@ -1082,6 +1091,7 @@ def update_product(product_id):
                 )
 
     _invalidate_store_caches(g.store_id)
+    _decorate_products_metadata(g.store_id, [product])
     return ok({"updated": True, "product": product})
 
 
