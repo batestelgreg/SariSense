@@ -1328,3 +1328,100 @@ a { text-decoration: none; }
   cursor: pointer;
 }
 .chat-sugg-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+/* Store language switcher pill in page-head */
+.ss-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid var(--line);
+}
+.ss-lang-pill {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.1;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.ss-lang-pill:hover { color: var(--navy); }
+.ss-lang-pill.active {
+  background: #fff;
+  color: var(--navy);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .12);
+}
+
+/* Subtle (i) tooltip icon for technical ML details */
+.ss-info-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.ss-info-tip:hover,
+.ss-info-tip:focus {
+  background: var(--navy);
+  color: #fff;
+  outline: none;
+}
+.ss-info-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 270px;
+  white-space: normal;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.38;
+  padding: 7px 10px;
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .25);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .15s ease;
+  z-index: 60;
+  text-align: left;
+}
+.ss-info-tip:hover::after,
+.ss-info-tip:focus::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 1-sentence plain-language takeaway above charts */
+.chart-headline {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 2px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.chart-headline.is-decline { color: #b91c1c; }
+.chart-headline.is-growth { color: #15803d; }

@@ -206,7 +206,13 @@ const escapeHtml = (s) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
   );
 
-/* Shared FSN velocity badge, sales trend indicator, and decline-recovery panel builders. */
+/* Shared FSN velocity badge, sales trend indicator, (i) technical tooltip, and decline-recovery panel builders. */
+function infoTipHtml(text) {
+  if (!text) return "";
+  const safe = escapeHtml(text);
+  return `<span class="ss-info-tip" tabindex="0" role="note" aria-label="Technical formula" data-tip="${safe}" title="${safe}">i</span>`;
+}
+
 function fsnBadgeHtml(fsn, label) {
   const key = fsn || "non_moving";
   const lang = typeof window.storeLang === "function" ? window.storeLang() : "en";
@@ -240,14 +246,14 @@ function fsnBadgeHtml(fsn, label) {
 
 function trendBadgeHtml(pct) {
   const val = Number(pct || 0);
-  const abs = Math.abs(val).toFixed(0);
+  const abs = Math.round(Math.abs(val));
   const lang = typeof window.storeLang === "function" ? window.storeLang() : "en";
   const _tl = typeof window.t === "function" ? window.t : ((k, v) => `${k} ${v?.n ?? ""}%`);
-  if (val <= -10) {
+  if (val <= -5 && abs >= 5) {
     const tip = lang === "ceb" ? `Niubos og ${abs}% ang halin sa miaging 2 ka semana.` : lang === "tl" ? `Bumaba ng ${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales dropped ${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
     return `<span class="trend-down" title="${escapeHtml(tip)}">&#9660; ${escapeHtml(_tl("trend_down", { n: abs }))}</span>`;
   }
-  if (val >= 5) {
+  if (val >= 5 && abs >= 5) {
     const tip = lang === "ceb" ? `Nisaka og ${abs}% ang halin sa miaging 2 ka semana.` : lang === "tl" ? `Tumaas ng ${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales went up ${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
     return `<span class="trend-up" title="${escapeHtml(tip)}">&#9650; ${escapeHtml(_tl("trend_up", { n: abs }))}</span>`;
   }
@@ -289,13 +295,16 @@ function buildFsnLegendHtml(fsn) {
   const params = fsn.parameters || [];
   const rows = params
     .map((p) =>
-      `<div style="margin-bottom:4px">${fsnBadgeHtml(p.key, p.tier)} <span>${escapeHtml(desc[p.key] || p.meaning)}</span></div>`
+      `<div style="margin-bottom:4px">${fsnBadgeHtml(p.key, p.tier)} <span>${escapeHtml(desc[p.key] || p.meaning)}</span>${infoTipHtml(p.rule || "")}</div>`
     )
     .join("");
+  const formulaNote = infoTipHtml(
+    `FSN Classification (30-day rolling window, store median ~${med}/day): Fast (STR >= 50% or DOH <= 10d or >= 1.25x median); Normal (STR 20-49%, DOH 11-30d); Slow (STR < 20% or DOH > 30d); Non-Moving (0 sold in 30d).`
+  );
   return (
     `<div class="fsn-legend-box">` +
       `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">` +
-        `<strong>${escapeHtml(desc.title || "")}</strong>` +
+        `<strong>${escapeHtml(desc.title || "")} ${formulaNote}</strong>` +
         `<div class="d-flex gap-1 flex-wrap">` +
           `<span class="badge-x bg-fsn-fast">${escapeHtml(desc.badges[0])}</span>` +
           `<span class="badge-x bg-fsn-normal">${escapeHtml(desc.badges[1])}</span>` +
@@ -317,21 +326,21 @@ function buildRecoveryHtml(recovery) {
   const promos = recovery.clearance_promos || [];
   const declining = recovery.declining_items || [];
   const tied = Number(recovery.tied_up_capital || 0);
-  const pctAbs = Math.abs(Number(trend.rev_change_pct || 0)).toFixed(0);
+  const pctAbs = Math.round(Math.abs(Number(trend.rev_change_pct || 0)));
 
-  const statusHtml = isDecline
+  const statusHtml = isDecline && pctAbs >= 5
     ? `<span class="badge-x bg-critical">${lang === "ceb" ? `Niubos ${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Bumaba ${pctAbs}% vs. Nakaraang Linggo` : `Sales Dropped ${pctAbs}% vs. Last Week`}</span>`
-    : trend.status === "growing"
+    : trend.status === "growing" && pctAbs >= 5
       ? `<span class="badge-x bg-low">${lang === "ceb" ? `Nisaka +${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Tumaas +${pctAbs}% vs. Nakaraang Linggo` : `Sales Up +${pctAbs}% vs. Last Week`}</span>`
       : `<span class="badge-x bg-info-x">${lang === "ceb" ? "Pareho ra ang Halin Matag Semana" : lang === "tl" ? "Matatag ang Benta Linggo-linggo" : "Steady Weekly Sales"}</span>`;
 
   const bundleList = bundles.length
     ? bundles.map((b) =>
         lang === "ceb"
-          ? `<li>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Ibaligya og <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(daginot ${peso(b.savings)}, ginansya ${peso(b.bundle_profit)})</span></li>`
+          ? `<li>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong>${b.push_label ? ` <span class="hint">(${escapeHtml(b.push_label)})</span>` : ""} + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Ibaligya og <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(daginot ${peso(b.savings)}, ginansya ${peso(b.bundle_profit)})</span></li>`
           : lang === "tl"
-            ? `<li>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Ibenta nang <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(tipid ${peso(b.savings)}, kita ${peso(b.bundle_profit)})</span></li>`
-            : `<li>Pair <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Sell combo for <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(save ${peso(b.savings)}, earn ${peso(b.bundle_profit)})</span></li>`
+            ? `<li>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong>${b.push_label ? ` <span class="hint">(${escapeHtml(b.push_label)})</span>` : ""} + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Ibenta nang <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(tipid ${peso(b.savings)}, kita ${peso(b.bundle_profit)})</span></li>`
+            : `<li>Pair <strong>${escapeHtml(b.slow_product)}</strong>${b.push_label ? ` <span class="hint">(${escapeHtml(b.push_label)})</span>` : ""} + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Sell combo for <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(save ${peso(b.savings)}, earn ${peso(b.bundle_profit)})</span></li>`
       ).join("")
     : `<li>${lang === "ceb" ? "Walay combo nga kinahanglan karon — maayo ang dagan sa mga paninda." : lang === "tl" ? "Hindi kailangan ng combo ngayon — maayos ang benta ng mga paninda." : "No combo bundles needed right now — your products are selling steadily."}</li>`;
 
@@ -355,10 +364,13 @@ function buildRecoveryHtml(recovery) {
     ? `Mga pamaagi aron makabawi ang hinay nga halin — <strong>${peso(tied)}</strong> ang puhunan nga natanggong sa hinay nga stocks.`
     : lang === "tl"
       ? `Mga paraan para makabawi sa mabagal na benta — <strong>${peso(tied)}</strong> ang puhunang naka-tengga sa mabagal na stock.`
-      : `Practical tips to recover slow sales — <strong>${peso(tied)}</strong> in cash is currently tied up in slow or unsold stocks.`;
+      : `Practical tips to recover slow sales — <strong>${peso(tied)}</strong> in cash is currently tied up in slow, overstocked, or expiring items.`;
   const b1 = lang === "ceb" ? "Mga Produkto nga Niubos" : lang === "tl" ? "Mga Produktong Bumababa" : "Items Slowing Down";
-  const b1Tip = lang === "ceb" ? "Tip: Ayaw una palit og dugang niini — ibalhin ang puhunan sa kusog mahalin." : lang === "tl" ? "Tip: Huwag munang bumili nito — ilaan ang puhunan sa mabilis mabenta." : "Tip: Pause buying more of these first, and use your cash on fast-selling items.";
-  const b2 = lang === "ceb" ? "Sugyot nga Combo Promos (Kusog + Hinay)" : lang === "tl" ? "Mungkahing Combo Promos (Mabilis + Mabagal)" : "Suggested Combo Promos (Fast + Slow)";
+  const b1Tip = lang === "ceb" ? "Tip: Huwata usa mahurot o i-combo usa una mopalit pag-usab og sobra o hinay mahalin." : lang === "tl" ? "Tip: I-combo o bawasan muna ang labis/mabagal na stock bago umorder ulit." : "Tip: Pause buying slow or overstocked items first (fast staples with low stock are still in Smart Restock).";
+  const isMoveMode = recovery.combo_mode === "move_overstocked_expiring";
+  const b2 = isMoveMode
+    ? (lang === "ceb" ? "Ibaligya Dayon ang Sobra / Hapit Ma-expire" : lang === "tl" ? "Pabilisin ang Labis / Malapit Ma-expire na Stock" : "Move Overstocked / Expiring Items Faster")
+    : (lang === "ceb" ? "Sugyot nga Combo Promos (Kusog + Hinay)" : lang === "tl" ? "Mungkahing Combo Promos (Mabilis + Mabagal)" : "Suggested Combo Promos (Fast + Slow)");
   const b3 = lang === "ceb" ? "Luwas nga Discount Ideas (May Ginansya)" : lang === "tl" ? "Ligtas na Discount Ideas (May Kita Pa Rin)" : "Safe Discount Ideas (Still Profitable)";
 
   return (
@@ -1163,6 +1175,61 @@ function refreshProfileChrome() {
   document.querySelectorAll("[data-store-lang]").forEach((el) => {
     el.textContent = LANG_LABELS[store.language] || "English";
   });
+  const activeLang = (store.language || "en").toLowerCase();
+  document.querySelectorAll(".ss-lang-pill[data-lang]").forEach((btn) => {
+    const isAct = btn.dataset.lang === activeLang;
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-pressed", String(isAct));
+  });
+}
+
+function mountLangSwitcher(main) {
+  if (!main || main.querySelector(".ss-lang-switch")) return;
+  const head = main.querySelector(".page-head");
+  if (!head) return;
+
+  const box = document.createElement("div");
+  box.className = "ss-lang-switch";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Store language");
+  box.innerHTML =
+    `<button type="button" class="ss-lang-pill" data-lang="en" title="Simple English">EN</button>` +
+    `<button type="button" class="ss-lang-pill" data-lang="tl" title="Tagalog">TL</button>` +
+    `<button type="button" class="ss-lang-pill" data-lang="ceb" title="Cebuano / Bisaya">CEB</button>`;
+
+  const children = Array.from(head.children);
+  const existingAction = children.length > 1 ? children[children.length - 1] : null;
+  if (existingAction && existingAction.classList.contains("d-flex")) {
+    existingAction.prepend(box);
+  } else if (existingAction && existingAction.tagName !== "DIV") {
+    const wrap = document.createElement("div");
+    wrap.className = "d-flex align-items-center gap-2 flex-wrap";
+    head.replaceChild(wrap, existingAction);
+    wrap.appendChild(box);
+    wrap.appendChild(existingAction);
+  } else {
+    head.appendChild(box);
+  }
+
+  box.addEventListener("click", (e) => {
+    const btn = e.target.closest(".ss-lang-pill[data-lang]");
+    if (!btn) return;
+    const nextLang = btn.dataset.lang;
+    const cur = Store.get() || {};
+    if ((cur.language || "en").toLowerCase() === nextLang) return;
+    Store.set({ ...cur, language: nextLang });
+    refreshProfileChrome();
+    if (typeof window.applyI18n === "function") window.applyI18n();
+    window.dispatchEvent(new CustomEvent("sarisen:langchange", { detail: { language: nextLang } }));
+    api("/api/me", { method: "PATCH", body: { language: nextLang } })
+      .then((res) => {
+        if (res && res.store) {
+          Store.set(res.store);
+          refreshProfileChrome();
+        }
+      })
+      .catch(() => {});
+  });
 }
 
 const ALERT_BADGE_KEY = "sarisen_alert_badge";
@@ -1371,6 +1438,7 @@ function paintChrome() {
   }
 
   refreshProfileChrome();
+  mountLangSwitcher(main);
   if (typeof window.applyI18n === "function") window.applyI18n();
   syncStoreInBackground();
   syncAlertBadge();

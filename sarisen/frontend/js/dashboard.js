@@ -81,25 +81,30 @@
 
   function renderKpis(d, restockSummary) {
     const lang = storeLang();
+    const tx = Math.max(0, Math.round(Number(d.today.transactions || 0)));
     $("kpiRevenue").textContent = peso(d.today.revenue);
     $("kpiRevenueFoot").textContent =
       lang === "ceb"
-        ? `${Math.round(d.today.transactions)} ka halin karon`
+        ? `${tx} ka halin karon`
         : lang === "tl"
-          ? `${Math.round(d.today.transactions)} transaksyon ngayon`
-          : `${Math.round(d.today.transactions)} transaction(s) today`;
+          ? `${tx} transaksyon ngayon`
+          : `${tx} ${tx === 1 ? "transaction" : "transactions"} today`;
 
-    $("kpiUnits").textContent = Math.round(d.today.units);
+    $("kpiUnits").textContent = fmtWhole(d.today.units);
     $("kpiUnitsFoot").textContent =
-      lang === "ceb" ? "piraso nahalin karon" : lang === "tl" ? "piraso nabenta ngayon" : "items sold today";
+      lang === "ceb"
+        ? "buok nahalin karon"
+        : lang === "tl"
+          ? "piraso nabenta ngayon"
+          : `${Math.round(Number(d.today.units || 0)) === 1 ? "item" : "items"} sold today`;
 
     $("kpiWeek").textContent = pesoShort(d.week.revenue);
     $("kpiWeekFoot").textContent =
       lang === "ceb"
-        ? `${Math.round(d.week.units)} pcs sa miaging 7 ka adlaw`
+        ? `${fmtUnits(d.week.units)} sa miaging 7 ka adlaw`
         : lang === "tl"
-          ? `${Math.round(d.week.units)} pcs sa nakaraang 7 araw`
-          : `${Math.round(d.week.units)} items in the last 7 days`;
+          ? `${fmtUnits(d.week.units)} sa nakaraang 7 araw`
+          : `${fmtItems(d.week.units)} in the last 7 days`;
 
     renderRestockKpi(restockSummary || d.restock);
   }
@@ -110,16 +115,38 @@
     if (!ctx) return;
     const lang = storeLang();
     const labels = trend.map((t) => prettyDate(t.date));
-    const units = trend.map((t) => Math.round(t.units));
+    const units = trend.map((t) => Math.max(0, Math.round(t.units)));
     const revenue = trend.map((t) => t.revenue);
 
     const status = trendState?.status || "stable";
     const pct = Number(trendState?.rev_change_pct || 0);
-    const absPct = Math.abs(pct).toFixed(0);
-    const isDecline = status === "declining";
-    const isGrowth = status === "growing";
+    const absPct = Math.round(Math.abs(pct));
+    const isDecline = status === "declining" && pct <= -5 && absPct >= 5;
+    const isGrowth = status === "growing" && pct >= 5 && absPct >= 5;
     const primaryColor = isDecline ? "#dc2626" : "#0e9f9f";
     const primaryFill = isDecline ? "rgba(220,38,38,.14)" : "rgba(14,159,159,.12)";
+
+    const headEl = $("trendHeadline");
+    if (headEl) {
+      headEl.className = `chart-headline${isDecline ? " is-decline" : isGrowth ? " is-growth" : ""}`;
+      headEl.textContent = isDecline
+        ? (lang === "ceb"
+            ? `Niubos og ${absPct}% ang halin ning semanaha — tan-awa ang Plano sa Pagbawi ug i-combo ang hinay mahalin.`
+            : lang === "tl"
+              ? `Bumaba ng ${absPct}% ang benta ngayong linggo — tingnan ang Plano sa Pagbawi at i-combo ang mabagal na stock.`
+              : `Sales dipped ${absPct}% this week — focus budget on fast-movers and bundle slow or expiring stock below.`)
+        : isGrowth
+          ? (lang === "ceb"
+              ? `Maayong balita: Nisaka og +${absPct}% ang imong halin — siguroha nga puno ang kusog mahalin.`
+              : lang === "tl"
+                ? `Magandang balita: Tumaas ng +${absPct}% ang benta — siguraduhing may stock ang mabilis mabenta.`
+                : `Great job: Sales grew +${absPct}% this week — keep your top daily staples well stocked.`)
+          : (lang === "ceb"
+              ? "Pareho ra ang halin matag adlaw — i-check lang ang hapit mahurot sa listahan."
+              : lang === "tl"
+                ? "Matatag ang benta araw-araw — i-check lang ang paubos na stock sa ibaba."
+                : "Store sales are steady — check the Smart Restock list below for any items running low.");
+    }
 
     const badge = $("trendBadge");
     if (badge) {
@@ -306,15 +333,23 @@
 
     body.innerHTML = items
       .map((i) => {
-        const daysText = fmtDaysWhole(i.days_until_stockout);
+        const qty = Math.max(0, Math.round(Number(i.suggested_quantity || 0)));
+        const daysText = fmtRunway(i.days_until_stockout);
+        const qtyHtml = qty === 0
+          ? `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`
+          : `<strong>+${fmtWhole(qty)}</strong>${
+              i.restock_action === "restock_carefully"
+                ? infoTipHtml("Restock Carefully: order slightly scaled back due to recent slower movement.")
+                : ""
+            }`;
         return `
         <tr class="row-link" data-forecast-id="${escapeHtml(i.product_id)}" title="View demand forecast chart">
           <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "")}</div></td>
-          <td class="num text-end">${Math.round(i.stock)}</td>
-          <td class="num text-end">${Math.round(i.predicted_demand)}</td>
+          <td class="num text-end">${fmtWhole(i.stock)}</td>
+          <td class="num text-end">${fmtWhole(i.predicted_demand)}</td>
           <td class="num text-end">${escapeHtml(daysText)}</td>
           <td class="text-center"><span class="badge-x bg-${i.urgency}">${escapeHtml(urgencyLocalized(i.urgency))}</span></td>
-          <td class="num text-end"><strong>${Math.round(i.suggested_quantity)}</strong></td>
+          <td class="num text-end">${qtyHtml}</td>
           <td class="num text-end">${peso(i.capital_needed)}</td>
         </tr>`;
       })
@@ -332,13 +367,13 @@
       return;
     }
     const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
-    el.textContent =
+    const label =
       lang === "ceb"
         ? `Mga ~${acc}% tukma ang tagna`
         : lang === "tl"
           ? `Tinatayang ~${acc}% tama ang hula`
           : `Est. ~${acc}% accuracy`;
-    el.title = `Trained model: ${model.model} (MAPE ${model.mape}%)`;
+    el.innerHTML = `${escapeHtml(label)}${infoTipHtml(`ML Model: ${model.model} · Avg error (MAPE): ${model.mape}%`)}`;
   }
 
   /* Handle quick AI assistant chat interactions. */
@@ -376,8 +411,8 @@
     setQuickChatBusy(true);
     try {
       const body = quickSessionId
-        ? { question, session_id: quickSessionId }
-        : { question, save: true };
+        ? { question, language: storeLang(), session_id: quickSessionId }
+        : { question, language: storeLang(), save: true };
       const res = await api("/api/assistant", { method: "POST", body });
       typing.remove();
       bubble(res.answer, "bot");
@@ -513,5 +548,6 @@
     toast(`Exported ${items.length} product(s) to CSV.`, "success");
   });
 
+  window.addEventListener("sarisen:langchange", () => load(false));
   load();
 })();

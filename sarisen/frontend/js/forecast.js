@@ -242,13 +242,13 @@
       ovBadge.innerHTML = trendBadgeHtml(trend.rev_change_pct);
     }
 
-    $("ovUnits").textContent = `${Math.round(Number(sum.total_expected_units || 0)).toLocaleString()} ${t("pcs")}`;
+    $("ovUnits").textContent = fmtUnits(sum.total_expected_units || 0);
     $("ovUnitsFoot").textContent =
       lang === "ceb"
-        ? `30 ka adlaw nga tagna · ${sum.products_needed || 0} ka produkto + ${sum.new_suggestion_count || 0} bag-ong sugyot`
+        ? `30 ka adlaw para sa ${occ.month_name || "Sunod Buwan"} · ${fmtItems(sum.products_needed || 0)} + ${Math.round(sum.new_suggestion_count || 0)} sugyot (Chart: ${horizon}d)`
         : lang === "tl"
-          ? `30 araw na pagtataya · ${sum.products_needed || 0} produkto + ${sum.new_suggestion_count || 0} bagong mungkahi`
-          : `30-day outlook · ${sum.products_needed || 0} active item(s) + ${sum.new_suggestion_count || 0} new idea(s)`;
+          ? `30 araw para sa ${occ.month_name || "Susunod na Buwan"} · ${fmtItems(sum.products_needed || 0)} + ${Math.round(sum.new_suggestion_count || 0)} mungkahi (Chart: ${horizon}d)`
+          : `${occ.month_name || "Monthly"} 30-day projection · ${fmtItems(sum.products_needed || 0)} + ${Math.round(sum.new_suggestion_count || 0)} new (Chart: ${horizon}d)`;
 
     $("ovRevenue").textContent = peso(sum.total_expected_revenue || 0);
     $("ovRevenueFoot").textContent =
@@ -297,12 +297,29 @@
     const upperData = padPrefix(forecast.map((f) => Number(f.upper_units || 0)));
     const lowerData = padPrefix(forecast.map((f) => Number(f.lower_units || 0)));
 
-    const isDeclining = trend.status === "declining";
+    const lang = storeLang();
+    const isDeclining = trend.status === "declining" && Number(trend.rev_change_pct || 0) <= -5;
+    const absTrendPct = Math.round(Math.abs(Number(trend.rev_change_pct || 0)));
+    const ovHead = $("overviewHeadline");
+    if (ovHead) {
+      ovHead.className = `chart-headline${isDeclining ? " is-decline" : trend.status === "growing" && absTrendPct >= 5 ? " is-growth" : ""}`;
+      ovHead.textContent = isDeclining
+        ? (lang === "ceb"
+            ? `Niubos og ${absTrendPct}% ang halin ning semanaha — unaha pagpuno ang kusog mahalin para sa ${occ.occasion_name || occ.month_name || "sunod buwan"} (${horizon}d chart).`
+            : lang === "tl"
+              ? `Bumaba ng ${absTrendPct}% ang benta kamakailan — unahin ang mabilis mabenta para sa ${occ.occasion_name || occ.month_name || "susunod na buwan"} (${horizon}d chart).`
+              : `Sales dipped ${absTrendPct}% recently — prioritize stocking ${occ.occasion_name || occ.month_name || "upcoming"} essentials over the next ${horizon} days.`)
+        : (lang === "ceb"
+            ? `Gilauman ang kusog nga halin sa ${occ.occasion_name || occ.month_name || "sunod buwan"} (${horizon} ka adlaw nga giya sa ubos).`
+            : lang === "tl"
+              ? `Inaasahang lakas ng benta para sa ${occ.occasion_name || occ.month_name || "susunod na buwan"} (${horizon} araw na hula sa ibaba).`
+              : `Expected store demand for the next ${horizon} days heading into ${occ.occasion_name || occ.month_name || "next month"}.`);
+    }
+
     const fcColor = isDeclining ? "#dc2626" : "#0e9f9f";
     const bandBg = isDeclining ? "rgba(220,38,38,.12)" : "rgba(14,159,159,.14)";
     const bandBorder = isDeclining ? "rgba(220,38,38,.24)" : "rgba(14,159,159,.22)";
 
-    const lang = storeLang();
     const lblHigh = lang === "ceb" ? "Posibleng Taas nga Halin" : lang === "tl" ? "Posibleng Mataas na Benta" : "Possible Busy-Day High";
     const lblPast = lang === "ceb" ? "Miaging Halin sa Tindahan (30d)" : lang === "tl" ? "Nakaraang Benta ng Tindahan (30d)" : "Past Store Sales (30d)";
     const lblExp = lang === "ceb" ? `Gilauman nga Halin (${horizon} ka adlaw)` : lang === "tl" ? `Inaasahang Benta (${horizon} araw)` : `Expected Store Sales (${horizon}d)`;
@@ -447,12 +464,12 @@
         const starterLbl = lang === "ceb" ? "Sugod" : lang === "tl" ? "Simula" : "Starter";
         const stockCell = isNew
           ? `<span class="badge-x" style="background:#f1f5f9;color:#475569">${notInTxt}</span>`
-          : `<span style="${item.stock === 0 ? "color:#b91c1c;font-weight:700" : item.suggested_order > 0 ? "color:#b45309;font-weight:600" : ""}">${Math.round(item.stock)}</span>`;
+          : `<span style="${item.stock === 0 ? "color:#b91c1c;font-weight:700" : item.suggested_order > 0 ? "color:#b45309;font-weight:600" : ""}">${fmtWhole(item.stock)}</span>`;
         const orderCell = isNew
-          ? `<span class="badge-x bg-info-x">${starterLbl}: ${Math.round(item.suggested_order)}</span>`
+          ? `<span class="badge-x bg-info-x">${starterLbl}: ${fmtWhole(item.suggested_order)}</span>`
           : item.suggested_order > 0
-            ? `<span class="badge-x bg-high">+${Math.round(item.suggested_order)}</span>`
-            : `<span style="color:var(--muted)">OK</span>`;
+            ? `<span class="badge-x bg-high">+${fmtWhole(item.suggested_order)}</span>`
+            : `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`;
         const actionCell = isNew
           ? `<button type="button" class="btn-x btn-accent-x btn-xs-x" data-sugg-idx="${idx}" title="${escapeHtml(t("fc_add_btn"))}"><i class="bi bi-plus-lg"></i> ${escapeHtml(t("fc_add_btn"))}</button>`
           : `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-view-pid="${escapeHtml(item.product_id)}">${escapeHtml(t("fc_inspect_btn"))}</button>`;
@@ -542,39 +559,43 @@
         : lang === "tl"
           ? `${product.name} — ${horizon} araw na hula sa benta`
           : `${product.name} — ${horizon}-day demand forecast`;
+    const fsnKey = data.fsn?.fsn || product.fsn;
+    const fsnLbl = data.fsn?.fsn_label || product.fsn_label;
     const fsnEl = $("prodFsnBadge");
-    if (fsnEl) fsnEl.innerHTML = fsnBadgeHtml(product.fsn, product.fsn_label);
+    if (fsnEl) fsnEl.innerHTML = fsnBadgeHtml(fsnKey, fsnLbl);
     const trEl = $("prodTrendBadge");
-    if (trEl) trEl.innerHTML = trendBadgeHtml(product.trend_pct);
+    if (trEl) trEl.innerHTML = trendBadgeHtml(data.fsn?.trend_pct ?? product.trend_pct);
 
     if (model?.loaded) {
       const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
-      $("modelInfo").textContent =
-        lang === "ceb" ? `Mga ~${acc}% tukma` : lang === "tl" ? `Tinatayang ~${acc}% tama` : `Est. ~${acc}% accuracy`;
-      $("modelInfo").title = `${model.model} · MAPE ${model.mape}%`;
+      const mLabel = lang === "ceb" ? `Mga ~${acc}% tukma` : lang === "tl" ? `Tinatayang ~${acc}% tama` : `Est. ~${acc}% accuracy`;
+      $("modelInfo").innerHTML = `${escapeHtml(mLabel)}${infoTipHtml(`ML Model: ${model.model} · Avg error (MAPE): ${model.mape}%`)}`;
     } else {
       $("modelInfo").textContent = lang === "ceb" ? "Simple nga banabana" : lang === "tl" ? "Simpleng pagtataya" : "Simple average mode";
     }
 
     // KPIs (days & quantities rounded to whole numbers; peso keeps decimals)
     const avgRounded = Math.round(Number(restock.avg_daily || 0));
-    $("kpiDemand").textContent = `${Math.round(total_predicted)} ${t("pcs")}`;
+    $("kpiDemand").textContent = fmtUnits(total_predicted);
     $("kpiDemandFoot").textContent =
       lang === "ceb"
-        ? `~${avgRounded} pcs/adlaw · sunod ${horizon} ka adlaw`
+        ? `~${avgRounded} buok/adlaw · sunod ${horizon} ka adlaw`
         : lang === "tl"
-          ? `~${avgRounded} pcs/araw · susunod na ${horizon} araw`
+          ? `~${avgRounded} piraso/araw · susunod na ${horizon} araw`
           : `~${avgRounded} / day avg · next ${horizon} days`;
 
-    $("kpiStock").textContent = `${Math.round(product.stock)} ${t("pcs")}`;
+    $("kpiStock").textContent = fmtUnits(product.stock);
     $("kpiStockFoot").textContent = `${product.category || "General"} · ${fmtDaysWhole(product.lead_time_days)} lead`;
 
-    $("kpiSuggested").textContent = `${Math.round(restock.suggested_quantity)} ${t("pcs")}`;
+    const buyQty = Math.max(0, Math.round(Number(restock.suggested_quantity || 0)));
+    $("kpiSuggested").innerHTML = buyQty === 0
+      ? `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`
+      : fmtUnits(buyQty);
     $("kpiSuggestedFoot").textContent =
       `${lang === "ceb" ? "Puhunan:" : lang === "tl" ? "Puhunan:" : "Capital needed:"} ${peso(restock.capital_needed)}`;
 
     const runway = restock.days_until_stockout;
-    $("kpiRunway").textContent = fmtDaysWhole(runway);
+    $("kpiRunway").textContent = fmtRunway(runway);
     const statusTxt =
       restock.urgency === "critical"
         ? (lang === "ceb" ? "Palit dayon" : lang === "tl" ? "Bilhin agad" : "Order immediately")
@@ -583,6 +604,29 @@
           : (lang === "ceb" ? "Sakto pa ang stock" : lang === "tl" ? "Maayos pa ang stock" : "Stock looks healthy");
     $("kpiRunwayFoot").innerHTML =
       `<span class="badge-x bg-${escapeHtml(restock.urgency)}">${escapeHtml(urgencyLocalized(restock.urgency))}</span> ${escapeHtml(statusTxt)}`;
+
+    const prodHead = $("prodHeadline");
+    if (prodHead) {
+      const pDecline = Boolean(product.is_declining) || Number(product.trend_pct || 0) <= -5;
+      prodHead.className = `chart-headline${pDecline ? " is-decline" : ""}`;
+      prodHead.textContent = pDecline
+        ? (lang === "ceb"
+            ? `Hinay ang halin sa ${product.name} karon — bantayi ang stock ug ayaw palabig order sa sunod ${horizon} ka adlaw.`
+            : lang === "tl"
+              ? `Humina ang benta ng ${product.name} kamakailan — mag-ingat sa pag-order sa susunod na ${horizon} araw.`
+              : `${product.name} slowed down recently — order only what you need for the next ${horizon} days.`)
+        : buyQty > 0
+          ? (lang === "ceb"
+              ? `Gilauman nga mahalin ang ${fmtUnits(total_predicted)} sa sunod ${horizon} ka adlaw — palit og +${buyQty} aron dili mahutdan.`
+              : lang === "tl"
+                ? `Inaasahang mabebenta ang ${fmtUnits(total_predicted)} sa susunod na ${horizon} araw — magdagdag ng +${buyQty}.`
+                : `Expect about ${fmtUnits(total_predicted)} to sell over the next ${horizon} days — plan to buy +${buyQty}.`)
+          : (lang === "ceb"
+              ? `Sakto ang imong stock sa ${product.name} para sa sunod ${horizon} ka adlaw.`
+              : lang === "tl"
+                ? `Sapat pa ang stock ng ${product.name} para sa susunod na ${horizon} araw.`
+                : `Your current stock covers expected ${product.name} sales for the next ${horizon} days.`);
+    }
 
     renderChart(history, forecast, product, restock);
     renderTable(forecast, Number(product.sell_price || 0));
@@ -914,9 +958,9 @@
         x.category || "General",
         x.fsn_label || x.fsn,
         x.in_inventory === false ? "Not in store" : x.stock,
-        x.expected_units,
+        Math.round(Number(x.expected_units || 0)),
         Number(x.expected_revenue || 0).toFixed(2),
-        x.suggested_order,
+        Math.max(0, Math.round(Number(x.suggested_order || 0))),
         x.reason || "",
       ])
     );
@@ -952,10 +996,10 @@
         x.name,
         x.category || "General",
         x.fsn_label || x.fsn,
-        x.in_inventory === false ? "New" : x.stock,
-        Number(x.expected_units || 0).toFixed(1),
+        x.in_inventory === false ? "New" : Math.round(x.stock),
+        Math.round(Number(x.expected_units || 0)),
         peso(x.expected_revenue || 0),
-        x.suggested_order > 0 ? `+${x.suggested_order}` : "OK",
+        x.suggested_order > 0 ? `+${Math.round(x.suggested_order)}` : "Enough stock",
         x.reason || "",
       ]),
     });
@@ -1038,6 +1082,12 @@
   $("refreshBtn").addEventListener("click", () => {
     loadOverview(true);
     loadForecast(true);
+  });
+
+  window.addEventListener("sarisen:langchange", () => {
+    if (latestOverview) renderOverview(latestOverview);
+    const cached = cache.get(`${selectedId}:${horizon}`);
+    if (cached) render(cached);
   });
 
   init();

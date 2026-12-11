@@ -196,7 +196,7 @@
         const st = getExpirationStatus(p.expiration_date).state;
         return st === "expired" || st === "soon";
       }).length;
-      const parts = [inactiveCount ? `${activeCount} active · ${inactiveCount} inactive` : `${activeCount} active product${activeCount === 1 ? "" : "s"}`];
+      const parts = [inactiveCount ? `${fmtItems(activeCount)} · ${inactiveCount} inactive` : `${fmtItems(activeCount)} active`];
       if (expAlertCount) parts.push(`${expAlertCount} expiring/expired`);
       $("invCount").textContent = parts.join(" · ");
     }
@@ -801,6 +801,11 @@
   $("exportInvBtn")?.addEventListener("click", () => {
     if (activeView === "logs") exportLogs(false);
     else exportProducts(false);
+  });
+
+  window.addEventListener("sarisen:langchange", () => {
+    if (activeView === "logs") renderLogs();
+    else renderInventory();
   });
 
   loadProducts();
