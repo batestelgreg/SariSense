@@ -40,11 +40,11 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">Record Sales</h1>
-        <p class="page-sub">Tap a product, enter the quantity sold, and save.</p>
+        <h1 class="page-title" data-i18n="sales_title">Record Sales</h1>
+        <p class="page-sub" data-i18n="sales_sub">Tap a product, enter the quantity sold, and save.</p>
       </div>
       <a class="btn-x btn-ghost-x" href="inventory.html">
-        <i class="bi bi-box-seam"></i> Manage inventory
+        <i class="bi bi-box-seam"></i> <span data-i18n="sales_manage_inv">Manage inventory</span>
       </a>
     </div>
 
@@ -53,8 +53,8 @@
       <div class="col-lg-6">
         <div class="card-x">
           <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
-            <h2 class="mb-0">Today's sale <span class="hint">stock updates automatically</span></h2>
-            <input type="search" class="input-x" id="prodSearch" placeholder="Search product…"
+            <h2 class="mb-0"><span data-i18n="sales_today_title">Today's sale</span> <span class="hint" data-i18n="sales_today_hint">stock updates automatically</span></h2>
+            <input type="search" class="input-x" id="prodSearch" placeholder="Search product…" data-i18n-placeholder="sales_search_ph"
                    style="width:190px;padding:7px 11px;font-size:13.5px" />
           </div>
 
@@ -65,15 +65,15 @@
 
           <form id="saleForm" class="d-flex gap-2 align-items-end flex-wrap">
             <div class="flex-grow-1" style="min-width:180px">
-              <span class="label-x" id="selectedProductLbl">Selected product</span>
-              <div class="input-x" id="selectedName" aria-labelledby="selectedProductLbl" style="background:#f8fafc;color:#667085">Select a product</div>
+              <span class="label-x" id="selectedProductLbl" data-i18n="sales_sel_lbl">Selected product</span>
+              <div class="input-x" id="selectedName" aria-labelledby="selectedProductLbl" style="background:#f8fafc;color:#667085" data-i18n="sales_sel_none">Select a product</div>
             </div>
             <div style="width:110px">
-              <label class="label-x" for="sellQty">Quantity</label>
+              <label class="label-x" for="sellQty" data-i18n="sales_qty_lbl">Quantity</label>
               <input type="number" class="input-x" id="sellQty" value="1" min="1" step="1" />
             </div>
             <button class="btn-x btn-accent-x" id="sellBtn" type="submit">
-              <i class="bi bi-check2-circle"></i> Record sale
+              <i class="bi bi-check2-circle"></i> <span data-i18n="sales_btn">Record sale</span>
             </button>
           </form>
         </div>
@@ -83,25 +83,25 @@
       <div class="col-lg-6">
         <div class="card-x h-100">
           <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
-            <h2 class="mb-0">Sales history <span class="hint" id="histSummary">0 sales</span></h2>
+            <h2 class="mb-0"><span data-i18n="sales_hist_title">Sales history</span> <span class="hint" id="histSummary">0 sales</span></h2>
             <div class="d-flex align-items-center gap-1">
               <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="printSalesBtn" title="Print or save sales history as Bond Paper PDF">
-                <i class="bi bi-printer"></i> Print / PDF
+                <i class="bi bi-printer"></i> <span data-i18n="print_pdf">Print / PDF</span>
               </button>
               <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="exportSalesBtn" title="Export sales history to Excel CSV">
-                <i class="bi bi-filetype-csv"></i> CSV
+                <i class="bi bi-filetype-csv"></i> <span data-i18n="csv">CSV</span>
               </button>
             </div>
           </div>
 
           <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
             <div class="seg-group" role="group" aria-label="Sales history range">
-              <button type="button" class="seg-btn active" data-hist-days="7">7d</button>
-              <button type="button" class="seg-btn" data-hist-days="30">30d</button>
+              <button type="button" class="seg-btn active" data-hist-days="7" data-i18n="days_7">7d</button>
+              <button type="button" class="seg-btn" data-hist-days="30" data-i18n="days_30">30d</button>
               <button type="button" class="seg-btn" data-hist-days="90">90d</button>
-              <button type="button" class="seg-btn" data-hist-days="custom">Custom</button>
+              <button type="button" class="seg-btn" data-hist-days="custom" data-i18n="rep_custom">Custom</button>
             </div>
-            <input type="search" class="input-x" id="histSearch" placeholder="Filter product…"
+            <input type="search" class="input-x" id="histSearch" placeholder="Filter product…" data-i18n-placeholder="sales_filter_ph"
                    style="width:170px;padding:6px 10px;font-size:13px" />
           </div>
 
@@ -109,13 +109,13 @@
             <input type="date" class="input-x" id="histStart" aria-label="Start date" style="width:auto;padding:5px 9px;font-size:13px" />
             <span style="font-size:12px;color:var(--muted)">to</span>
             <input type="date" class="input-x" id="histEnd" aria-label="End date" style="width:auto;padding:5px 9px;font-size:13px" />
-            <button type="button" class="btn-x btn-primary-x btn-xs-x" id="applyRangeBtn">Apply</button>
+            <button type="button" class="btn-x btn-primary-x btn-xs-x" id="applyRangeBtn" data-i18n="apply">Apply</button>
           </div>
 
           <div class="table-responsive">
             <table class="table-x">
               <thead>
-                <tr><th>Date</th><th>Product</th><th class="text-end">Qty</th><th class="text-end">Amount</th><th class="text-end"></th></tr>
+                <tr><th data-i18n="sales_th_date">Date</th><th data-i18n="dash_th_product">Product</th><th class="text-end" data-i18n="sales_th_qty">Qty</th><th class="text-end" data-i18n="sales_th_amount">Amount</th><th class="text-end"></th></tr>
               </thead>
               <tbody id="recentBody">
                 <tr><td colspan="5"><div class="empty">Loading…</div></td></tr>
@@ -129,6 +129,7 @@
 </div>
 
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/sales.js"></script>
 </body>

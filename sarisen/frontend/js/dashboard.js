@@ -69,20 +69,37 @@
 
   /* Render KPI summary cards. */
   function renderRestockKpi(summary) {
+    const lang = storeLang();
     $("kpiCapital").textContent = pesoShort(summary.total_capital);
     $("kpiCapitalFoot").textContent =
-      `${summary.critical_count} critical · ${summary.high_count} high`;
+      lang === "ceb"
+        ? `${summary.critical_count} kritikal · ${summary.high_count} taas`
+        : lang === "tl"
+          ? `${summary.critical_count} kritikal · ${summary.high_count} mataas`
+          : `${summary.critical_count} critical · ${summary.high_count} high`;
   }
 
   function renderKpis(d, restockSummary) {
+    const lang = storeLang();
     $("kpiRevenue").textContent = peso(d.today.revenue);
-    $("kpiRevenueFoot").textContent = `${d.today.transactions} transaction(s) today`;
+    $("kpiRevenueFoot").textContent =
+      lang === "ceb"
+        ? `${Math.round(d.today.transactions)} ka halin karon`
+        : lang === "tl"
+          ? `${Math.round(d.today.transactions)} transaksyon ngayon`
+          : `${Math.round(d.today.transactions)} transaction(s) today`;
 
-    $("kpiUnits").textContent = d.today.units;
-    $("kpiUnitsFoot").textContent = "items sold today";
+    $("kpiUnits").textContent = Math.round(d.today.units);
+    $("kpiUnitsFoot").textContent =
+      lang === "ceb" ? "piraso nahalin karon" : lang === "tl" ? "piraso nabenta ngayon" : "items sold today";
 
     $("kpiWeek").textContent = pesoShort(d.week.revenue);
-    $("kpiWeekFoot").textContent = `${d.week.units} items in the last 7 days`;
+    $("kpiWeekFoot").textContent =
+      lang === "ceb"
+        ? `${Math.round(d.week.units)} pcs sa miaging 7 ka adlaw`
+        : lang === "tl"
+          ? `${Math.round(d.week.units)} pcs sa nakaraang 7 araw`
+          : `${Math.round(d.week.units)} items in the last 7 days`;
 
     renderRestockKpi(restockSummary || d.restock);
   }
@@ -91,12 +108,14 @@
   function renderTrend(trend, trendState) {
     const ctx = $("trendChart");
     if (!ctx) return;
+    const lang = storeLang();
     const labels = trend.map((t) => prettyDate(t.date));
-    const units = trend.map((t) => t.units);
+    const units = trend.map((t) => Math.round(t.units));
     const revenue = trend.map((t) => t.revenue);
 
     const status = trendState?.status || "stable";
     const pct = Number(trendState?.rev_change_pct || 0);
+    const absPct = Math.abs(pct).toFixed(0);
     const isDecline = status === "declining";
     const isGrowth = status === "growing";
     const primaryColor = isDecline ? "#dc2626" : "#0e9f9f";
@@ -107,24 +126,42 @@
       badge.style.display = "inline-block";
       badge.className = `badge-x ms-auto ${isDecline ? "bg-critical" : isGrowth ? "bg-low" : "bg-info-x"}`;
       badge.textContent = isDecline
-        ? `Sales Dropped ${Math.abs(pct).toFixed(0)}% vs. Last Week`
+        ? (lang === "ceb" ? `Niubos ${absPct}% vs. Miaging Semana` : lang === "tl" ? `Bumaba ${absPct}% vs. Nakaraang Linggo` : `Sales Dropped ${absPct}% vs. Last Week`)
         : isGrowth
-          ? `Sales Up +${pct.toFixed(0)}% vs. Last Week`
-          : `Steady Sales vs. Last Week`;
+          ? (lang === "ceb" ? `Nisaka +${absPct}% vs. Miaging Semana` : lang === "tl" ? `Tumaas +${absPct}% vs. Nakaraang Linggo` : `Sales Up +${absPct}% vs. Last Week`)
+          : (lang === "ceb" ? "Pareho ra ang Halin" : lang === "tl" ? "Matatag ang Benta" : "Steady Sales vs. Last Week");
     }
 
     const noteEl = $("trendNote");
     if (noteEl) {
       noteEl.style.display = "flex";
       noteEl.className = `chart-note-strip${isDecline ? " is-decline" : isGrowth ? " is-growth" : ""}`;
-      noteEl.innerHTML = isDecline
-        ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Red warning: Sales dropped ${Math.abs(pct).toFixed(0)}% compared to the week before.</strong> Solid line = items sold; dashed line = cash sales (₱). Check the <em>Recovery Plan</em> below for combo promo ideas.</span>`
-        : isGrowth
-          ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Good news: Sales went up +${pct.toFixed(0)}% vs. last week!</strong> Solid teal line = items sold each day; dashed navy line = cash sales (₱).</span>`
-          : `<i class="bi bi-info-circle"></i><span><strong>Easy Guide:</strong> Solid line shows how many items sold each day; dashed line shows total cash sales (₱). If the line turns red, check the Recovery Plan below.</span>`;
+      if (lang === "ceb") {
+        noteEl.innerHTML = isDecline
+          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Puwa nga pasidaan: Niubos og ${absPct}% ang halin karon vs. miaging semana.</strong> Solid line = kadaghanon sa nahalin; putol-putol = halin sa peso (₱). Tan-awa ang <em>Plano sa Pagbawi</em> sa ubos.</span>`
+          : isGrowth
+            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Maayong balita: Nisaka og +${absPct}% ang halin!</strong> Solid line = nahalin kada adlaw; putol-putol = kwarta sa peso (₱).</span>`
+            : `<i class="bi bi-info-circle"></i><span><strong>Giya:</strong> Solid line = piraso nga nahalin kada adlaw; putol-putol = halin sa peso (₱). Kung mopuwa, tan-awa ang Plano sa Pagbawi sa ubos.</span>`;
+      } else if (lang === "tl") {
+        noteEl.innerHTML = isDecline
+          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Pulang babala: Bumaba ng ${absPct}% ang benta vs. nakaraang linggo.</strong> Solid line = dami ng nabenta; putol-putol = kita sa peso (₱). Tingnan ang <em>Plano sa Pagbawi</em> sa ibaba.</span>`
+          : isGrowth
+            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Magandang balita: Tumaas ng +${absPct}% ang benta!</strong> Solid line = nabenta araw-araw; putol-putol = benta sa peso (₱).</span>`
+            : `<i class="bi bi-info-circle"></i><span><strong>Gabay:</strong> Solid line = pirasong nabenta araw-araw; putol-putol = kabuuang benta (₱). Kapag naging pula, tingnan ang Plano sa Pagbawi sa ibaba.</span>`;
+      } else {
+        noteEl.innerHTML = isDecline
+          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Red warning: Sales dropped ${absPct}% compared to the week before.</strong> Solid line = items sold; dashed line = cash sales (₱). Check the <em>Recovery Plan</em> below for combo promo ideas.</span>`
+          : isGrowth
+            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Good news: Sales went up +${absPct}% vs. last week!</strong> Solid teal line = items sold each day; dashed navy line = cash sales (₱).</span>`
+            : `<i class="bi bi-info-circle"></i><span><strong>Easy Guide:</strong> Solid line shows how many items sold each day; dashed line shows total cash sales (₱). If the line turns red, check the Recovery Plan below.</span>`;
+      }
     }
 
     if (trendChart) trendChart.destroy();
+
+    const lblUnits = lang === "ceb" ? "Nahalin (Pcs)" : lang === "tl" ? "Nabenta (Pcs)" : "Items Sold (Units)";
+    const lblCash = lang === "ceb" ? "Halin sa Peso (₱)" : lang === "tl" ? "Benta sa Peso (₱)" : "Cash Sales (₱)";
+    const axUnits = lang === "ceb" ? "Piraso Nahalin" : lang === "tl" ? "Piraso Nabenta" : "Items Sold (pcs)";
 
     trendChart = new Chart(ctx, {
       type: "line",
@@ -132,7 +169,7 @@
         labels,
         datasets: [
           {
-            label: "Items Sold (Units)",
+            label: lblUnits,
             data: units,
             borderColor: primaryColor,
             backgroundColor: primaryFill,
@@ -144,7 +181,7 @@
             yAxisID: "y",
           },
           {
-            label: "Cash Sales (₱)",
+            label: lblCash,
             data: revenue,
             borderColor: "#1F3864",
             backgroundColor: "transparent",
@@ -167,8 +204,8 @@
             callbacks: {
               label: (c) =>
                 c.datasetIndex === 1
-                  ? `Cash Sales: ${peso(c.parsed.y)}`
-                  : `Items Sold: ${c.parsed.y} pcs`,
+                  ? `${lblCash}: ${peso(c.parsed.y)}`
+                  : `${lblUnits}: ${Math.round(c.parsed.y)} pcs`,
             },
           },
         },
@@ -177,15 +214,15 @@
           y: {
             beginAtZero: true,
             grid: { color: "#eef1f7" },
-            ticks: { font: { size: 11 } },
-            title: { display: true, text: "Items Sold (pcs)", font: { size: 11 } },
+            ticks: { font: { size: 11 }, precision: 0 },
+            title: { display: true, text: axUnits, font: { size: 11 } },
           },
           y1: {
             position: "right",
             beginAtZero: true,
             grid: { display: false },
             ticks: { font: { size: 11 }, callback: (v) => "₱" + v },
-            title: { display: true, text: "Cash Sales (₱)", font: { size: 11 } },
+            title: { display: true, text: lblCash, font: { size: 11 } },
           },
         },
       },
@@ -269,16 +306,15 @@
 
     body.innerHTML = items
       .map((i) => {
-        const days = i.days_until_stockout;
-        const daysText = days === null ? "—" : `${days} d`;
+        const daysText = fmtDaysWhole(i.days_until_stockout);
         return `
         <tr class="row-link" data-forecast-id="${escapeHtml(i.product_id)}" title="View demand forecast chart">
           <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "")}</div></td>
-          <td class="num text-end">${i.stock}</td>
-          <td class="num text-end">${i.predicted_demand}</td>
-          <td class="num text-end">${daysText}</td>
-          <td class="text-center"><span class="badge-x bg-${i.urgency}">${i.urgency}</span></td>
-          <td class="num text-end"><strong>${i.suggested_quantity}</strong></td>
+          <td class="num text-end">${Math.round(i.stock)}</td>
+          <td class="num text-end">${Math.round(i.predicted_demand)}</td>
+          <td class="num text-end">${escapeHtml(daysText)}</td>
+          <td class="text-center"><span class="badge-x bg-${i.urgency}">${escapeHtml(urgencyLocalized(i.urgency))}</span></td>
+          <td class="num text-end"><strong>${Math.round(i.suggested_quantity)}</strong></td>
           <td class="num text-end">${peso(i.capital_needed)}</td>
         </tr>`;
       })
@@ -290,12 +326,18 @@
   function renderModel(model) {
     const el = $("modelInfo");
     if (!el) return;
+    const lang = storeLang();
     if (!model?.loaded) {
-      el.textContent = "Simple average estimate";
+      el.textContent = lang === "ceb" ? "Simple nga banabana" : lang === "tl" ? "Simpleng pagtataya" : "Simple average estimate";
       return;
     }
     const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
-    el.textContent = `Est. ~${acc}% accuracy`;
+    el.textContent =
+      lang === "ceb"
+        ? `Mga ~${acc}% tukma ang tagna`
+        : lang === "tl"
+          ? `Tinatayang ~${acc}% tama ang hula`
+          : `Est. ~${acc}% accuracy`;
     el.title = `Trained model: ${model.model} (MAPE ${model.mape}%)`;
   }
 
@@ -436,11 +478,11 @@
       rows: items.map((i) => [
         i.name,
         i.category || "General",
-        i.stock,
-        i.predicted_demand,
-        i.days_until_stockout === null ? "—" : `${i.days_until_stockout} d`,
-        i.urgency,
-        i.suggested_quantity,
+        Math.round(i.stock),
+        Math.round(i.predicted_demand),
+        fmtDaysWhole(i.days_until_stockout),
+        urgencyLocalized(i.urgency),
+        Math.round(i.suggested_quantity),
         peso(i.capital_needed),
       ]),
     });
@@ -460,11 +502,11 @@
     const rows = items.map((i) => [
       i.name,
       i.category || "General",
-      i.stock,
-      i.predicted_demand,
-      i.days_until_stockout === null ? "N/A" : i.days_until_stockout,
-      i.urgency,
-      i.suggested_quantity,
+      Math.round(i.stock),
+      Math.round(i.predicted_demand),
+      i.days_until_stockout === null ? "N/A" : Math.round(i.days_until_stockout),
+      urgencyLocalized(i.urgency),
+      Math.round(i.suggested_quantity),
       Number(i.capital_needed || 0).toFixed(2),
     ]);
     downloadCsv(`sarisense-restock-${horizon}d-${phIsoToday()}.csv`, headers, rows);

@@ -40,14 +40,14 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">Anomaly Alerts</h1>
-        <p class="page-sub">Days with unusual sales — possible theft, spoilage, or a recording error.</p>
+        <h1 class="page-title" data-i18n="al_title">Anomaly Alerts</h1>
+        <p class="page-sub" data-i18n="al_sub">Days with unusual sales — possible theft, spoilage, or a recording error.</p>
       </div>
-      <button id="refreshBtn" class="btn-x btn-ghost-x"><i class="bi bi-arrow-clockwise"></i> Re-scan</button>
+      <button id="refreshBtn" class="btn-x btn-ghost-x"><i class="bi bi-arrow-clockwise"></i> <span data-i18n="al_rescan">Re-scan</span></button>
     </div>
 
     <div class="card-x">
-      <h2>Detected anomalies <span class="hint">Isolation Forest · last 30 days</span></h2>
+      <h2><span data-i18n="al_detected">Detected anomalies</span> <span class="hint" data-i18n="al_hint">Isolation Forest · last 30 days</span></h2>
       <div id="alertList" class="list-scroll" data-auto-scroll="10">
         <div class="empty">Loading…</div>
       </div>
@@ -56,6 +56,7 @@
 </div>
 
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/alerts.js"></script>
 </body>

@@ -257,7 +257,7 @@ def recommend_seasonal_catalog_gaps(
         )
 
         seasonal_factor = 1.0 + max(0.0, cat_mult - 1.0) * 0.5
-        expected_units = round(entry["base_monthly_units"] * store_scale * (horizon / 30.0) * seasonal_factor, 1)
+        expected_units = max(1, int(round(entry["base_monthly_units"] * store_scale * (horizon / 30.0) * seasonal_factor)))
         expected_rev = round(expected_units * entry["suggested_price"], 2)
         expected_prof = round(expected_units * max(0.0, entry["suggested_price"] - entry["suggested_cost"]), 2)
         starter_order = max(4, min(48, math.ceil(expected_units * 0.65)))
@@ -368,7 +368,7 @@ def classify_catalog_fsn(
         avg_daily = units_30 / 30.0
         denom = units_30 + stock
         str_pct = round((units_30 / denom) * 100.0, 1) if denom > 0 else 0.0
-        doh = round(stock / avg_daily, 1) if avg_daily > 0.01 else None
+        doh = max(1, int(round(stock / avg_daily))) if avg_daily > 0.01 and stock > 0 else (0 if avg_daily > 0.01 else None)
 
         u_rec = int(recent_14d.get(pid, 0) or 0)
         u_pri = int(prior_14d.get(pid, 0) or 0)
@@ -628,7 +628,7 @@ def compute_seasonal_store_forecast(
         cat_mult = float(occ.get(cat, occ.get("General", 1.0)))
 
         # Store-wide seasonal forecast + lead-time safety order
-        expected_h = round(base_daily * float(horizon) * cat_mult, 1)
+        expected_h = int(round(base_daily * float(horizon) * cat_mult))
         est_rev = round(expected_h * sell, 2)
         est_prof = round(expected_h * max(0.0, sell - cost), 2)
         buffer_daily = base_daily * cat_mult
@@ -640,7 +640,7 @@ def compute_seasonal_store_forecast(
         total_revenue += est_rev
         total_profit += est_prof
         total_capital += cap_needed
-        cat_totals[cat] = round(cat_totals.get(cat, 0.0) + expected_h, 1)
+        cat_totals[cat] = int(round(cat_totals.get(cat, 0) + expected_h))
 
         ranked.append({
             "product_id": pid,

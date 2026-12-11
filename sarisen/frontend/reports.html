@@ -40,15 +40,15 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">Reports</h1>
-        <p class="page-sub">Easy-to-read summaries of your store sales, take-home profit, stock value, losses, and restock budget.</p>
+        <h1 class="page-title" data-i18n="rep_title">Reports</h1>
+        <p class="page-sub" data-i18n="rep_sub">Easy-to-read summaries of your store sales, take-home profit, stock value, losses, and restock budget.</p>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap">
         <button type="button" class="btn-x btn-ghost-x" id="printReportBtn" title="Print or save report as Bond Paper PDF">
-          <i class="bi bi-printer"></i> Print / PDF
+          <i class="bi bi-printer"></i> <span data-i18n="print_pdf">Print / PDF</span>
         </button>
         <button type="button" class="btn-x btn-ghost-x" id="exportReportBtn" title="Export report to Excel CSV">
-          <i class="bi bi-filetype-csv"></i> CSV
+          <i class="bi bi-filetype-csv"></i> <span data-i18n="csv">CSV</span>
         </button>
         <button type="button" class="btn-x btn-ghost-x" id="refreshReportBtn" title="Refresh report">
           <i class="bi bi-arrow-clockwise"></i>
@@ -60,26 +60,26 @@
     <div class="card-x mb-3">
       <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
         <div class="seg-group flex-wrap" id="reportTabs" role="group" aria-label="Report type">
-          <button type="button" class="seg-btn active" data-rep-tab="profit">Sales &amp; Profit</button>
-          <button type="button" class="seg-btn" data-rep-tab="inventory">Inventory &amp; Expiry</button>
-          <button type="button" class="seg-btn" data-rep-tab="movements">Stock Movement &amp; Loss</button>
-          <button type="button" class="seg-btn" data-rep-tab="restock">Restock Budget</button>
+          <button type="button" class="seg-btn active" data-rep-tab="profit" data-i18n="rep_tab_profit">Sales &amp; Profit</button>
+          <button type="button" class="seg-btn" data-rep-tab="inventory" data-i18n="rep_tab_inv">Inventory &amp; Expiry</button>
+          <button type="button" class="seg-btn" data-rep-tab="movements" data-i18n="rep_tab_mov">Stock Movement &amp; Loss</button>
+          <button type="button" class="seg-btn" data-rep-tab="restock" data-i18n="rep_tab_restock">Restock Budget</button>
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <div id="repRangeWrap" class="seg-group" role="group" aria-label="Report date range">
-            <button type="button" class="seg-btn" data-rep-days="0">Today</button>
+            <button type="button" class="seg-btn" data-rep-days="0" data-i18n="rep_today">Today</button>
             <button type="button" class="seg-btn" data-rep-days="7">7d</button>
             <button type="button" class="seg-btn active" data-rep-days="30">30d</button>
             <button type="button" class="seg-btn" data-rep-days="90">90d</button>
-            <button type="button" class="seg-btn" data-rep-days="custom">Custom</button>
+            <button type="button" class="seg-btn" data-rep-days="custom" data-i18n="rep_custom">Custom</button>
           </div>
           <div id="repHorizonWrap" class="seg-group" role="group" aria-label="Restock horizon" style="display:none">
-            <button type="button" class="seg-btn active" data-rep-horizon="7">7 days</button>
-            <button type="button" class="seg-btn" data-rep-horizon="14">14 days</button>
-            <button type="button" class="seg-btn" data-rep-horizon="30">30 days</button>
+            <button type="button" class="seg-btn active" data-rep-horizon="7" data-i18n="days_7">7 days</button>
+            <button type="button" class="seg-btn" data-rep-horizon="14" data-i18n="days_14">14 days</button>
+            <button type="button" class="seg-btn" data-rep-horizon="30" data-i18n="days_30">30 days</button>
           </div>
-          <input type="search" class="input-x" id="repSearch" placeholder="Filter table…"
+          <input type="search" class="input-x" id="repSearch" placeholder="Filter table…" data-i18n-placeholder="rep_filter_ph"
                  style="width:185px;padding:6px 11px;font-size:13.5px" />
         </div>
       </div>
@@ -133,8 +133,8 @@
     <!-- Recovery & Growth Plan (shown on Sales & Profit) -->
     <div id="repRecoveryCard" class="card-x mt-3" style="display:none">
       <h2>
-        <span>Decline Recovery &amp; Growth Plan</span>
-        <span class="hint ms-auto">Combo bundles, margin-safe clearance &amp; capital reallocation</span>
+        <span data-i18n="rep_rec_title">Decline Recovery &amp; Growth Plan</span>
+        <span class="hint ms-auto" data-i18n="rep_rec_sub">Combo bundles, margin-safe clearance &amp; capital reallocation</span>
       </h2>
       <div id="repRecoveryBody"></div>
     </div>
@@ -143,6 +143,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/reports.js"></script>
 </body>

@@ -18,11 +18,16 @@
   }
 
   function renderWelcome() {
-    $("activeTitle").textContent = "New conversation";
-    $("sourceBadge").textContent = "SariSense ML (Non-Generative)";
-    $("chatMessages").innerHTML = `
-      <div class="msg bot">Kumusta! Ask me in <strong>Cebuano, Tagalog, or English</strong> about restocking, best-selling flavors, slow-moving bundles, decline recovery, FSN rules, or next-month holiday products. Every answer is computed directly from your store's data.</div>
-    `;
+    const lang = storeLang();
+    $("activeTitle").textContent = t("asst_new_conv");
+    $("sourceBadge").textContent = t("asst_badge");
+    const msg =
+      lang === "ceb"
+        ? "Kumusta! Pangutana sa <strong>Bisaya, Tagalog, o English</strong> bahin sa pag-restock, paborito nga flavor, combo sa hinay mahalin, pagbawi sa halin, ug pang-okasyon nga produkto. Matag tubag gibase direkta sa datos sa imong tindahan."
+        : lang === "tl"
+          ? "Kumusta! Magtanong sa <strong>Tagalog, Bisaya, o English</strong> tungkol sa pag-restock, paboritong flavor, combo sa mabagal mabenta, pagbawi ng kita, at panindang pang-okasyon. Bawat sagot ay direktang batay sa datos ng iyong tindahan."
+          : "Hello! Ask me in <strong>English, Tagalog, or Cebuano</strong> about restocking, customer favorites, slow-moving bundles, decline recovery, FSN rules, or seasonal products. Every answer is computed directly from your store's data.";
+    $("chatMessages").innerHTML = `<div class="msg bot">${msg}</div>`;
   }
 
   function appendBubble(text, role, suggestions = []) {
