@@ -12,6 +12,8 @@
   let filteredProducts = [];
   let selectedId = "";
   let selectedMonth = 0;
+  let seasonalFilter = "all";
+  let quickAddModal = null;
   let latestOverview = null;
   let horizon = 7;
   let requestSeq = 0;
@@ -241,7 +243,7 @@
     }
 
     $("ovUnits").textContent = `${Math.round(Number(sum.total_expected_units || 0)).toLocaleString()} units`;
-    $("ovUnitsFoot").textContent = `Next ${horizon} days across ${sum.products_needed || 0} active item(s)`;
+    $("ovUnitsFoot").textContent = `30-day outlook · ${sum.products_needed || 0} active item(s) + ${sum.new_suggestion_count || 0} new idea(s)`;
 
     $("ovRevenue").textContent = peso(sum.total_expected_revenue || 0);
     $("ovRevenueFoot").textContent = `Est. profit: ${peso(sum.total_expected_profit || 0)}`;
@@ -255,8 +257,13 @@
     const mSpan = $("seasonalTableMonth");
     if (mSpan) mSpan.textContent = `${occ.month_name || "Next Month"} (${occ.occasion_name || "Seasonal"})`;
 
+    const allRows = seasonal.products || [];
+    if ($("sfCountAll")) $("sfCountAll").textContent = String(allRows.length);
+    if ($("sfCountExisting")) $("sfCountExisting").textContent = String(allRows.filter((r) => r.in_inventory !== false).length);
+    if ($("sfCountSuggested")) $("sfCountSuggested").textContent = String(allRows.filter((r) => r.in_inventory === false).length);
+
     renderOverviewChart(data.history || [], data.forecast || [], trend, occ);
-    renderSeasonalTable(seasonal.products || []);
+    renderSeasonalTable(allRows);
   }
 
   function renderOverviewChart(history, forecast, trend, occ) {
@@ -390,34 +397,92 @@
     }
   }
 
+  function getFilteredSeasonalItems() {
+    const items = latestOverview?.seasonal?.products || [];
+    if (seasonalFilter === "existing") return items.filter((r) => r.in_inventory !== false);
+    if (seasonalFilter === "suggested") return items.filter((r) => r.in_inventory === false);
+    return items;
+  }
+
   function renderSeasonalTable(items) {
     const body = $("seasonalBody");
     if (!body) return;
-    if (!items.length) {
-      body.innerHTML = `<tr><td colspan="8"><div class="empty">No active products to rank for this occasion.</div></td></tr>`;
+    const rows = getFilteredSeasonalItems();
+    if (!rows.length) {
+      const emptyMsg =
+        seasonalFilter === "suggested"
+          ? "You already carry all top seasonal items for this month!"
+          : "No products to show for this occasion filter.";
+      body.innerHTML = `<tr><td colspan="9"><div class="empty">${escapeHtml(emptyMsg)}</div></td></tr>`;
       return;
     }
 
-    body.innerHTML = items
-      .map((item) => {
-        const stockCls = item.stock === 0 ? "color:#b91c1c;font-weight:700" : item.suggested_order > 0 ? "color:#b45309;font-weight:600" : "";
+    body.innerHTML = rows
+      .map((item, idx) => {
+        const isNew = item.in_inventory === false;
+        const stockCell = isNew
+          ? `<span class="badge-x" style="background:#f1f5f9;color:#475569">Not in store</span>`
+          : `<span style="${item.stock === 0 ? "color:#b91c1c;font-weight:700" : item.suggested_order > 0 ? "color:#b45309;font-weight:600" : ""}">${item.stock}</span>`;
+        const orderCell = isNew
+          ? `<span class="badge-x bg-info-x">Starter: ${item.suggested_order}</span>`
+          : item.suggested_order > 0
+            ? `<span class="badge-x bg-high">+${item.suggested_order}</span>`
+            : `<span style="color:var(--muted)">OK</span>`;
+        const actionCell = isNew
+          ? `<button type="button" class="btn-x btn-accent-x btn-xs-x" data-sugg-idx="${idx}" title="Add this suggested product to your inventory"><i class="bi bi-plus-lg"></i> Add this Product</button>`
+          : `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-view-pid="${escapeHtml(item.product_id)}" title="Jump to this item's forecast chart">Inspect</button>`;
+
         return `
-        <tr>
-          <td><strong>${escapeHtml(item.name)}</strong></td>
+        <tr${isNew ? ' style="background:rgba(109,40,217,.03)"' : ""}>
+          <td>
+            <strong>${escapeHtml(item.name)}</strong>
+            ${isNew ? '<div class="prod-meta" style="color:#6d28d9">Not yet in inventory</div>' : ""}
+          </td>
           <td style="color:var(--muted)">${escapeHtml(item.category || "General")}</td>
           <td>${fsnBadgeHtml(item.fsn, item.fsn_label)}</td>
-          <td class="num text-end" style="${stockCls}">${item.stock}</td>
+          <td class="num text-end">${stockCell}</td>
           <td class="num text-end"><strong>${Number(item.expected_units || 0).toFixed(1)}</strong></td>
           <td class="num text-end">${peso(item.expected_revenue || 0)}</td>
-          <td class="num text-end">
-            ${item.suggested_order > 0
-              ? `<span class="badge-x bg-high">+${item.suggested_order}</span>`
-              : `<span style="color:var(--muted)">OK</span>`}
-          </td>
+          <td class="num text-end">${orderCell}</td>
           <td style="font-size:12.5px;color:var(--muted)">${escapeHtml(item.reason || "")}</td>
+          <td class="text-end" style="white-space:nowrap">${actionCell}</td>
         </tr>`;
       })
       .join("");
+  }
+
+  function openQuickAddModal(item) {
+    const modalEl = $("quickAddModal");
+    if (!modalEl || !item) return;
+    if (!quickAddModal && window.bootstrap?.Modal) {
+      quickAddModal = new window.bootstrap.Modal(modalEl);
+    }
+
+    $("qaName").value = item.name || "";
+    const catSel = $("qaCategory");
+    const catVal = item.category || "General";
+    if (catSel && ![...catSel.options].some((o) => o.value === catVal)) {
+      const opt = document.createElement("option");
+      opt.value = catVal;
+      opt.textContent = catVal;
+      catSel.appendChild(opt);
+    }
+    if (catSel) catSel.value = catVal;
+
+    $("qaCost").value = Number(item.suggested_cost || 0).toFixed(2);
+    $("qaPrice").value = Number(item.suggested_price || 0).toFixed(2);
+    $("qaStock").value = String(item.starter_stock || item.suggested_order || 10);
+    $("qaLead").value = "3";
+    $("qaExpiration").value = "";
+
+    const rBox = $("qaReasonBox");
+    if (rBox) {
+      rBox.innerHTML =
+        `<strong>Why suggested:</strong> ${escapeHtml(item.reason || "High seasonal demand")} ` +
+        `(Est. <strong>${Number(item.expected_units || 0).toFixed(0)} pcs</strong> demand). You can edit any price or qty below.`;
+    }
+
+    if (quickAddModal) quickAddModal.show();
   }
 
   async function loadForecast(force = false) {
@@ -791,17 +856,17 @@
   });
 
   $("seasonalCsvBtn")?.addEventListener("click", () => {
-    const items = latestOverview?.seasonal?.products || [];
+    const items = getFilteredSeasonalItems();
     if (!items.length) return toast("No seasonal products to export.");
     const mName = latestOverview?.seasonal?.occasion?.month_name || "NextMonth";
     downloadCsv(
       `seasonal_products_${mName.toLowerCase()}.csv`,
-      ["Product", "Category", "Speed", "Stock", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "Why Needed"],
+      ["Product", "Category", "Status / Speed", "Stock On Hand", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "Occasion / Reason"],
       items.map((x) => [
         x.name,
         x.category || "General",
         x.fsn_label || x.fsn,
-        x.stock,
+        x.in_inventory === false ? "Not in store" : x.stock,
         x.expected_units,
         Number(x.expected_revenue || 0).toFixed(2),
         x.suggested_order,
@@ -811,14 +876,14 @@
   });
 
   $("seasonalPrintBtn")?.addEventListener("click", () => {
-    const items = latestOverview?.seasonal?.products || [];
+    const items = getFilteredSeasonalItems();
     if (!items.length) return toast("No seasonal products to print.");
     const occ = latestOverview?.seasonal?.occasion || {};
     const sum = latestOverview?.seasonal?.summary || {};
     const chartImg = overviewChart?.toBase64Image ? overviewChart.toBase64Image("image/png", 1.0) : "";
     printReport({
       title: `Seasonal Demand Forecast — ${occ.month_name || "Next Month"} (${occ.occasion_name || ""})`,
-      subtitle: `Horizon: Next ${horizon} days | Peak Category: ${sum.peak_category || "General"}`,
+      subtitle: `30-Day Seasonal Outlook | Peak Category: ${sum.peak_category || "General"}`,
       summary: [
         { label: "Expected Store Units", value: `${Math.round(Number(sum.total_expected_units || 0)).toLocaleString()} units` },
         { label: "Projected Revenue", value: peso(sum.total_expected_revenue || 0) },
@@ -829,24 +894,98 @@
       columns: [
         { label: "Product" },
         { label: "Category" },
-        { label: "Speed" },
+        { label: "Status / Speed" },
         { label: "Stock", align: "end" },
         { label: "Exp. Units", align: "end" },
         { label: "Est. Revenue", align: "end" },
         { label: "Order Qty", align: "end" },
-        { label: "Why Needed" },
+        { label: "Reason" },
       ],
       rows: items.map((x) => [
         x.name,
         x.category || "General",
         x.fsn_label || x.fsn,
-        x.stock,
+        x.in_inventory === false ? "New" : x.stock,
         Number(x.expected_units || 0).toFixed(1),
         peso(x.expected_revenue || 0),
         x.suggested_order > 0 ? `+${x.suggested_order}` : "OK",
         x.reason || "",
       ]),
     });
+  });
+
+  document.querySelectorAll("[data-sfilter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      seasonalFilter = btn.dataset.sfilter || "all";
+      document.querySelectorAll("[data-sfilter]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.sfilter === seasonalFilter);
+      });
+      renderSeasonalTable(latestOverview?.seasonal?.products || []);
+    });
+  });
+
+  $("seasonalBody")?.addEventListener("click", (e) => {
+    const addBtn = e.target.closest("[data-sugg-idx]");
+    if (addBtn) {
+      const rows = getFilteredSeasonalItems();
+      const item = rows[Number(addBtn.dataset.suggIdx)];
+      if (item) openQuickAddModal(item);
+      return;
+    }
+    const viewBtn = e.target.closest("[data-view-pid]");
+    if (viewBtn) {
+      const pid = viewBtn.dataset.viewPid;
+      if (pid) {
+        selectProduct(pid);
+        $("prodPicker")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  });
+
+  $("quickAddForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("qaSubmitBtn");
+    const name = $("qaName").value.trim();
+    const category = $("qaCategory").value || "General";
+    const cost_price = Number($("qaCost").value || 0);
+    const sell_price = Number($("qaPrice").value || 0);
+    const stock = Math.max(0, parseInt($("qaStock").value || "0", 10));
+    const lead_time_days = Math.max(0, parseInt($("qaLead").value || "3", 10));
+    const expiration_date = ($("qaExpiration").value || "").trim() || null;
+
+    if (name.length < 2) return toast("Please enter a valid product name.");
+    if (sell_price < 0 || cost_price < 0) return toast("Prices cannot be negative.");
+
+    btn.disabled = true;
+    const origHtml = btn.innerHTML;
+    btn.innerHTML = "Saving…";
+    try {
+      const created = await api("/api/products", {
+        method: "POST",
+        body: { name, category, cost_price, sell_price, stock, lead_time_days, expiration_date },
+      });
+      if (quickAddModal) quickAddModal.hide();
+      toast(`${name} added to your inventory!`, "success");
+
+      // Reload products picker + seasonal recommendations cleanly
+      overviewCache.clear();
+      cache.clear();
+      const prodRes = await api("/api/products");
+      products = (prodRes.products || []).map((p) => ({
+        ...p,
+        _search: `${p.name || ""} ${p.category || ""}`.toLowerCase(),
+      }));
+      if (created?.product?.id) {
+        selectedId = String(created.product.id);
+      }
+      syncPickerLabel();
+      await Promise.all([loadOverview(true), loadForecast(true)]);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
   });
 
   $("refreshBtn").addEventListener("click", () => {

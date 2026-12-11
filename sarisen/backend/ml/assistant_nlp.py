@@ -323,34 +323,50 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         if target_m and (not sf or sf.get("target_month") != target_m):
             sf = compute_seasonal_store_forecast(bundle.get("active_products") or [], fsn, target_month=target_m)
         occ = (sf or {}).get("occasion") or {}
-        prods = [p for p in (sf or {}).get("products") or [] if p["expected_units"] > 0][:8]
+        existing_prods = [p for p in (sf or {}).get("products") or [] if p.get("in_inventory", True) and p["expected_units"] > 0][:5]
+        new_ideas = ((sf or {}).get("new_suggestions") or [])[:4]
         sm = (sf or {}).get("summary") or {}
 
         if lang == "ceb":
             lines = [
                 f"**{occ.get('month_name')} Forecast — {occ.get('occasion_name')}:** {occ.get('summary_ceb', '')}",
                 f"Projected Store Demand: **{sm.get('total_expected_units', 0):,.0f} units** (Est. Revenue **PHP {sm.get('total_expected_revenue', 0):,.2f}**, Capital Needed **PHP {sm.get('total_capital_needed', 0):,.2f}**)\n",
-                "**Mga Produkto nga Kinahanglanon:**",
+                "**Current Store Items nga Unahon og Restock:**",
             ]
         elif lang == "tl":
             lines = [
                 f"**{occ.get('month_name')} Forecast — {occ.get('occasion_name')}:** {occ.get('summary_tl', '')}",
                 f"Projected Store Demand: **{sm.get('total_expected_units', 0):,.0f} units** (Est. Revenue **PHP {sm.get('total_expected_revenue', 0):,.2f}**, Puhunan **PHP {sm.get('total_capital_needed', 0):,.2f}**)\n",
-                "**Mga Produktong Dapat Ihanda:**",
+                "**Current Store Items na Dapat I-restock:**",
             ]
         else:
             lines = [
                 f"**{occ.get('month_name')} Forecast — {occ.get('occasion_name')}:** {occ.get('summary_en', '')}",
                 f"Projected Store Demand: **{sm.get('total_expected_units', 0):,.0f} units** (Est. Revenue **PHP {sm.get('total_expected_revenue', 0):,.2f}**, Restock Capital **PHP {sm.get('total_capital_needed', 0):,.2f}**)\n",
-                "**Top Products Needed:**",
+                "**Current Store Items to Restock:**",
             ]
 
-        for idx, p in enumerate(prods, 1):
+        for idx, p in enumerate(existing_prods, 1):
             lift = f" (+{p['seasonal_lift_pct']}%)" if p["seasonal_lift_pct"] > 0 else ""
             lines.append(
                 f"{idx}. **{p['name']}** [{p['category']}{lift}] — est. **{p['expected_units']:.0f} units** "
                 f"(PHP {p['expected_revenue']:,.2f}), stock {p['stock']}, order **{p['suggested_order']}**"
             )
+
+        if new_ideas:
+            idea_hdr = (
+                "\n**Suggested New Products (Wala Pa sa Imong Inventory):**"
+                if lang == "ceb" else
+                "\n**Suggested New Products (Wala Pa sa Inventory Mo):**"
+                if lang == "tl" else
+                "\n**Suggested New Products to Add (Not Yet in Inventory):**"
+            )
+            lines.append(idea_hdr)
+            for idx, n in enumerate(new_ideas, 1):
+                lines.append(
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{n['expected_units']:.0f} units** "
+                    f"(Buy PHP {n['suggested_cost']:.2f} → Sell PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                )
         return {"answer": "\n".join(lines), "intent": "seasonal_forecast", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 4. Fast vs Slow Parameters (Research Basis)
