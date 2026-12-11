@@ -1415,6 +1415,166 @@ def create_combo_sale():
     }), 201
 
 
+@app.post("/api/sales/batch")
+@require_auth
+def create_batch_sale():
+    """Atomically record multiple selected products in a single checkout transaction."""
+    data = request.get_json(silent=True) or {}
+    raw_items = data.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
+        return bad("Select at least one product to record a sale.")
+    if len(raw_items) > 100:
+        return bad("Too many items in one checkout (max 100).")
+
+    merged: dict[str, int] = {}
+    order: list[str] = []
+    for entry in raw_items:
+        if not isinstance(entry, dict):
+            return bad("Invalid item payload.")
+        pid = str(entry.get("product_id") or "").strip()
+        if not _UUID_RE.match(pid):
+            return bad("Invalid product ID in cart.")
+        try:
+            qty = int(entry.get("quantity") or 0)
+        except (TypeError, ValueError):
+            return bad("Quantity must be a whole number.")
+        if qty <= 0 or qty > 100000:
+            return bad("Each item quantity must be between 1 and 100,000.")
+        if pid not in merged:
+            merged[pid] = 0
+            order.append(pid)
+        merged[pid] += qty
+        if merged[pid] > 100000:
+            return bad("Combined item quantity exceeds 100,000.")
+
+    if len(order) > 50:
+        return bad("Maximum 50 distinct products per checkout.")
+
+    sold_at = str(data.get("sold_at") or today_ph().isoformat()).strip()
+    try:
+        sold_date = date.fromisoformat(sold_at)
+    except ValueError:
+        return bad("Invalid date format. Use YYYY-MM-DD.")
+
+    today = today_ph()
+    if sold_date > today:
+        return bad("Sale date cannot be in the future.")
+    if sold_date < today - timedelta(days=30):
+        return bad("Sale date cannot be more than 30 days in the past.")
+
+    ordered_ids = sorted(order)
+    has_promos = _ensure_promotions_table()
+    inserted_sales = []
+    updated_stocks = {}
+    applied_promos = []
+    oversold_items = []
+    total_units = 0
+    total_amount = 0.0
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            select id, name, sell_price, stock, is_active
+            from products
+            where store_id = %s and id = any(%s)
+            order by id
+            for update
+            """,
+            (g.store_id, ordered_ids),
+        )
+        locked = {str(r["id"]): r for r in cur.fetchall()}
+        for pid in order:
+            prod = locked.get(pid)
+            if not prod or not prod["is_active"]:
+                return bad("One or more selected products were not found or are inactive.", 404)
+
+        promo_by_prod = {}
+        if has_promos:
+            cur.execute(
+                """
+                update store_promotions
+                set status = 'ended'
+                where store_id = %s and status = 'active' and expires_at <= now()
+                """,
+                (g.store_id,),
+            )
+            cur.execute(
+                """
+                select id, primary_product_id, promo_price
+                from store_promotions
+                where store_id = %s
+                  and promo_type = 'discount'
+                  and primary_product_id = any(%s)
+                  and status = 'active'
+                  and expires_at > now()
+                order by created_at desc
+                """,
+                (g.store_id, ordered_ids),
+            )
+            for pr in cur.fetchall():
+                promo_by_prod.setdefault(str(pr["primary_product_id"]), pr)
+
+        for pid in order:
+            prod = locked[pid]
+            qty = merged[pid]
+            unit_price = float(prod["sell_price"])
+            pr = promo_by_prod.get(pid)
+            if pr and float(pr["promo_price"]) < unit_price:
+                unit_price = float(pr["promo_price"])
+                applied_promos.append({"product_id": pid, "name": prod["name"], "promo_price": unit_price})
+                cur.execute(
+                    """
+                    update store_promotions
+                    set units_sold = units_sold + %s,
+                        recovered_revenue = round(recovered_revenue + %s, 2)
+                    where id = %s and store_id = %s
+                    """,
+                    (qty, round(qty * unit_price, 2), pr["id"], g.store_id),
+                )
+
+            if qty > int(prod["stock"]):
+                oversold_items.append(prod["name"])
+
+            cur.execute(
+                """
+                insert into sales (store_id, product_id, quantity, unit_price, sold_at)
+                values (%s,%s,%s,%s,%s)
+                returning id, product_id, quantity, unit_price, sold_at
+                """,
+                (g.store_id, pid, qty, unit_price, sold_at),
+            )
+            inserted_sales.append(cur.fetchone())
+
+            cur.execute(
+                "update products set stock = greatest(0, stock - %s) "
+                "where id = %s and store_id = %s returning stock",
+                (qty, pid, g.store_id),
+            )
+            updated_stocks[pid] = int(cur.fetchone()["stock"])
+            total_units += qty
+            total_amount += qty * unit_price
+
+    _invalidate_store_caches(g.store_id)
+    new_alerts = 0
+    for pid in order:
+        try:
+            new_alerts += int(_scan_product_anomalies(g.store_id, pid, lookback=30) or 0)
+        except Exception as exc:  # noqa: BLE001
+            app.logger.warning("Batch anomaly scan skipped: %s", exc)
+
+    return ok({
+        "sales": inserted_sales,
+        "item_count": len(order),
+        "total_units": total_units,
+        "total_amount": round(total_amount, 2),
+        "stocks": updated_stocks,
+        "applied_promos": applied_promos,
+        "oversold_items": oversold_items,
+        "new_alerts": new_alerts,
+        "unverified_alerts": _unverified_alert_count(g.store_id),
+    }), 201
+
+
 @app.get("/api/promotions")
 @require_auth
 def list_promotions():

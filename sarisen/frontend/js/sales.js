@@ -9,12 +9,18 @@
   let activeCombos = [];
   let salesRows = [];
   let salesSummary = { transactions: 0, total_units: 0, total_revenue: 0 };
-  let selectedId = null;
+  const cart = new Map();
   let searchTerm = "";
   let prodPage = 1;
   let histMode = "7";
   let histQuery = "";
   let histSeq = 0;
+
+  function effectivePrice(p) {
+    if (!p) return 0;
+    const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
+    return hasPromo ? Number(p.promo_price) : Number(p.sell_price || 0);
+  }
 
   async function loadProducts() {
     try {
@@ -24,9 +30,13 @@
       ]);
       products = prodRes.products || [];
       activeCombos = promoRes.active_combos || [];
+      const activeIds = new Set(products.map((p) => p.id));
+      for (const pid of cart.keys()) {
+        if (!activeIds.has(pid)) cart.delete(pid);
+      }
       renderActiveCombos();
       renderGrid();
-      syncSelectedLabel();
+      renderCart();
     } catch (e) {
       toast(e.message);
     }
@@ -70,19 +80,60 @@
       .join("");
   }
 
-  function syncSelectedLabel() {
-    const p = products.find((x) => x.id === selectedId);
-    if (!p) {
-      selectedId = null;
-      $("selectedName").textContent = t("sales_sel_none");
-      $("selectedName").style.color = "#667085";
+  function renderCart() {
+    const listEl = $("cartList");
+    const totalEl = $("cartTotal");
+    const countEl = $("cartCountHint");
+    const clearBtn = $("clearCartBtn");
+    const sellBtn = $("sellBtn");
+    if (!listEl) return;
+
+    const entries = [];
+    for (const [pid, qty] of cart.entries()) {
+      const prod = products.find((x) => x.id === pid);
+      if (prod && qty > 0) entries.push({ prod, qty });
+    }
+
+    if (!entries.length) {
+      listEl.innerHTML = `<div class="empty" style="padding:14px 8px;font-size:13px">${escapeHtml(t("sales_sel_none"))}</div>`;
+      if (totalEl) totalEl.textContent = peso(0);
+      if (countEl) countEl.textContent = "";
+      if (clearBtn) clearBtn.style.display = "none";
+      if (sellBtn) sellBtn.disabled = true;
       return;
     }
-    const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
-    $("selectedName").textContent = hasPromo
-      ? `${p.name} (Stock: ${p.stock} · PROMO ${peso(p.promo_price)}, reg ${peso(p.sell_price)})`
-      : `${p.name} (Stock: ${p.stock})`;
-    $("selectedName").style.color = "var(--ink)";
+
+    let grandTotal = 0;
+    let totalUnits = 0;
+    const rowsHtml = entries
+      .map(({ prod, qty }) => {
+        const unitPrice = effectivePrice(prod);
+        const hasPromo = unitPrice < Number(prod.sell_price || 0);
+        const lineTotal = unitPrice * qty;
+        grandTotal += lineTotal;
+        totalUnits += qty;
+        return `
+        <div class="cart-row" data-pid="${escapeHtml(prod.id)}">
+          <div class="cart-item-info">
+            <div class="cart-item-name">${escapeHtml(prod.name)}${hasPromo ? `<span class="prod-promo-badge">${escapeHtml(t("promo_badge"))}</span>` : ""}</div>
+            <div class="cart-item-sub">${hasPromo ? `<span class="prod-price-old">${peso(prod.sell_price)}</span>` : ""}${peso(unitPrice)} · Stock: ${Math.round(prod.stock)}</div>
+          </div>
+          <div class="cart-stepper">
+            <button type="button" class="cart-step-btn" data-cart-dec="${escapeHtml(prod.id)}" aria-label="Decrease quantity">&minus;</button>
+            <input type="number" class="cart-qty-input" data-cart-qty="${escapeHtml(prod.id)}" value="${qty}" min="1" max="100000" step="1" aria-label="Quantity" />
+            <button type="button" class="cart-step-btn" data-cart-inc="${escapeHtml(prod.id)}" aria-label="Increase quantity">+</button>
+          </div>
+          <div class="cart-line-total">${peso(lineTotal)}</div>
+          <button type="button" class="cart-rm-btn" data-cart-rm="${escapeHtml(prod.id)}" title="Remove" aria-label="Remove">&times;</button>
+        </div>`;
+      })
+      .join("");
+
+    listEl.innerHTML = rowsHtml;
+    if (totalEl) totalEl.textContent = peso(grandTotal);
+    if (countEl) countEl.textContent = `(${fmtItems(entries.length)} · ${fmtUnits(totalUnits)})`;
+    if (clearBtn) clearBtn.style.display = "inline-flex";
+    if (sellBtn) sellBtn.disabled = false;
   }
 
   function renderGrid() {
@@ -117,6 +168,7 @@
       .map((p) => {
         const exp = getExpirationStatus(p.expiration_date);
         const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
+        const inCartQty = cart.get(p.id) || 0;
         const expTag =
           exp.state === "expired"
             ? `<span class="prod-exp-tag is-expired">Expired</span>`
@@ -127,8 +179,9 @@
           ? `<span class="prod-price-old">${peso(p.sell_price)}</span>${peso(p.promo_price)}`
           : peso(p.sell_price);
         return `
-        <button type="button" class="prod-btn ${p.id === selectedId ? "selected" : ""} ${hasPromo ? "is-promo" : ""}"
+        <button type="button" class="prod-btn ${inCartQty > 0 ? "selected" : ""} ${hasPromo ? "is-promo" : ""}"
                 data-id="${escapeHtml(p.id)}">
+          ${inCartQty > 0 ? `<span class="prod-qty-pill">&times;${inCartQty}</span>` : ""}
           <div class="prod-name">${escapeHtml(p.name)}${hasPromo ? `<span class="prod-promo-badge">${escapeHtml(t("promo_badge"))}</span>` : ""}</div>
           <div class="prod-meta">Stock: ${p.stock}${expTag ? " " + expTag : ""}</div>
           <div class="prod-price">${priceHtml}</div>
@@ -160,10 +213,51 @@
   $("prodGrid").addEventListener("click", (e) => {
     const btn = e.target.closest(".prod-btn[data-id]");
     if (!btn) return;
-    selectedId = btn.dataset.id;
+    const pid = btn.dataset.id;
+    const nextQty = Math.min(100000, (cart.get(pid) || 0) + 1);
+    cart.set(pid, nextQty);
     renderGrid();
-    syncSelectedLabel();
-    $("sellQty").focus();
+    renderCart();
+  });
+
+  $("cartList")?.addEventListener("click", (e) => {
+    const dec = e.target.closest("[data-cart-dec]");
+    const inc = e.target.closest("[data-cart-inc]");
+    const rm = e.target.closest("[data-cart-rm]");
+    if (dec) {
+      const pid = dec.dataset.cartDec;
+      const cur = cart.get(pid) || 0;
+      if (cur <= 1) cart.delete(pid);
+      else cart.set(pid, cur - 1);
+      renderGrid();
+      renderCart();
+    } else if (inc) {
+      const pid = inc.dataset.cartInc;
+      cart.set(pid, Math.min(100000, (cart.get(pid) || 0) + 1));
+      renderGrid();
+      renderCart();
+    } else if (rm) {
+      cart.delete(rm.dataset.cartRm);
+      renderGrid();
+      renderCart();
+    }
+  });
+
+  $("cartList")?.addEventListener("change", (e) => {
+    const inp = e.target.closest("[data-cart-qty]");
+    if (!inp) return;
+    const pid = inp.dataset.cartQty;
+    const val = parseInt(inp.value || "0", 10);
+    if (!val || val <= 0) cart.delete(pid);
+    else cart.set(pid, Math.min(100000, val));
+    renderGrid();
+    renderCart();
+  });
+
+  $("clearCartBtn")?.addEventListener("click", () => {
+    cart.clear();
+    renderGrid();
+    renderCart();
   });
 
   $("prodSearch").addEventListener("input", (e) => {
@@ -174,13 +268,12 @@
 
   $("saleForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!selectedId) {
-      toast("Select a product first.");
-      return;
+    const items = [];
+    for (const [pid, qty] of cart.entries()) {
+      if (qty > 0) items.push({ product_id: pid, quantity: qty });
     }
-    const qty = parseInt($("sellQty").value || "0", 10);
-    if (!qty || qty <= 0) {
-      toast("Enter a quantity greater than zero.");
+    if (!items.length) {
+      toast("Tap at least one product first.");
       return;
     }
 
@@ -188,40 +281,45 @@
     btn.disabled = true;
     btn.textContent = "Saving…";
     try {
-      const res = await api("/api/sales", {
+      const res = await api("/api/sales/batch", {
         method: "POST",
-        body: { product_id: selectedId, quantity: qty },
+        body: { items },
       });
-      const item = products.find((p) => p.id === selectedId);
-      if (item) {
-        item.stock = typeof res?.new_stock === "number" ? res.new_stock : Math.max(0, item.stock - qty);
-        activeCombos.forEach((c) => {
-          if (c.primary_product_id === item.id) c.primary_stock = item.stock;
-          if (c.secondary_product_id === item.id) c.secondary_stock = item.stock;
-        });
-      }
+      const stockMap = res?.stocks || {};
+      products.forEach((p) => {
+        if (Object.prototype.hasOwnProperty.call(stockMap, p.id)) {
+          p.stock = stockMap[p.id];
+        }
+      });
+      activeCombos.forEach((c) => {
+        if (Object.prototype.hasOwnProperty.call(stockMap, c.primary_product_id)) {
+          c.primary_stock = stockMap[c.primary_product_id];
+        }
+        if (Object.prototype.hasOwnProperty.call(stockMap, c.secondary_product_id)) {
+          c.secondary_stock = stockMap[c.secondary_product_id];
+        }
+      });
       if (typeof res?.unverified_alerts === "number") {
         setAlertBadgeCount(res.unverified_alerts);
       }
-      if (res?.applied_promo) {
-        toast(`Recorded ${qty} item(s) at PROMO price ${peso(res.applied_promo.promo_price)}!`, "success");
-      } else if (res?.new_alerts > 0) {
-        toast(`Recorded ${qty} item(s) — ${res.new_alerts} unusual sales alert(s) flagged.`, "success");
-      } else if (res?.oversold) {
-        toast(`Recorded ${qty} item(s). Stock exceeded available count and is now 0.`, "success");
-      } else {
-        toast(`Recorded ${qty} item(s).`, "success");
-      }
-      $("sellQty").value = 1;
+
+      const promoCount = (res?.applied_promos || []).length;
+      const units = Number(res?.total_units || items.reduce((a, x) => a + x.quantity, 0));
+      const amt = peso(res?.total_amount || 0);
+      const promoNote = promoCount ? ` (${promoCount} promo applied)` : "";
+      const alertNote = res?.new_alerts > 0 ? ` · ${res.new_alerts} alert(s) flagged` : "";
+      toast(`Recorded ${fmtUnits(units)} (${amt})${promoNote}${alertNote}`, "success");
+
+      cart.clear();
       renderActiveCombos();
       renderGrid();
-      syncSelectedLabel();
+      renderCart();
       await loadRecent();
     } catch (err) {
       toast(err.message);
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = `<i class="bi bi-check2-circle"></i> Record sale`;
+      btn.disabled = cart.size === 0;
+      btn.innerHTML = `<i class="bi bi-check2-circle"></i> <span data-i18n="sales_btn">${escapeHtml(t("sales_btn"))}</span>`;
     }
   });
 
@@ -392,7 +490,7 @@
   window.addEventListener("sarisen:langchange", () => {
     renderActiveCombos();
     renderGrid();
-    syncSelectedLabel();
+    renderCart();
   });
   paintRangeButtons();
   loadProducts();

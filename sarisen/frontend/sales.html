@@ -71,18 +71,26 @@
           </div>
           <div class="ss-pager mb-3" id="prodGridPager" hidden></div>
 
-          <form id="saleForm" class="d-flex gap-2 align-items-end flex-wrap">
-            <div class="flex-grow-1" style="min-width:180px">
-              <span class="label-x" id="selectedProductLbl" data-i18n="sales_sel_lbl">Selected product</span>
-              <div class="input-x" id="selectedName" aria-labelledby="selectedProductLbl" style="background:#f8fafc;color:#667085" data-i18n="sales_sel_none">Select a product</div>
+          <form id="saleForm" class="cart-box">
+            <div class="cart-head">
+              <span class="label-x mb-0" id="selectedProductLbl">
+                <span data-i18n="sales_sel_lbl">Selected items</span>
+                <span class="hint" id="cartCountHint"></span>
+              </span>
+              <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="clearCartBtn" style="display:none" data-i18n="sales_clear">Clear</button>
             </div>
-            <div style="width:110px">
-              <label class="label-x" for="sellQty" data-i18n="sales_qty_lbl">Quantity</label>
-              <input type="number" class="input-x" id="sellQty" value="1" min="1" step="1" />
+            <div id="cartList" class="cart-list" aria-labelledby="selectedProductLbl">
+              <div class="empty" style="padding:14px 8px;font-size:13px" data-i18n="sales_sel_none">Tap products above to add items to this sale.</div>
             </div>
-            <button class="btn-x btn-accent-x" id="sellBtn" type="submit">
-              <i class="bi bi-check2-circle"></i> <span data-i18n="sales_btn">Record sale</span>
-            </button>
+            <div class="cart-footer">
+              <div>
+                <span class="hint" data-i18n="sales_total">Total</span>
+                <div class="cart-total" id="cartTotal">₱0.00</div>
+              </div>
+              <button class="btn-x btn-accent-x" id="sellBtn" type="submit" disabled>
+                <i class="bi bi-check2-circle"></i> <span data-i18n="sales_btn">Record sale</span>
+              </button>
+            </div>
           </form>
         </div>
       </div>
