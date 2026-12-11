@@ -221,7 +221,7 @@
       sel.value = String(seasonal.target_month);
     }
 
-    const storeLang = (getStore()?.language || "en").toLowerCase();
+    const storeLang = (Store.get()?.language || "en").toLowerCase();
     const occText =
       (storeLang === "tl" && occ.summary_tl) ||
       (storeLang === "ceb" && occ.summary_ceb) ||
@@ -824,7 +824,16 @@
       ],
       chartTitle: "Store-Wide Historical & Expected Daily Demand",
       chartImage: chartImg,
-      columns: ["Product", "Category", "Speed", "Stock", "Exp. Units", "Est. Revenue", "Order Qty", "Why Needed"],
+      columns: [
+        { label: "Product" },
+        { label: "Category" },
+        { label: "Speed" },
+        { label: "Stock", align: "end" },
+        { label: "Exp. Units", align: "end" },
+        { label: "Est. Revenue", align: "end" },
+        { label: "Order Qty", align: "end" },
+        { label: "Why Needed" },
+      ],
       rows: items.map((x) => [
         x.name,
         x.category || "General",
