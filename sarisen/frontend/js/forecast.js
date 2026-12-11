@@ -223,10 +223,10 @@
       sel.value = String(seasonal.target_month);
     }
 
-    const storeLang = (Store.get()?.language || "en").toLowerCase();
+    const lang = storeLang();
     const occText =
-      (storeLang === "tl" && occ.summary_tl) ||
-      (storeLang === "ceb" && occ.summary_ceb) ||
+      (lang === "tl" && occ.summary_tl) ||
+      (lang === "ceb" && occ.summary_ceb) ||
       occ.summary_en ||
       "Seasonal category multipliers loaded from Philippine store calendar.";
     const strip = $("occasionSummaryStrip");
@@ -242,7 +242,6 @@
       ovBadge.innerHTML = trendBadgeHtml(trend.rev_change_pct);
     }
 
-    const lang = storeLang();
     $("ovUnits").textContent = `${Math.round(Number(sum.total_expected_units || 0)).toLocaleString()} ${t("pcs")}`;
     $("ovUnitsFoot").textContent =
       lang === "ceb"
