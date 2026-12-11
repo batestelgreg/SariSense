@@ -40,18 +40,18 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">Inventory</h1>
-        <p class="page-sub">Add products, log stock in/out, review history logs, or export inventory.</p>
+        <h1 class="page-title" data-i18n="inv_title">Inventory</h1>
+        <p class="page-sub" data-i18n="inv_sub">Add products, log stock in/out, review history logs, or export inventory.</p>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap">
         <button class="btn-x btn-ghost-x" id="printInvBtn" type="button" title="Print or save as Bond Paper PDF">
-          <i class="bi bi-printer"></i> Print / PDF
+          <i class="bi bi-printer"></i> <span data-i18n="print_pdf">Print / PDF</span>
         </button>
         <button class="btn-x btn-ghost-x" id="exportInvBtn" type="button" title="Export to Excel CSV">
-          <i class="bi bi-filetype-csv"></i> CSV
+          <i class="bi bi-filetype-csv"></i> <span data-i18n="csv">CSV</span>
         </button>
         <button class="btn-x btn-primary-x" id="addProductBtn" type="button">
-          <i class="bi bi-plus-lg"></i> Add product
+          <i class="bi bi-plus-lg"></i> <span data-i18n="inv_add_btn">Add product</span>
         </button>
       </div>
     </div>
@@ -60,22 +60,22 @@
       <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <div class="seg-group" id="invViewTabs" role="group" aria-label="Inventory view">
-            <button type="button" class="seg-btn active" data-inv-view="products">Products</button>
-            <button type="button" class="seg-btn" data-inv-view="logs">History logs</button>
+            <button type="button" class="seg-btn active" data-inv-view="products" data-i18n="inv_tab_products">Products</button>
+            <button type="button" class="seg-btn" data-inv-view="logs" data-i18n="inv_tab_logs">History logs</button>
           </div>
           <span class="hint" id="invCount">0 active products</span>
         </div>
 
         <div id="prodControls" class="d-flex align-items-center gap-2 flex-wrap">
           <div class="seg-group" role="group" aria-label="Filter products">
-            <button type="button" class="seg-btn active" data-filter="all">All</button>
-            <button type="button" class="seg-btn" data-filter="active">Active</button>
-            <button type="button" class="seg-btn" data-filter="low">Low stock</button>
-            <button type="button" class="seg-btn" data-filter="slow">Slow / Dead</button>
-            <button type="button" class="seg-btn" data-filter="expiring">Expiring</button>
-            <button type="button" class="seg-btn" data-filter="inactive">Inactive</button>
+            <button type="button" class="seg-btn active" data-filter="all" data-i18n="inv_f_all">All</button>
+            <button type="button" class="seg-btn" data-filter="active" data-i18n="inv_f_active">Active</button>
+            <button type="button" class="seg-btn" data-filter="low" data-i18n="inv_f_low">Low stock</button>
+            <button type="button" class="seg-btn" data-filter="slow" data-i18n="inv_f_slow">Slow / Dead</button>
+            <button type="button" class="seg-btn" data-filter="expiring" data-i18n="inv_f_expiring">Expiring</button>
+            <button type="button" class="seg-btn" data-filter="inactive" data-i18n="inv_f_inactive">Inactive</button>
           </div>
-          <input type="search" class="input-x" id="invSearch" placeholder="Search product…"
+          <input type="search" class="input-x" id="invSearch" placeholder="Search product…" data-i18n-placeholder="inv_search_ph"
                  style="width:200px;padding:7px 11px;font-size:13.5px" />
         </div>
 
@@ -111,14 +111,14 @@
         <table class="table-x">
           <thead>
             <tr>
-              <th>Product</th>
-              <th class="text-end">Cost</th>
-              <th class="text-end">Sell price</th>
-              <th class="text-end">Stock</th>
-              <th class="text-center" title="How fast the item sells in 30 days, plus whether recent 2-week sales went Up or Down">Sales Speed (30d)</th>
-              <th class="text-center">Expiration</th>
-              <th class="text-center" style="padding-left:20px;padding-right:20px">Status</th>
-              <th class="text-end">Actions</th>
+              <th data-i18n="dash_th_product">Product</th>
+              <th class="text-end" data-i18n="inv_th_cost">Cost</th>
+              <th class="text-end" data-i18n="inv_th_sell">Sell price</th>
+              <th class="text-end" data-i18n="inv_th_stock">Stock</th>
+              <th class="text-center" title="How fast the item sells in 30 days, plus whether recent 2-week sales went Up or Down" data-i18n="inv_th_speed">Sales Speed (30d)</th>
+              <th class="text-center" data-i18n="inv_th_exp">Expiration</th>
+              <th class="text-center" style="padding-left:20px;padding-right:20px" data-i18n="inv_th_status">Status</th>
+              <th class="text-end" data-i18n="inv_th_actions">Actions</th>
             </tr>
           </thead>
           <tbody id="inventoryBody">
@@ -309,6 +309,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/inventory.js"></script>
 </body>

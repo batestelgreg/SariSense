@@ -171,10 +171,10 @@
   }
 
   function statusBadge(p) {
-    if (!p.is_active) return `<span class="badge-x bg-medium">Inactive</span>`;
-    if (p.stock === 0) return `<span class="badge-x bg-critical">Out of stock</span>`;
-    if (p.stock <= 5) return `<span class="badge-x bg-high">Low stock</span>`;
-    return `<span class="badge-x bg-low">In stock</span>`;
+    if (!p.is_active) return `<span class="badge-x bg-medium">${escapeHtml(t("status_inactive"))}</span>`;
+    if (p.stock === 0) return `<span class="badge-x bg-critical">${escapeHtml(t("status_out_stock"))}</span>`;
+    if (p.stock <= 5) return `<span class="badge-x bg-high">${escapeHtml(t("status_low_stock"))}</span>`;
+    return `<span class="badge-x bg-low">${escapeHtml(t("status_in_stock"))}</span>`;
   }
 
   function expirationCell(p) {
@@ -226,8 +226,8 @@
           </td>
           <td class="num text-end">${peso(p.cost_price)}</td>
           <td class="num text-end">${peso(p.sell_price)}</td>
-          <td class="num text-end"><strong>${p.stock}</strong><div class="prod-meta">${p.lead_time_days}d lead</div></td>
-          <td class="text-center" style="white-space:nowrap">${p.is_active ? `${fsnBadgeHtml(p.fsn, p.fsn_label)}<div class="prod-meta">${Number(p.units_30d || 0)} sold · ${trendBadgeHtml(p.trend_pct)}</div>` : '<span style="color:var(--muted)">—</span>'}</td>
+          <td class="num text-end"><strong>${Math.round(p.stock)}</strong><div class="prod-meta">${escapeHtml(fmtDaysWhole(p.lead_time_days))} lead</div></td>
+          <td class="text-center" style="white-space:nowrap">${p.is_active ? `${fsnBadgeHtml(p.fsn, p.fsn_label)}<div class="prod-meta">${Math.round(Number(p.units_30d || 0))} ${storeLang() === "ceb" ? "nahalin" : storeLang() === "tl" ? "nabenta" : "sold"} · ${trendBadgeHtml(p.trend_pct)}</div>` : '<span style="color:var(--muted)">—</span>'}</td>
           <td class="text-center" style="white-space:nowrap">${expirationCell(p)}</td>
           <td class="text-center" style="white-space:nowrap;padding-left:20px;padding-right:20px">${statusBadge(p)}</td>
           <td class="text-end" style="white-space:nowrap">

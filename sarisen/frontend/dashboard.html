@@ -42,17 +42,17 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">Dashboard</h1>
+        <h1 class="page-title" data-i18n="dash_title">Dashboard</h1>
         <p class="page-sub">
-          Forecasts and restock priorities for <strong data-store-name>My Store</strong>
+          <span data-i18n="dash_sub">Forecasts and restock priorities for</span> <strong data-store-name>My Store</strong>
           <a id="alertBadge" href="alerts.html" class="badge-x bg-critical" style="display:none;margin-left:6px;text-decoration:none" title="View anomaly alerts"></a>
         </p>
       </div>
       <div class="d-flex gap-2 align-items-center">
         <div class="seg-group" role="group" aria-label="Forecast horizon">
-          <button type="button" class="seg-btn active" data-horizon="7">7 days</button>
-          <button type="button" class="seg-btn" data-horizon="14">14 days</button>
-          <button type="button" class="seg-btn" data-horizon="30">30 days</button>
+          <button type="button" class="seg-btn active" data-horizon="7" data-i18n="days_7">7 days</button>
+          <button type="button" class="seg-btn" data-horizon="14" data-i18n="days_14">14 days</button>
+          <button type="button" class="seg-btn" data-horizon="30" data-i18n="days_30">30 days</button>
         </div>
         <button id="refreshBtn" class="btn-x btn-ghost-x" title="Refresh dashboard"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
@@ -61,22 +61,22 @@
     <!-- KPIs -->
     <div class="kpi-grid">
       <div class="kpi accent">
-        <div class="label">Sales Today</div>
+        <div class="label" data-i18n="dash_sales_today">Sales Today</div>
         <div class="value" id="kpiRevenue">₱0.00</div>
         <div class="foot" id="kpiRevenueFoot">—</div>
       </div>
       <div class="kpi">
-        <div class="label">Items Sold Today</div>
+        <div class="label" data-i18n="dash_items_today">Items Sold Today</div>
         <div class="value" id="kpiUnits">0</div>
         <div class="foot" id="kpiUnitsFoot">—</div>
       </div>
       <div class="kpi">
-        <div class="label">Sales (Last 7 Days)</div>
+        <div class="label" data-i18n="dash_sales_7d">Sales (Last 7 Days)</div>
         <div class="value" id="kpiWeek">₱0</div>
         <div class="foot" id="kpiWeekFoot">—</div>
       </div>
       <div class="kpi">
-        <div class="label">Restock Budget Needed</div>
+        <div class="label" data-i18n="dash_budget">Restock Budget Needed</div>
         <div class="value" id="kpiCapital">₱0</div>
         <div class="foot" id="kpiCapitalFoot">—</div>
       </div>
@@ -87,7 +87,7 @@
       <div class="col-lg-8">
         <div class="card-x h-100 d-flex flex-column">
           <h2 class="flex-wrap gap-2">
-            Daily Sales Trend <span class="hint">past 14 days</span>
+            <span data-i18n="dash_trend_title">Daily Sales Trend</span> <span class="hint" data-i18n="dash_trend_sub">past 14 days</span>
             <span class="badge-x ms-auto" id="trendBadge" style="display:none"></span>
           </h2>
           <div class="chart-fill"><canvas id="trendChart"></canvas></div>
@@ -98,20 +98,20 @@
       <div class="col-lg-4">
         <div class="card-x h-100 d-flex flex-column">
           <h2>
-            <i class="bi bi-stars" style="color:var(--accent)"></i> Ask SariSense
-            <a href="assistant.html" id="fullChatLink" class="hint ms-auto" style="color:var(--accent);font-weight:600">Full chat &rarr;</a>
+            <i class="bi bi-stars" style="color:var(--accent)"></i> <span data-i18n="dash_ask_title">Ask SariSense</span>
+            <a href="assistant.html" id="fullChatLink" class="hint ms-auto" style="color:var(--accent);font-weight:600" data-i18n="dash_full_chat">Full chat &rarr;</a>
           </h2>
           <div class="chat-box flex-grow-1" id="chatBox">
-            <div class="msg bot">Kumusta! Ask me what to restock, or click a quick question below.</div>
+            <div class="msg bot" data-i18n="dash_chat_welcome">Kumusta! Ask me what to restock, or click a quick question below.</div>
           </div>
           <div class="d-flex gap-2 flex-wrap mt-2">
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsa akong paliton para sa sunod semana?">Unsa akong paliton?</button>
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsay ipares sa slow-moving &amp; pag-recover after decline?">Bundles &amp; Recovery</button>
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsa ang pinaka lami nga flavor sa Piattos?">Best flavor</button>
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsay need nga products para sunod buwan o Pasko?">Next month / Pasko</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="What should I buy next week?" data-i18n-quick="dash_q1" data-i18n="dash_q1_lbl">What to buy?</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="What bundles & recovery steps for slow items?" data-i18n-quick="dash_q2" data-i18n="dash_q2_lbl">Bundles &amp; Recovery</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Which Piattos flavor sells best?" data-i18n-quick="dash_q3" data-i18n="dash_q3_lbl">Best flavor</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="What products are needed next month or Christmas?" data-i18n-quick="dash_q4" data-i18n="dash_q4_lbl">Next month / Pasko</button>
           </div>
           <form id="chatForm" class="d-flex gap-2 mt-2">
-            <input id="chatInput" class="input-x" placeholder="Type your question…" maxlength="500" autocomplete="off" />
+            <input id="chatInput" class="input-x" placeholder="Type your question…" data-i18n-placeholder="dash_chat_placeholder" maxlength="500" autocomplete="off" />
             <button class="btn-x btn-accent-x" type="submit"><i class="bi bi-send"></i></button>
           </form>
         </div>
@@ -123,14 +123,14 @@
       <div class="col-lg-8">
         <div class="card-x">
           <h2 class="d-flex align-items-center gap-2 flex-wrap">
-            Smart restock list
+            <span data-i18n="dash_restock_title">Smart restock list</span>
             <div class="d-flex align-items-center gap-1 ms-auto flex-wrap">
               <span class="hint me-1" id="modelInfo"></span>
               <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="printRestockBtn" title="Print or save restock list as Bond Paper PDF">
-                <i class="bi bi-printer"></i> Print / PDF
+                <i class="bi bi-printer"></i> <span data-i18n="print_pdf">Print / PDF</span>
               </button>
               <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="exportRestockBtn" title="Export restock list to Excel CSV">
-                <i class="bi bi-filetype-csv"></i> CSV
+                <i class="bi bi-filetype-csv"></i> <span data-i18n="csv">CSV</span>
               </button>
             </div>
           </h2>
@@ -138,13 +138,13 @@
             <table class="table-x">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th class="text-end">On Hand</th>
-                  <th class="text-end">Expected Need</th>
-                  <th class="text-end">Days Left</th>
-                  <th class="text-center">Priority</th>
-                  <th class="text-end">Buy Qty</th>
-                  <th class="text-end">Est. Cost</th>
+                  <th data-i18n="dash_th_product">Product</th>
+                  <th class="text-end" data-i18n="dash_th_on_hand">On Hand</th>
+                  <th class="text-end" data-i18n="dash_th_expected">Expected Need</th>
+                  <th class="text-end" data-i18n="dash_th_days_left">Days Left</th>
+                  <th class="text-center" data-i18n="dash_th_priority">Priority</th>
+                  <th class="text-end" data-i18n="dash_th_buy_qty">Buy Qty</th>
+                  <th class="text-end" data-i18n="dash_th_cost">Est. Cost</th>
                 </tr>
               </thead>
               <tbody id="restockBody">
@@ -153,7 +153,7 @@
             </table>
           </div>
           <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top:1px solid var(--line)">
-            <span style="font-size:13px;color:var(--muted)">Total capital needed</span>
+            <span style="font-size:13px;color:var(--muted)" data-i18n="dash_total_cap">Total capital needed</span>
             <strong id="restockTotal" style="font-size:17px">₱0.00</strong>
           </div>
         </div>
@@ -161,10 +161,10 @@
 
       <div class="col-lg-4 d-flex flex-column gap-3">
         <div class="card-x">
-          <h2>Top sellers <span class="hint">30 days</span></h2>
+          <h2><span data-i18n="dash_top_sellers">Top sellers</span> <span class="hint" data-i18n="dash_30d">30 days</span></h2>
           <div class="table-responsive">
             <table class="table-x">
-              <thead><tr><th>#</th><th>Product</th><th class="text-end">Units</th></tr></thead>
+              <thead><tr><th>#</th><th data-i18n="dash_th_product">Product</th><th class="text-end" data-i18n="dash_th_units">Units</th></tr></thead>
               <tbody id="topBody">
                 <tr><td colspan="3"><div class="empty">Loading…</div></td></tr>
               </tbody>
@@ -174,12 +174,12 @@
 
         <div class="card-x">
           <h2>
-            Low stock <span class="hint">&le; 5 left</span>
-            <a href="inventory.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">Restock &rarr;</a>
+            <span data-i18n="dash_low_stock">Low stock</span> <span class="hint" data-i18n="dash_low_hint">&le; 5 left</span>
+            <a href="inventory.html" class="hint ms-auto" style="color:var(--accent);font-weight:600" data-i18n="dash_restock_link">Restock &rarr;</a>
           </h2>
           <div class="table-responsive">
             <table class="table-x">
-              <thead><tr><th>Product</th><th class="text-end">Left</th></tr></thead>
+              <thead><tr><th data-i18n="dash_th_product">Product</th><th class="text-end" data-i18n="dash_th_left">Left</th></tr></thead>
               <tbody id="lowStockBody">
                 <tr><td colspan="2"><div class="empty">Loading…</div></td></tr>
               </tbody>
@@ -189,8 +189,8 @@
 
         <div class="card-x flex-grow-1">
           <h2>
-            Recent alerts
-            <a href="alerts.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">View all &rarr;</a>
+            <span data-i18n="dash_recent_alerts">Recent alerts</span>
+            <a href="alerts.html" class="hint ms-auto" style="color:var(--accent);font-weight:600" data-i18n="dash_view_all">View all &rarr;</a>
           </h2>
           <div id="recentAlertsBody">
             <div class="empty" style="padding:18px 8px">Loading…</div>
@@ -202,8 +202,8 @@
     <!-- Growth & Recovery Plan (Decline + Slow-Moving Bundling) -->
     <div class="card-x mt-3">
       <h2>
-        <i class="bi bi-arrow-up-right-circle" style="color:var(--accent)"></i> Store Growth &amp; Recovery Plan
-        <a href="forecast.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">See seasonal &amp; product forecasts &rarr;</a>
+        <i class="bi bi-arrow-up-right-circle" style="color:var(--accent)"></i> <span data-i18n="dash_recovery_title">Store Growth &amp; Recovery Plan</span>
+        <a href="forecast.html" class="hint ms-auto" style="color:var(--accent);font-weight:600" data-i18n="dash_recovery_link">See seasonal &amp; product forecasts &rarr;</a>
       </h2>
       <div id="dashRecoveryBody">
         <div class="empty" style="padding:18px 8px">Analyzing store trends…</div>
@@ -214,6 +214,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/dashboard.js"></script>
 </body>

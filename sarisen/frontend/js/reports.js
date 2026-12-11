@@ -114,16 +114,34 @@
       (r) => !q || r.name.toLowerCase().includes(q) || (r.category || "").toLowerCase().includes(q)
     );
 
+    const lang = storeLang();
     const activeTotal = sum.total_active_products || (sp.by_product || []).length;
     renderKpis([
       {
-        label: "Total Cash Sales",
+        label: lang === "ceb" ? "Kinatibuk-ang Halin" : lang === "tl" ? "Kabuuang Benta" : "Total Cash Sales",
         value: peso(sum.total_revenue),
-        foot: `${sum.total_units || 0} pcs sold · ${sum.products_sold || 0} of ${activeTotal} items had sales`,
+        foot:
+          lang === "ceb"
+            ? `${Math.round(sum.total_units || 0)} pcs · ${sum.products_sold || 0} sa ${activeTotal} items ang nahalin`
+            : lang === "tl"
+              ? `${Math.round(sum.total_units || 0)} pcs · ${sum.products_sold || 0} sa ${activeTotal} paninda ang nabenta`
+              : `${Math.round(sum.total_units || 0)} pcs sold · ${sum.products_sold || 0} of ${activeTotal} items had sales`,
       },
-      { label: "Item Cost (Capital)", value: peso(sum.total_cost), foot: "Wholesale cost of sold items" },
-      { label: "Est. Take-Home Profit", value: peso(sum.total_profit), foot: "Cash sales minus item cost" },
-      { label: "Profit Margin", value: `${Number(sum.margin_pct || 0).toFixed(1)}%`, foot: `Per ₱100 sold (${periodLabel()})` },
+      {
+        label: lang === "ceb" ? "Puhunan sa Nahalin" : lang === "tl" ? "Puhunan ng Nabenta" : "Item Cost (Capital)",
+        value: peso(sum.total_cost),
+        foot: lang === "ceb" ? "Base sa presyo pagkompra" : lang === "tl" ? "Batay sa puhunang presyo" : "Wholesale cost of sold items",
+      },
+      {
+        label: lang === "ceb" ? "Gibanabana nga Ginansya" : lang === "tl" ? "Tinatayang Kita" : "Est. Take-Home Profit",
+        value: peso(sum.total_profit),
+        foot: lang === "ceb" ? "Halin minus puhunan" : lang === "tl" ? "Benta bawas puhunan" : "Cash sales minus item cost",
+      },
+      {
+        label: lang === "ceb" ? "Porsyento sa Ginansya" : lang === "tl" ? "Porsyento ng Kita" : "Profit Margin",
+        value: `${Number(sum.margin_pct || 0).toFixed(1)}%`,
+        foot: `${lang === "ceb" ? "Kada ₱100 halin" : lang === "tl" ? "Sa bawat ₱100 benta" : "Per ₱100 sold"} (${periodLabel()})`,
+      },
     ]);
 
     const isDeclining = sum.trend_status === "declining";
@@ -131,7 +149,12 @@
     const badgeEl = $("repChartBadge");
     if (badgeEl) badgeEl.innerHTML = trendBadgeHtml(trendPct);
 
-    $("repChartTitle").textContent = "Daily Sales vs. Estimated Profit";
+    $("repChartTitle").textContent =
+      lang === "ceb"
+        ? "Halin ug Ginansya Kada Adlaw"
+        : lang === "tl"
+          ? "Benta at Kita Araw-araw"
+          : "Daily Sales vs. Estimated Profit";
     $("repChartSub").textContent = periodLabel();
     const revColor = isDeclining ? "#dc2626" : "#1F3864";
     const revBg = daily.length <= 2
@@ -148,7 +171,7 @@
         labels: daily.map((d) => prettyDate(d.date)),
         datasets: [
           {
-            label: "Total Sales (₱)",
+            label: lang === "ceb" ? "Total Halin (₱)" : lang === "tl" ? "Kabuuang Benta (₱)" : "Total Sales (₱)",
             data: daily.map((d) => d.revenue),
             borderColor: revColor,
             backgroundColor: revBg,
@@ -157,7 +180,7 @@
             pointRadius: daily.length > 35 ? 0 : 2.5,
           },
           {
-            label: "Estimated Profit (₱)",
+            label: lang === "ceb" ? "Gibanabanang Ginansya (₱)" : lang === "tl" ? "Tinatayang Kita (₱)" : "Estimated Profit (₱)",
             data: daily.map((d) => d.profit),
             borderColor: profColor,
             backgroundColor: profBg,
@@ -179,7 +202,7 @@
             beginAtZero: true,
             grid: { color: "#eef2f8" },
             ticks: { callback: (v) => pesoShort(v) },
-            title: { display: true, text: "Amount (Pesos ₱)", font: { size: 11 } },
+            title: { display: true, text: lang === "ceb" ? "Kantidad (Peso ₱)" : lang === "tl" ? "Halaga (Peso ₱)" : "Amount (Pesos ₱)", font: { size: 11 } },
           },
         },
       },
@@ -187,12 +210,20 @@
 
     if (isDeclining) {
       setChartNote(
-        `<strong>Red warning (Sales dropped ${Math.abs(trendPct).toFixed(0)}% vs. prior 2 weeks):</strong> Daily cash sales slowed down. Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
+        lang === "ceb"
+          ? `<strong>Puwa nga pasidaan (Niubos ${Math.abs(trendPct).toFixed(0)}% vs. miaging 2 ka semana):</strong> Hinay ang sulod sa kwarta. Tan-awa ang <strong>Plano sa Pagbawi</strong> sa ubos.`
+          : lang === "tl"
+            ? `<strong>Pulang babala (Bumaba ${Math.abs(trendPct).toFixed(0)}% vs. nakaraang 2 linggo):</strong> Bumagal ang pasok ng benta. Tingnan ang <strong>Plano sa Pagbawi</strong> sa ibaba.`
+            : `<strong>Red warning (Sales dropped ${Math.abs(trendPct).toFixed(0)}% vs. prior 2 weeks):</strong> Daily cash sales slowed down. Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
         "is-decline"
       );
     } else {
       setChartNote(
-        `<strong>Easy Guide:</strong> Top line = total cash coming in each day; bottom shaded area = your estimated profit after wholesale cost (avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} profit per ₱100</strong>).`,
+        lang === "ceb"
+          ? `<strong>Giya:</strong> Taas nga linya = total halin matag adlaw; ubos nga landong = gibanabanang ginansya (average <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} matag ₱100</strong>).`
+          : lang === "tl"
+            ? `<strong>Gabay:</strong> Itaas na linya = kabuuang benta araw-araw; lilim sa ibaba = tinatayang kita (average <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} bawat ₱100</strong>).`
+            : `<strong>Easy Guide:</strong> Top line = total cash coming in each day; bottom shaded area = your estimated profit after wholesale cost (avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} profit per ₱100</strong>).`,
         sum.trend_status === "growing" ? "is-growth" : ""
       );
     }
@@ -210,11 +241,23 @@
       recBody.innerHTML = buildRecoveryHtml(reportData.recovery);
     }
 
-    $("repTableTitle").textContent = "All Store Items — Sales, Speed & Profit";
-    $("repTableSub").textContent = `Showing all ${rows.length} active item(s), including 0-sale items`;
-    $("repThead").innerHTML =
-      `<tr><th>Product</th><th>Selling Speed</th><th class="text-end" title="Change in sales: last 2 weeks vs previous 2 weeks">2-Wk Trend</th><th class="text-end">Sold Qty</th><th class="text-end">Total Sales</th>` +
-      `<th class="text-end">Item Cost</th><th class="text-end">Est. Profit</th><th class="text-end">Profit %</th></tr>`;
+    $("repTableTitle").textContent =
+      lang === "ceb"
+        ? "Tanang Paninda — Halin, Paspas ug Ginansya"
+        : lang === "tl"
+          ? "Lahat ng Paninda — Benta, Bilis at Kita"
+          : "All Store Items — Sales, Speed & Profit";
+    $("repTableSub").textContent =
+      lang === "ceb"
+        ? `Nagpakita sa tanang ${rows.length} ka aktibong produkto (apil walay halin)`
+        : lang === "tl"
+          ? `Ipinapakita lahat ng ${rows.length} aktibong paninda (kasama ang walang benta)`
+          : `Showing all ${rows.length} active item(s), including 0-sale items`;
+    $("repThead").innerHTML = lang === "ceb"
+      ? `<tr><th>Produkto</th><th>Paspas sa Halin</th><th class="text-end">2-Wk Trend</th><th class="text-end">Nahalin</th><th class="text-end">Total Halin</th><th class="text-end">Puhunan</th><th class="text-end">Ginansya</th><th class="text-end">Profit %</th></tr>`
+      : lang === "tl"
+        ? `<tr><th>Produkto</th><th>Bilis ng Benta</th><th class="text-end">2-Wk Trend</th><th class="text-end">Nabenta</th><th class="text-end">Kabuuang Benta</th><th class="text-end">Puhunan</th><th class="text-end">Kita</th><th class="text-end">Kita %</th></tr>`
+        : `<tr><th>Product</th><th>Selling Speed</th><th class="text-end" title="Change in sales: last 2 weeks vs previous 2 weeks">2-Wk Trend</th><th class="text-end">Sold Qty</th><th class="text-end">Total Sales</th><th class="text-end">Item Cost</th><th class="text-end">Est. Profit</th><th class="text-end">Profit %</th></tr>`;
 
     $("repTbody").innerHTML = rows.length
       ? rows
@@ -252,28 +295,46 @@
       (p) => !q || p.name.toLowerCase().includes(q) || (p.category || "").toLowerCase().includes(q)
     );
 
+    const lang = storeLang();
     renderKpis([
-      { label: "Stock Cost Value", value: peso(sum.cost_value), foot: `${sum.products || 0} active · ${sum.total_units || 0} units` },
-      { label: "Potential Retail", value: peso(sum.retail_value), foot: `Potential profit: ${peso(sum.potential_profit)}` },
-      { label: "Stock Alerts", value: `${(sum.out_of_stock || 0) + (sum.low_stock || 0)} items`, foot: `${sum.out_of_stock || 0} out · ${sum.low_stock || 0} low` },
-      { label: "Expiration Alerts", value: `${(sum.expired || 0) + (sum.almost_expired || 0)} items`, foot: `${sum.expired || 0} expired · ${sum.almost_expired || 0} ≤14d` },
+      {
+        label: lang === "ceb" ? "Balor sa Stock (Puhunan)" : lang === "tl" ? "Halaga ng Stock (Puhunan)" : "Stock Cost Value",
+        value: peso(sum.cost_value),
+        foot: `${sum.products || 0} active · ${Math.round(sum.total_units || 0)} ${t("pcs")}`,
+      },
+      {
+        label: lang === "ceb" ? "Posibleng Halin" : lang === "tl" ? "Posibleng Kabuuang Benta" : "Potential Retail",
+        value: peso(sum.retail_value),
+        foot: `${lang === "ceb" ? "Posibleng ginansya:" : lang === "tl" ? "Posibleng kita:" : "Potential profit:"} ${peso(sum.potential_profit)}`,
+      },
+      {
+        label: lang === "ceb" ? "Alerto sa Stock" : lang === "tl" ? "Alerto sa Stock" : "Stock Alerts",
+        value: `${(sum.out_of_stock || 0) + (sum.low_stock || 0)} ${t("pcs")}`,
+        foot: `${sum.out_of_stock || 0} ${t("status_out_stock")} · ${sum.low_stock || 0} ${t("status_low_stock")}`,
+      },
+      {
+        label: lang === "ceb" ? "Alerto sa Expiration" : lang === "tl" ? "Alerto sa Expiration" : "Expiration Alerts",
+        value: `${(sum.expired || 0) + (sum.almost_expired || 0)} ${t("pcs")}`,
+        foot: `${sum.expired || 0} expired · ${sum.almost_expired || 0} ≤14d`,
+      },
     ]);
 
-    $("repChartTitle").textContent = "Inventory Value by Category";
-    $("repChartSub").textContent = `${cats.length} categor${cats.length === 1 ? "y" : "ies"}`;
+    $("repChartTitle").textContent =
+      lang === "ceb" ? "Balor sa Imbentaryo Matag Kategorya" : lang === "tl" ? "Halaga ng Imbentaryo Bawat Kategorya" : "Inventory Value by Category";
+    $("repChartSub").textContent = `${cats.length}`;
     setChart({
       type: "bar",
       data: {
         labels: cats.map((c) => c.category),
         datasets: [
           {
-            label: "Cost Value (₱)",
+            label: lang === "ceb" ? "Puhunan (₱)" : lang === "tl" ? "Puhunan (₱)" : "Cost Value (₱)",
             data: cats.map((c) => c.cost_value),
             backgroundColor: "#1F3864",
             borderRadius: 6,
           },
           {
-            label: "Potential Profit (₱)",
+            label: lang === "ceb" ? "Posibleng Ginansya (₱)" : lang === "tl" ? "Posibleng Kita (₱)" : "Potential Profit (₱)",
             data: cats.map((c) => Math.max(0, Number((c.retail_value - c.cost_value).toFixed(2)))),
             backgroundColor: "#0e9f9f",
             borderRadius: 6,
@@ -291,20 +352,27 @@
             beginAtZero: true,
             grid: { color: "#eef2f8" },
             ticks: { callback: (v) => pesoShort(v) },
-            title: { display: true, text: "Stock Value (Pesos ₱)", font: { size: 11 } },
+            title: { display: true, text: lang === "ceb" ? "Balor sa Stock (₱)" : lang === "tl" ? "Halaga ng Stock (₱)" : "Stock Value (Pesos ₱)", font: { size: 11 } },
           },
         },
       },
     });
     setChartNote(
-      `<strong>Easy Guide:</strong> Dark blue height shows how much capital you spent per category; teal on top shows extra profit once everything is sold.`
+      lang === "ceb"
+        ? `<strong>Giya:</strong> Asul = kantidad sa imong puhunan matag kategorya; teal sa ibabaw = dugang ginansya inig kahurot og baligya.`
+        : lang === "tl"
+          ? `<strong>Gabay:</strong> Asul = halaga ng puhunan mo sa bawat kategorya; teal sa itaas = dagdag na kita kapag naibenta lahat.`
+          : `<strong>Easy Guide:</strong> Dark blue height shows how much capital you spent per category; teal on top shows extra profit once everything is sold.`
     );
 
-    $("repTableTitle").textContent = "Inventory Valuation & Expiration Breakdown";
-    $("repTableSub").textContent = `${rows.length} product(s)`;
-    $("repThead").innerHTML =
-      `<tr><th>Product</th><th class="text-end">Stock</th><th class="text-end">Cost Value</th>` +
-      `<th class="text-end">Retail Value</th><th class="text-end">Potential Profit</th><th class="text-center">Expiration</th></tr>`;
+    $("repTableTitle").textContent =
+      lang === "ceb" ? "Balor sa Stock ug Kahimtang sa Expiration" : lang === "tl" ? "Halaga ng Stock at Lagay ng Expiration" : "Inventory Valuation & Expiration Breakdown";
+    $("repTableSub").textContent = `${rows.length}`;
+    $("repThead").innerHTML = lang === "ceb"
+      ? `<tr><th>Produkto</th><th class="text-end">Stock</th><th class="text-end">Balor (Puhunan)</th><th class="text-end">Balor sa Baligya</th><th class="text-end">Posibleng Ginansya</th><th class="text-center">Expiration</th></tr>`
+      : lang === "tl"
+        ? `<tr><th>Produkto</th><th class="text-end">Stock</th><th class="text-end">Halaga (Puhunan)</th><th class="text-end">Halagang Benta</th><th class="text-end">Posibleng Kita</th><th class="text-center">Expiration</th></tr>`
+        : `<tr><th>Product</th><th class="text-end">Stock</th><th class="text-end">Cost Value</th><th class="text-end">Retail Value</th><th class="text-end">Potential Profit</th><th class="text-center">Expiration</th></tr>`;
 
     $("repTbody").innerHTML = rows.length
       ? rows
@@ -347,23 +415,42 @@
         (l.note || "").toLowerCase().includes(q)
     );
 
+    const lang = storeLang();
     renderKpis([
-      { label: "Estimated Loss (Stock Out)", value: peso(sum.est_loss), foot: `${sum.stock_out_events || 0} deduction event(s)` },
-      { label: "Units Removed (Out)", value: `${sum.stock_out_units || 0} units`, foot: "Damaged, expired, lost, use" },
-      { label: "Stock In Deliveries", value: `${sum.stock_in_units || 0} units`, foot: `${sum.stock_in_events || 0} restock event(s)` },
-      { label: "Total Audit Events", value: String(sum.total_events || 0), foot: periodLabel() },
+      {
+        label: lang === "ceb" ? "Gibanabanang Alkansi" : lang === "tl" ? "Tinatayang Lugi" : "Estimated Loss (Stock Out)",
+        value: peso(sum.est_loss),
+        foot: `${sum.stock_out_events || 0}`,
+      },
+      {
+        label: lang === "ceb" ? "Gipagawas nga Stock" : lang === "tl" ? "Ibinawas na Stock" : "Units Removed (Out)",
+        value: `${Math.round(sum.stock_out_units || 0)} ${t("pcs")}`,
+        foot: lang === "ceb" ? "Guba, expired, nawala" : lang === "tl" ? "Sira, expired, nawala" : "Damaged, expired, lost, use",
+      },
+      {
+        label: lang === "ceb" ? "Gisulod nga Delivery" : lang === "tl" ? "Ipinasok na Delivery" : "Stock In Deliveries",
+        value: `${Math.round(sum.stock_in_units || 0)} ${t("pcs")}`,
+        foot: `${sum.stock_in_events || 0} restock(s)`,
+      },
+      {
+        label: lang === "ceb" ? "Total Mga Paglihok" : lang === "tl" ? "Kabuuang Tala" : "Total Audit Events",
+        value: String(sum.total_events || 0),
+        foot: periodLabel(),
+      },
     ]);
 
-    $("repChartTitle").textContent = "Stock-Out Losses by Reason";
+    $("repChartTitle").textContent =
+      lang === "ceb" ? "Alkansi sa Stock Matag Rason" : lang === "tl" ? "Lugi sa Stock Bawat Dahilan" : "Stock-Out Losses by Reason";
     $("repChartSub").textContent = periodLabel();
     const hasReasonData = reasons.length > 0;
+    const noLossLbl = lang === "ceb" ? "Walay alkansi" : lang === "tl" ? "Walang lugi" : "No stock-out losses in period";
     setChart({
       type: "bar",
       data: {
-        labels: hasReasonData ? reasons.map((r) => r.reason) : ["No stock-out losses in period"],
+        labels: hasReasonData ? reasons.map((r) => r.reason) : [noLossLbl],
         datasets: [
           {
-            label: "Estimated Cost Loss (₱)",
+            label: lang === "ceb" ? "Gibanabanang Alkansi (₱)" : lang === "tl" ? "Tinatayang Lugi (₱)" : "Estimated Cost Loss (₱)",
             data: hasReasonData ? reasons.map((r) => r.est_loss) : [0],
             backgroundColor: hasReasonData ? "#dc2626" : "#cbd5e1",
             borderRadius: 6,
@@ -380,7 +467,7 @@
             beginAtZero: true,
             grid: { color: "#eef2f8" },
             ticks: { callback: (v) => pesoShort(v) },
-            title: { display: true, text: "Estimated Cost Lost (₱)", font: { size: 11 } },
+            title: { display: true, text: lang === "ceb" ? "Alkansi (₱)" : lang === "tl" ? "Lugi (₱)" : "Estimated Cost Lost (₱)", font: { size: 11 } },
           },
           y: { grid: { display: false } },
         },
@@ -388,16 +475,19 @@
     });
     setChartNote(
       hasReasonData
-        ? `<strong>Red bars (Shrinkage Losses):</strong> Shows how much peso cost was lost to expired, damaged, or missing items.`
-        : `<strong>Good job:</strong> No expired, damaged, or missing stock losses recorded in this date range.`,
+        ? (lang === "ceb" ? "<strong>Puwa nga bars:</strong> Nagpakita pila ka peso ang naalkansi gikan sa guba, expired, o nawala nga stock." : lang === "tl" ? "<strong>Pulang bars:</strong> Ipinapakita kung magkano ang nalugi mula sa sira, expired, o nawalang stock." : "<strong>Red bars (Shrinkage Losses):</strong> Shows how much peso cost was lost to expired, damaged, or missing items.")
+        : (lang === "ceb" ? "<strong>Maayong balita:</strong> Walay naalkansi nga guba, expired, o nawala niining petsaha." : lang === "tl" ? "<strong>Magandang balita:</strong> Walang naitalang lugi mula sa sira o expired ngayon." : "<strong>Good job:</strong> No expired, damaged, or missing stock losses recorded in this date range."),
       hasReasonData ? "is-decline" : "is-growth"
     );
 
-    $("repTableTitle").textContent = "Stock Movement & Shrinkage Audit Log";
-    $("repTableSub").textContent = mov.ready === false ? "Logs table not initialized" : `${rows.length} entry(ies)`;
-    $("repThead").innerHTML =
-      `<tr><th>Date &amp; Time</th><th>Product</th><th class="text-center">Action</th>` +
-      `<th class="text-end">Change</th><th class="text-end">Est. Value</th><th>Reason / Note</th></tr>`;
+    $("repTableTitle").textContent =
+      lang === "ceb" ? "Talaan sa Paglihok ug Alkansi" : lang === "tl" ? "Talaan ng Galaw at Lugi" : "Stock Movement & Shrinkage Audit Log";
+    $("repTableSub").textContent = mov.ready === false ? "Logs table not initialized" : `${rows.length}`;
+    $("repThead").innerHTML = lang === "ceb"
+      ? `<tr><th>Petsa ug Oras</th><th>Produkto</th><th class="text-center">Aksyon</th><th class="text-end">Kausaban</th><th class="text-end">Balor</th><th>Rason / Nota</th></tr>`
+      : lang === "tl"
+        ? `<tr><th>Petsa at Oras</th><th>Produkto</th><th class="text-center">Aksyon</th><th class="text-end">Galaw</th><th class="text-end">Halaga</th><th>Dahilan / Tala</th></tr>`
+        : `<tr><th>Date &amp; Time</th><th>Product</th><th class="text-center">Action</th><th class="text-end">Change</th><th class="text-end">Est. Value</th><th>Reason / Note</th></tr>`;
 
     $("repTbody").innerHTML =
       mov.ready === false
@@ -440,24 +530,42 @@
     );
     const toOrder = allItems.filter((i) => Number(i.suggested_quantity || 0) > 0);
 
+    const lang = storeLang();
     renderKpis([
-      { label: "Total Capital Needed", value: peso(sum.total_capital), foot: `${horizon}-day demand horizon` },
-      { label: "Critical Urgency", value: String(sum.critical_count || 0), foot: "Order immediately" },
-      { label: "High Urgency", value: String(sum.high_count || 0), foot: "Restock soon" },
-      { label: "Items to Reorder", value: `${toOrder.length} / ${allItems.length}`, foot: "Products needing order" },
+      {
+        label: lang === "ceb" ? "Puhunan nga Kinahanglan" : lang === "tl" ? "Puhunang Kailangan" : "Total Capital Needed",
+        value: peso(sum.total_capital),
+        foot: `${fmtDaysWhole(horizon)}`,
+      },
+      {
+        label: lang === "ceb" ? "Kritikal (Palit Dayon)" : lang === "tl" ? "Kritikal (Bilhin Agad)" : "Critical Urgency",
+        value: String(sum.critical_count || 0),
+        foot: lang === "ceb" ? "Palit dayon" : lang === "tl" ? "Bilhin agad" : "Order immediately",
+      },
+      {
+        label: lang === "ceb" ? "Taas nga Prayoridad" : lang === "tl" ? "Mataas na Prayoridad" : "High Urgency",
+        value: String(sum.high_count || 0),
+        foot: lang === "ceb" ? "Restock sa dili madugay" : lang === "tl" ? "Mag-restock na malapit" : "Restock soon",
+      },
+      {
+        label: lang === "ceb" ? "Items nga Paliton" : lang === "tl" ? "Panindang Bibilhin" : "Items to Reorder",
+        value: `${toOrder.length} / ${allItems.length}`,
+        foot: lang === "ceb" ? "Kinahanglan i-restock" : lang === "tl" ? "Kailangang i-restock" : "Products needing order",
+      },
     ]);
 
     const topChart = toOrder.slice().sort((a, b) => b.capital_needed - a.capital_needed).slice(0, 8);
     const urgColors = { critical: "#dc2626", high: "#d97706", medium: "#eab308", low: "#0e9f9f" };
-    $("repChartTitle").textContent = "Top Products by Restock Capital Needed";
-    $("repChartSub").textContent = `${horizon}-day forecast`;
+    $("repChartTitle").textContent =
+      lang === "ceb" ? "Pinakadako og Budget sa Pag-restock" : lang === "tl" ? "Pinakamalaking Budget sa Pag-restock" : "Top Products by Restock Capital Needed";
+    $("repChartSub").textContent = fmtDaysWhole(horizon);
     setChart({
       type: "bar",
       data: {
-        labels: topChart.length ? topChart.map((i) => i.name) : ["All stocks sufficient"],
+        labels: topChart.length ? topChart.map((i) => i.name) : [lang === "ceb" ? "Sakto tanang stock" : lang === "tl" ? "Sapat lahat ng stock" : "All stocks sufficient"],
         datasets: [
           {
-            label: "Capital Needed (₱)",
+            label: lang === "ceb" ? "Puhunan (₱)" : lang === "tl" ? "Puhunan (₱)" : "Capital Needed (₱)",
             data: topChart.length ? topChart.map((i) => i.capital_needed) : [0],
             backgroundColor: topChart.length ? topChart.map((i) => urgColors[i.urgency] || "#0e9f9f") : ["#cbd5e1"],
             borderRadius: 6,
@@ -474,36 +582,43 @@
             beginAtZero: true,
             grid: { color: "#eef2f8" },
             ticks: { callback: (v) => pesoShort(v) },
-            title: { display: true, text: "Cash Needed to Restock (₱)", font: { size: 11 } },
+            title: { display: true, text: lang === "ceb" ? "Kwarta nga Gikinahanglan (₱)" : lang === "tl" ? "Puhunang Kailangan (₱)" : "Cash Needed to Restock (₱)", font: { size: 11 } },
           },
           y: { grid: { display: false } },
         },
       },
     });
     setChartNote(
-      `<strong>Easy Guide:</strong> Red bars need restocking right away so you don't lose sales; orange bars should be ordered next.`
+      lang === "ceb"
+        ? `<strong>Giya:</strong> Ang puwa mao ang unahon gyud og kompra aron dili mawad-an og halin; ang orange mao ang sunod.`
+        : lang === "tl"
+          ? `<strong>Gabay:</strong> Ang pula ang unahing bilhin agad para hindi mawalan ng benta; ang orange ang susunod.`
+          : `<strong>Easy Guide:</strong> Red bars need restocking right away so you don't lose sales; orange bars should be ordered next.`
     );
 
-    $("repTableTitle").textContent = "Smart Restock & Capital Budget";
-    $("repTableSub").textContent = `${rows.length} product(s)`;
-    $("repThead").innerHTML =
-      `<tr><th>Product</th><th class="text-end">Stock</th><th class="text-end">Predicted</th>` +
-      `<th class="text-end">Runs Out</th><th class="text-center">Urgency</th><th class="text-end">Order Qty</th><th class="text-end">Capital</th></tr>`;
+    $("repTableTitle").textContent =
+      lang === "ceb" ? "Listahan sa Restock ug Budget" : lang === "tl" ? "Listahan ng Restock at Budget" : "Smart Restock & Capital Budget";
+    $("repTableSub").textContent = `${rows.length}`;
+    $("repThead").innerHTML = lang === "ceb"
+      ? `<tr><th>Produkto</th><th class="text-end">Stock</th><th class="text-end">Gilauman</th><th class="text-end">Adlaw Nahibilin</th><th class="text-center">Prayoridad</th><th class="text-end">Paliton</th><th class="text-end">Puhunan</th></tr>`
+      : lang === "tl"
+        ? `<tr><th>Produkto</th><th class="text-end">Stock</th><th class="text-end">Inaasahan</th><th class="text-end">Araw Natitira</th><th class="text-center">Prayoridad</th><th class="text-end">Bilhin</th><th class="text-end">Puhunan</th></tr>`
+        : `<tr><th>Product</th><th class="text-end">Stock</th><th class="text-end">Predicted</th><th class="text-end">Runs Out</th><th class="text-center">Urgency</th><th class="text-end">Order Qty</th><th class="text-end">Capital</th></tr>`;
 
     $("repTbody").innerHTML = rows.length
       ? rows
           .map((i) => `
           <tr>
             <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "General")}</div></td>
-            <td class="num text-end">${i.stock}</td>
-            <td class="num text-end">${i.predicted_demand}</td>
-            <td class="num text-end">${i.days_until_stockout === null ? "—" : `${i.days_until_stockout} d`}</td>
-            <td class="text-center"><span class="badge-x bg-${escapeHtml(i.urgency)}">${escapeHtml(i.urgency)}</span></td>
-            <td class="num text-end"><strong>${i.suggested_quantity}</strong></td>
+            <td class="num text-end">${Math.round(i.stock)}</td>
+            <td class="num text-end">${Math.round(i.predicted_demand)}</td>
+            <td class="num text-end">${escapeHtml(fmtDaysWhole(i.days_until_stockout))}</td>
+            <td class="text-center"><span class="badge-x bg-${escapeHtml(i.urgency)}">${escapeHtml(urgencyLocalized(i.urgency))}</span></td>
+            <td class="num text-end"><strong>${Math.round(i.suggested_quantity)}</strong></td>
             <td class="num text-end">${peso(i.capital_needed)}</td>
           </tr>`)
           .join("")
-      : `<tr><td colspan="7"><div class="empty">No matching restock recommendations.</div></td></tr>`;
+      : `<tr><td colspan="7"><div class="empty">${escapeHtml(t("no_data"))}</div></td></tr>`;
   }
 
   function renderActiveReport() {
@@ -696,9 +811,9 @@
           { label: "Order Qty", align: "end" }, { label: "Capital", align: "end" },
         ],
         rows: list.map((i) => [
-          i.name, i.stock, i.predicted_demand,
-          i.days_until_stockout === null ? "—" : `${i.days_until_stockout} d`,
-          i.urgency, i.suggested_quantity, peso(i.capital_needed),
+          i.name, Math.round(i.stock), Math.round(i.predicted_demand),
+          fmtDaysWhole(i.days_until_stockout),
+          urgencyLocalized(i.urgency), Math.round(i.suggested_quantity), peso(i.capital_needed),
         ]),
       });
       return;
@@ -707,9 +822,9 @@
       `sarisense-restock-budget-${horizon}d-${phIsoToday()}.csv`,
       ["Product", "Category", "Stock", "Predicted Demand", "Days Until Stockout", "Urgency", "Order Qty", "Capital Needed (PHP)"],
       list.map((i) => [
-        i.name, i.category || "General", i.stock, i.predicted_demand,
-        i.days_until_stockout === null ? "N/A" : i.days_until_stockout,
-        i.urgency, i.suggested_quantity, Number(i.capital_needed || 0).toFixed(2),
+        i.name, i.category || "General", Math.round(i.stock), Math.round(i.predicted_demand),
+        i.days_until_stockout === null ? "N/A" : Math.round(i.days_until_stockout),
+        urgencyLocalized(i.urgency), Math.round(i.suggested_quantity), Number(i.capital_needed || 0).toFixed(2),
       ])
     );
     toast(`Exported ${list.length} restock budget row(s) to CSV.`, "success");

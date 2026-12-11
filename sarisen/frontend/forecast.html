@@ -42,22 +42,22 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">Demand Forecasts</h1>
-        <p class="page-sub">See what your store needs next month and how many items will likely sell per day.</p>
+        <h1 class="page-title" data-i18n="fc_title">Demand Forecasts</h1>
+        <p class="page-sub" data-i18n="fc_sub">See what your store needs next month and how many items will likely sell per day.</p>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap">
         <div class="seg-group" role="group" aria-label="Forecast horizon">
-          <button type="button" class="seg-btn active" data-horizon="7">7 days</button>
-          <button type="button" class="seg-btn" data-horizon="14">14 days</button>
-          <button type="button" class="seg-btn" data-horizon="30">30 days</button>
+          <button type="button" class="seg-btn active" data-horizon="7" data-i18n="days_7">7 days</button>
+          <button type="button" class="seg-btn" data-horizon="14" data-i18n="days_14">14 days</button>
+          <button type="button" class="seg-btn" data-horizon="30" data-i18n="days_30">30 days</button>
         </div>
         <button id="refreshBtn" class="btn-x btn-ghost-x" title="Refresh forecast"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
     </div>
 
     <div id="emptyState" class="card-x" style="display:none">
-      <div class="empty">
-        No products found yet. <a href="sales.html" style="color:var(--accent);font-weight:600">Add a product and record sales</a> to generate demand forecasts.
+      <div class="empty" data-i18n="fc_empty">
+        No products found yet. Add a product and record sales to generate demand forecasts.
       </div>
     </div>
 
@@ -65,10 +65,10 @@
       <!-- Store-wide & Seasonal Occasion Overview -->
       <div class="card-x mb-3">
         <h2 class="flex-wrap gap-2">
-          <span>Store-Wide &amp; Seasonal Demand Forecast</span>
+          <span data-i18n="fc_ov_title">Store-Wide &amp; Seasonal Demand Forecast</span>
           <span id="ovTrendBadge"></span>
           <span class="ms-auto d-flex align-items-center gap-2">
-            <label for="occasionSelect" class="hint mb-0" style="font-weight:500">Target Month / Occasion:</label>
+            <label for="occasionSelect" class="hint mb-0" style="font-weight:500" data-i18n="fc_target_month">Target Month / Occasion:</label>
             <select id="occasionSelect" class="input-x" style="width:auto;min-width:220px;padding:6px 10px;font-size:13px"></select>
           </span>
         </h2>
@@ -76,22 +76,22 @@
 
         <div class="kpi-grid mb-3">
           <div class="kpi accent">
-            <div class="label">Expected Store Demand</div>
-            <div class="value" id="ovUnits">0 units</div>
+            <div class="label" data-i18n="fc_exp_store_demand">Expected Store Demand</div>
+            <div class="value" id="ovUnits">0</div>
             <div class="foot" id="ovUnitsFoot">—</div>
           </div>
           <div class="kpi">
-            <div class="label">Projected Store Revenue</div>
+            <div class="label" data-i18n="fc_proj_rev">Projected Store Revenue</div>
             <div class="value" id="ovRevenue">₱0.00</div>
             <div class="foot" id="ovRevenueFoot">—</div>
           </div>
           <div class="kpi">
-            <div class="label">Restock Budget Needed</div>
+            <div class="label" data-i18n="fc_restock_budget">Restock Budget Needed</div>
             <div class="value" id="ovCapital">₱0.00</div>
             <div class="foot" id="ovCapitalFoot">—</div>
           </div>
           <div class="kpi">
-            <div class="label">Peak Category</div>
+            <div class="label" data-i18n="fc_peak_cat">Peak Category</div>
             <div class="value" id="ovPeakCat">—</div>
             <div class="foot" id="ovPeakCatFoot">—</div>
           </div>
@@ -104,36 +104,36 @@
       <!-- Ranked Products Needed Next Month / Selected Occasion -->
       <div class="card-x mb-4">
         <h2 class="flex-wrap gap-2">
-          <span>Products Needed for <span id="seasonalTableMonth">Next Month</span></span>
-          <span class="hint ms-auto" id="seasonalTableHint">Includes your store items + dynamic new product suggestions</span>
+          <span><span data-i18n="fc_needed_for">Products Needed for</span> <span id="seasonalTableMonth">Next Month</span></span>
+          <span class="hint ms-auto" id="seasonalTableHint" data-i18n="fc_needed_hint">Includes your store items + dynamic new product suggestions</span>
           <button type="button" id="seasonalPrintBtn" class="btn-x btn-ghost-x btn-xs-x">
-            <i class="bi bi-printer"></i> Print / PDF
+            <i class="bi bi-printer"></i> <span data-i18n="print_pdf">Print / PDF</span>
           </button>
           <button type="button" id="seasonalCsvBtn" class="btn-x btn-ghost-x btn-xs-x">
-            <i class="bi bi-download"></i> CSV
+            <i class="bi bi-download"></i> <span data-i18n="csv">CSV</span>
           </button>
         </h2>
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
           <div class="seg-group" id="seasonalFilterGroup" role="group" aria-label="Filter seasonal items">
-            <button type="button" class="seg-btn active" data-sfilter="all">All (<span id="sfCountAll">0</span>)</button>
-            <button type="button" class="seg-btn" data-sfilter="existing">In Inventory (<span id="sfCountExisting">0</span>)</button>
-            <button type="button" class="seg-btn" data-sfilter="suggested">New Ideas (<span id="sfCountSuggested">0</span>)</button>
+            <button type="button" class="seg-btn active" data-sfilter="all"><span data-i18n="fc_filter_all">All</span> (<span id="sfCountAll">0</span>)</button>
+            <button type="button" class="seg-btn" data-sfilter="existing"><span data-i18n="fc_filter_inv">In Inventory</span> (<span id="sfCountExisting">0</span>)</button>
+            <button type="button" class="seg-btn" data-sfilter="suggested"><span data-i18n="fc_filter_new">New Ideas</span> (<span id="sfCountSuggested">0</span>)</button>
           </div>
-          <span class="hint" style="font-size:12.5px">Click <strong>New Ideas</strong> to spot profitable items not yet in your store and add them in one click.</span>
+          <span class="hint" style="font-size:12.5px" data-i18n="fc_new_tip">Click New Ideas to spot profitable items not yet in your store and add them in one click.</span>
         </div>
         <div class="table-responsive">
           <table class="table-x">
             <thead>
               <tr>
-                <th>Product</th>
-                <th>Category</th>
-                <th>Selling Speed</th>
-                <th class="text-end">On Hand</th>
-                <th class="text-end">Expected Need</th>
-                <th class="text-end">Est. Sales (₱)</th>
-                <th class="text-end">Buy Qty</th>
-                <th>Occasion / Reason</th>
-                <th class="text-end">Action</th>
+                <th data-i18n="dash_th_product">Product</th>
+                <th data-i18n="fc_th_category">Category</th>
+                <th data-i18n="fc_th_speed">Selling Speed</th>
+                <th class="text-end" data-i18n="dash_th_on_hand">On Hand</th>
+                <th class="text-end" data-i18n="dash_th_expected">Expected Need</th>
+                <th class="text-end" data-i18n="fc_th_est_sales">Est. Sales (₱)</th>
+                <th class="text-end" data-i18n="dash_th_buy_qty">Buy Qty</th>
+                <th data-i18n="fc_th_reason">Occasion / Reason</th>
+                <th class="text-end" data-i18n="fc_th_action">Action</th>
               </tr>
             </thead>
             <tbody id="seasonalBody">
@@ -146,8 +146,8 @@
       <!-- Per-Product Forecast Header + Picker -->
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
         <div>
-          <h2 style="font-size:17px;font-weight:700;margin:0;color:var(--navy)">Per-Product Demand Breakdown</h2>
-          <div class="hint" style="font-size:12.5px">Pick any item below to see its past sales, expected demand, and when stock may run out.</div>
+          <h2 style="font-size:17px;font-weight:700;margin:0;color:var(--navy)" data-i18n="fc_per_prod_title">Per-Product Demand Breakdown</h2>
+          <div class="hint" style="font-size:12.5px" data-i18n="fc_per_prod_sub">Pick any item below to see its past sales, expected demand, and when stock may run out.</div>
         </div>
         <div class="prod-picker" id="prodPicker">
           <button type="button" class="input-x prod-picker-btn" id="prodPickerBtn"
@@ -159,7 +159,7 @@
             <div class="prod-picker-search-wrap">
               <i class="bi bi-search" aria-hidden="true"></i>
               <input type="search" class="prod-picker-search" id="prodPickerSearch"
-                     placeholder="Search product or category…" autocomplete="off"
+                     placeholder="Search product or category…" data-i18n-placeholder="fc_search_ph" autocomplete="off"
                      aria-label="Filter forecast products" />
             </div>
             <div class="prod-picker-list" id="prodPickerList" role="listbox" aria-label="Products"></div>
@@ -170,22 +170,22 @@
       <!-- KPIs -->
       <div class="kpi-grid">
         <div class="kpi accent">
-          <div class="label">Expected Demand</div>
+          <div class="label" data-i18n="fc_kpi_demand">Expected Demand</div>
           <div class="value" id="kpiDemand">0</div>
           <div class="foot" id="kpiDemandFoot">—</div>
         </div>
         <div class="kpi">
-          <div class="label">Stock On Hand</div>
+          <div class="label" data-i18n="fc_kpi_stock">Stock On Hand</div>
           <div class="value" id="kpiStock">0</div>
           <div class="foot" id="kpiStockFoot">—</div>
         </div>
         <div class="kpi">
-          <div class="label">Suggested Buy Qty</div>
+          <div class="label" data-i18n="fc_kpi_buy">Suggested Buy Qty</div>
           <div class="value" id="kpiSuggested">0</div>
           <div class="foot" id="kpiSuggestedFoot">—</div>
         </div>
         <div class="kpi">
-          <div class="label">Days Before Stockout</div>
+          <div class="label" data-i18n="fc_kpi_runway">Days Before Stockout</div>
           <div class="value" id="kpiRunway">—</div>
           <div class="foot" id="kpiRunwayFoot">—</div>
         </div>
@@ -210,18 +210,18 @@
       <!-- Daily breakdown -->
       <div class="card-x">
         <h2>
-          Daily Expected Sales
-          <span class="hint" id="tableHint">Expected pieces per day and normal-to-busy range</span>
+          <span data-i18n="fc_daily_title">Daily Expected Sales</span>
+          <span class="hint" id="tableHint" data-i18n="fc_daily_hint">Expected pieces per day and normal-to-busy range</span>
         </h2>
         <div class="table-responsive">
           <table class="table-x">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Day</th>
-                <th class="text-end">Expected Qty</th>
-                <th class="text-end">Low–High Range</th>
-                <th class="text-end">Est. Cash Sales</th>
+                <th data-i18n="fc_th_date">Date</th>
+                <th data-i18n="fc_th_day">Day</th>
+                <th class="text-end" data-i18n="dash_th_expected">Expected Qty</th>
+                <th class="text-end" data-i18n="fc_th_range">Low–High Range</th>
+                <th class="text-end" data-i18n="fc_th_est_sales">Est. Cash Sales</th>
               </tr>
             </thead>
             <tbody id="forecastBody">
@@ -301,6 +301,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/forecast.js"></script>
 </body>

@@ -40,11 +40,11 @@
   <main class="main">
     <div class="page-head">
       <div>
-        <h1 class="page-title">AI Assistant</h1>
-        <p class="page-sub">Chat history saved per store — ask in Cebuano, Tagalog, or English with follow-up context.</p>
+        <h1 class="page-title" data-i18n="asst_title">AI Assistant</h1>
+        <p class="page-sub" data-i18n="asst_sub">Chat history saved per store — ask in Cebuano, Tagalog, or English with follow-up context.</p>
       </div>
       <button type="button" class="btn-x btn-ghost-x" id="historyToggleBtn">
-        <i class="bi bi-clock-history"></i> History
+        <i class="bi bi-clock-history"></i> <span data-i18n="asst_history">History</span>
       </button>
     </div>
 
@@ -52,9 +52,9 @@
       <!-- Chat history panel -->
       <section class="chat-history-pane" id="historyPane" aria-label="Chat history">
         <button type="button" class="btn-x btn-accent-x w-100" id="newChatBtn">
-          <i class="bi bi-plus-lg"></i> New chat
+          <i class="bi bi-plus-lg"></i> <span data-i18n="asst_new_chat">New chat</span>
         </button>
-        <input type="search" class="input-x mt-2" id="chatSearch" placeholder="Search chats…"
+        <input type="search" class="input-x mt-2" id="chatSearch" placeholder="Search chats…" data-i18n-placeholder="asst_search_ph"
                style="padding:7px 10px;font-size:13px" />
         <div class="chat-history-list is-scrollable" id="sessionList">
           <div class="empty" style="padding:20px 6px;font-size:13px">Loading history…</div>
@@ -66,23 +66,23 @@
         <div class="chat-workspace-head">
           <div class="d-flex align-items-center gap-2 min-w-0">
             <i class="bi bi-stars" style="color:var(--accent);font-size:17px"></i>
-            <strong id="activeTitle" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">New conversation</strong>
+            <strong id="activeTitle" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-i18n="asst_new_conv">New conversation</strong>
           </div>
-          <span class="badge-x bg-info-x" id="sourceBadge">SariSense ML (Non-Generative)</span>
+          <span class="badge-x bg-info-x" id="sourceBadge" data-i18n="asst_badge">SariSense ML (Non-Generative)</span>
         </div>
 
         <div class="chat-workspace-msgs is-scrollable" id="chatMessages"></div>
 
         <div class="d-flex gap-2 flex-wrap pt-2" style="border-top:1px solid var(--line)">
-          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Unsa akong paliton para sa sunod semana?">Unsa akong paliton?</button>
-          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Unsay ipares sa slow-moving products ug unsaon pag-grow balik after decline?">Bundles &amp; Recovery</button>
-          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Unsa ang pinaka lami nga flavor sa Piattos?">Best flavor</button>
-          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Unsay need nga products para Pasko / Halloween / next month?">Seasonal &amp; Next Month</button>
-          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Unsa ang parameters sa fast moving ug slow moving?">Fast vs Slow Basis</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="What should I restock next week?" data-i18n-quick="asst_q_buy" data-i18n="asst_q_buy_lbl">What should I buy?</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="What should I pair with slow-moving items and how to recover after decline?" data-i18n-quick="asst_q_bundle" data-i18n="asst_q_bundle_lbl">Bundles &amp; Recovery</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="Which Piattos flavor sells best?" data-i18n-quick="asst_q_flavor" data-i18n="asst_q_flavor_lbl">Best flavor</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="What products are needed for Christmas, Halloween, or next month?" data-i18n-quick="asst_q_seasonal" data-i18n="asst_q_seasonal_lbl">Seasonal &amp; Next Month</button>
+          <button type="button" class="btn-x btn-ghost-x btn-xs-x" data-quick="How are fast-moving vs slow-moving items measured?" data-i18n-quick="asst_q_params" data-i18n="asst_q_params_lbl">Fast vs Slow Basis</button>
         </div>
 
         <form id="chatForm" class="d-flex gap-2 mt-2">
-          <input id="chatInput" class="input-x" placeholder="Ask about restock, top sellers, budget, or anomalies…" maxlength="500" autocomplete="off" />
+          <input id="chatInput" class="input-x" placeholder="Ask about restock, top sellers, budget, or anomalies…" data-i18n-placeholder="asst_input_ph" maxlength="500" autocomplete="off" />
           <button class="btn-x btn-accent-x" id="sendBtn" type="submit"><i class="bi bi-send"></i></button>
         </form>
       </section>
@@ -91,6 +91,7 @@
 </div>
 
 <script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/api.js"></script>
 <script src="js/assistant.js"></script>
 </body>

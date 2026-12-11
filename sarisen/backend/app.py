@@ -1275,10 +1275,10 @@ def _restock_metrics(product: dict, predicted_total: float, horizon: int) -> dic
         urgency = "low"
 
     return {
-        "predicted_demand": round(predicted_total, 1),
-        "avg_daily": round(avg_daily, 2),
-        "days_until_stockout": round(days_left, 1) if days_left < 900 else None,
-        "suggested_quantity": suggested,
+        "predicted_demand": int(round(predicted_total)),
+        "avg_daily": round(avg_daily, 1),
+        "days_until_stockout": max(0, int(round(days_left))) if days_left < 900 else None,
+        "suggested_quantity": int(suggested),
         "capital_needed": round(capital, 2),
         "urgency": urgency,
     }
