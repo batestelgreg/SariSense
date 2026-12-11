@@ -43,11 +43,16 @@
         <h1 class="page-title" data-i18n="al_title">Anomaly Alerts</h1>
         <p class="page-sub" data-i18n="al_sub">Days with unusual sales — possible theft, spoilage, or a recording error.</p>
       </div>
-      <button id="refreshBtn" class="btn-x btn-ghost-x"><i class="bi bi-arrow-clockwise"></i> <span data-i18n="al_rescan">Re-scan</span></button>
+      <div class="d-flex gap-2 flex-wrap">
+        <button id="markAllBtn" class="btn-x btn-ghost-x" style="display:none"><i class="bi bi-check2-all"></i> <span data-i18n="al_mark_all">Mark all as reviewed</span></button>
+        <button id="refreshBtn" class="btn-x btn-ghost-x"><i class="bi bi-arrow-clockwise"></i> <span data-i18n="al_rescan">Re-scan</span></button>
+      </div>
     </div>
 
+    <div id="closedPeriodsBox" class="mb-3" style="display:none"></div>
+
     <div class="card-x">
-      <h2><span data-i18n="al_detected">Detected anomalies</span> <span class="hint" data-i18n="al_hint">Isolation Forest · last 30 days</span></h2>
+      <h2><span data-i18n="al_detected">Detected anomalies</span> <span class="hint" id="alHintWrap" data-i18n="al_hint">last 30 days</span></h2>
       <div id="alertList" class="list-scroll" data-auto-scroll="10">
         <div class="empty">Loading…</div>
       </div>

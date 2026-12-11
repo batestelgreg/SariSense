@@ -56,6 +56,7 @@ from ml.analytics import (
     classify_catalog_fsn,
     compute_seasonal_store_forecast,
     compute_store_trend_state,
+    rolling_window_dates,
 )
 from ml.assistant_nlp import answer_question
 from ml.engine import (
@@ -1252,40 +1253,54 @@ def list_sales():
 
 
 # Restock metrics and demand forecast calculations.
-def _restock_metrics(product: dict, predicted_total: float, horizon: int) -> dict:
+def _restock_metrics(product: dict, predicted_total: float, horizon: int, fsn_meta: dict | None = None) -> dict:
     """Compute urgency, days until stockout, suggested order, and capital."""
-    avg_daily = predicted_total / horizon if horizon else 0.0
+    fsn_meta = fsn_meta or {}
+    action = fsn_meta.get("restock_action") or "restock"
+    raw_pred = max(0.0, float(predicted_total or 0.0))
+    effective_total = raw_pred * 0.85 if action == "restock_carefully" else raw_pred
+
+    avg_daily = effective_total / horizon if horizon else 0.0
     stock = int(product["stock"])
     raw_lead = product.get("lead_time_days")
     lead = 3 if raw_lead is None else int(raw_lead)
 
     days_left = (stock / avg_daily) if avg_daily > 0.01 else 999.0
-    suggested = max(0, math.ceil(predicted_total + avg_daily * lead - stock))
-    capital = suggested * float(product["cost_price"])
-
-    if avg_daily <= 0.01:
+    if action == "pause_buying":
+        suggested = 0
         urgency = "low"
-    elif days_left <= lead:
-        urgency = "critical"
-    elif days_left <= lead * 2:
-        urgency = "high"
-    elif days_left <= 7:
-        urgency = "medium"
     else:
-        urgency = "low"
+        suggested = max(0, math.ceil(effective_total + avg_daily * lead - stock))
+        if avg_daily <= 0.01 or suggested == 0:
+            urgency = "low"
+        elif days_left <= lead:
+            urgency = "critical"
+        elif days_left <= lead * 2:
+            urgency = "high"
+        elif days_left <= 7:
+            urgency = "medium"
+        else:
+            urgency = "low"
+
+    capital = suggested * float(product["cost_price"])
+    final_action = action if action == "pause_buying" else ("enough" if suggested == 0 else action)
 
     return {
-        "predicted_demand": int(round(predicted_total)),
+        "predicted_demand": int(round(effective_total)),
         "avg_daily": round(avg_daily, 1),
         "days_until_stockout": max(0, int(round(days_left))) if days_left < 900 else None,
         "suggested_quantity": int(suggested),
         "capital_needed": round(capital, 2),
         "urgency": urgency,
+        "restock_action": final_action,
+        "fsn": fsn_meta.get("fsn"),
+        "fsn_label": fsn_meta.get("fsn_label"),
+        "expiring_soon": bool(fsn_meta.get("expiring_soon")),
     }
 
 
 def _compute_restock(store_id: str, horizon: int = 7):
-    """Forecast every product once, then rank restock urgency."""
+    """Forecast every product once, then rank restock urgency using unified FSN rules."""
     with db_cursor() as cur:
         cur.execute(
             """
@@ -1309,19 +1324,23 @@ def _compute_restock(store_id: str, horizon: int = 7):
         )
         sales_rows = cur.fetchall()
 
+    fsn_bundle = _fsn_cached(store_id)
+    fsn_by_id = (fsn_bundle.get("fsn") or {}).get("by_id") or {}
+
     by_product = defaultdict(list)
     for row in sales_rows:
         by_product[row["product_id"]].append(row)
 
     items = []
     for product in products:
+        pid = str(product["id"])
         series = build_series(by_product.get(product["id"], []), days=120)
         forecast = forecast_product(series, horizon)
         predicted_total = sum(p["predicted"] for p in forecast)
-        metrics = _restock_metrics(product, predicted_total, horizon)
+        metrics = _restock_metrics(product, predicted_total, horizon, fsn_meta=fsn_by_id.get(pid))
 
         items.append({
-            "product_id": str(product["id"]),
+            "product_id": pid,
             "name": product["name"],
             "category": product["category"],
             "stock": int(product["stock"]),
@@ -1362,10 +1381,11 @@ def _restock_cached(store_id: str, horizon: int = 7):
 
 def _compute_fsn_bundle(store_id: str) -> dict:
     """Compute FSN classification, 14-day store trend state, and recovery plan."""
-    today = today_ph()
-    day30 = today - timedelta(days=29)
-    day28 = today - timedelta(days=27)
-    day14 = today - timedelta(days=13)
+    win = rolling_window_dates()
+    today = win["today"]
+    day30 = win["day30"]
+    day28 = win["day28"]
+    day14 = win["day14"]
     exp_sel = "expiration_date" if _has_expiration_column() else "null::date as expiration_date"
 
     with db_cursor() as cur:
@@ -1492,7 +1512,7 @@ def reports():
         except ValueError:
             days = 30
         end_date = today
-        start_date = today if days == 0 else today - timedelta(days=days)
+        start_date = rolling_window_dates(today, days)["start_date"]
 
     try:
         horizon = int(request.args.get("horizon", 7))
@@ -1618,7 +1638,7 @@ def reports():
         span_chg = round(((recent_rev_span - prior_rev_span) / prior_rev_span) * 100, 1) if prior_rev_span > 0 else (100.0 if recent_rev_span > 0 else 0.0)
     else:
         span_chg = fsn_bundle["trend_state"]["rev_change_pct"]
-    span_status = "declining" if span_chg <= -10.0 else ("growing" if span_chg >= 5.0 else "stable")
+    span_status = "declining" if span_chg <= -5.0 else ("growing" if span_chg >= 5.0 else "stable")
 
     # Inventory valuation and expiration summary (14-day PH window).
     cat_agg = defaultdict(lambda: {"cost_value": 0.0, "retail_value": 0.0, "units": 0, "products": 0})
@@ -1737,6 +1757,7 @@ def reports():
             "daily": daily_series,
             "by_product": product_sales,
         },
+        "trend_state": fsn_bundle["trend_state"],
         "fsn": {
             "counts": fsn_bundle["fsn"]["counts"],
             "store_median_daily": fsn_bundle["fsn"]["store_median_daily"],
@@ -1772,6 +1793,7 @@ def reports():
             "logs": log_rows,
         },
         "restock": restock_payload,
+        "model": model_info(),
     })
 
 
@@ -1793,8 +1815,9 @@ def forecast_overview():
     if target_month is not None and not (1 <= target_month <= 12):
         target_month = None
 
-    today = today_ph()
-    day30 = today - timedelta(days=29)
+    win = rolling_window_dates()
+    today = win["today"]
+    day30 = win["day30"]
     fsn_bundle = _fsn_cached(g.store_id)
     products = fsn_bundle["products"]
     fsn = fsn_bundle["fsn"]
@@ -1856,9 +1879,9 @@ def forecast_overview():
     store_forecast = [
         {
             "date": v["date"],
-            "predicted_units": round(v["predicted_units"], 1),
-            "lower_units": round(v["lower_units"], 1),
-            "upper_units": round(v["upper_units"], 1),
+            "predicted_units": max(0, int(round(v["predicted_units"]))),
+            "lower_units": max(0, int(round(v["lower_units"]))),
+            "upper_units": max(0, int(round(v["upper_units"]))),
             "predicted_revenue": round(v["predicted_revenue"], 2),
         }
         for v in sorted(agg_days.values(), key=lambda x: x["date"])
@@ -1914,18 +1937,29 @@ def forecast(product_id):
     total_predicted = sum(p["predicted"] for p in predictions)
 
     history = [
-        {"date": ts.strftime("%Y-%m-%d"), "quantity": float(v)}
+        {"date": ts.strftime("%Y-%m-%d"), "quantity": int(round(float(v)))}
         for ts, v in series.tail(30).items()
     ]
 
     fsn_meta = (_fsn_cached(g.store_id).get("fsn") or {}).get("by_id", {}).get(str(product_id)) or {}
+    product_out = dict(product)
+    product_out.update({
+        "fsn": fsn_meta.get("fsn", "non_moving"),
+        "fsn_label": fsn_meta.get("fsn_label", "Non-Moving"),
+        "sell_through_pct": fsn_meta.get("sell_through_pct", 0.0),
+        "days_on_hand": fsn_meta.get("days_on_hand"),
+        "trend_pct": fsn_meta.get("trend_pct", 0.0),
+        "is_declining": bool(fsn_meta.get("is_declining")),
+        "restock_action": fsn_meta.get("restock_action", "restock"),
+    })
+    restock_meta = _restock_metrics(product, total_predicted, horizon, fsn_meta=fsn_meta)
     payload = {
-        "product": product,
+        "product": product_out,
         "horizon_days": horizon,
         "history": history,
         "forecast": predictions,
-        "total_predicted": round(total_predicted, 1),
-        "restock": _restock_metrics(product, total_predicted, horizon),
+        "total_predicted": int(round(restock_meta["predicted_demand"])),
+        "restock": restock_meta,
         "fsn": fsn_meta,
         "model": model_info(),
     }
@@ -1936,9 +1970,10 @@ def forecast(product_id):
 # Store summary snapshot shared by the dashboard and non-generative ML assistant.
 def _store_snapshot(store_id: str) -> dict:
     """Fetch today/week sales, top sellers, low stock, and recent alerts."""
-    today = today_ph()
-    week_start = today - timedelta(days=6)
-    month_start = today - timedelta(days=29)
+    win = rolling_window_dates()
+    today = win["today"]
+    week_start = win["week_start"]
+    month_start = win["day30"]
 
     with db_cursor() as cur:
         cur.execute(
@@ -2169,7 +2204,11 @@ def alerts_count():
 @app.get("/api/alerts")
 @require_auth
 def alerts():
-    """Recompute anomalies across active products in one batched query, then return them."""
+    """Recompute anomalies across active products in one batched query, grouping store-closed 0-sale days."""
+    win = rolling_window_dates()
+    today = win["today"]
+    day30 = win["day30"]
+
     with db_cursor() as cur:
         cur.execute(
             """
@@ -2191,13 +2230,80 @@ def alerts():
             group by product_id, sold_at
             order by sold_at
             """,
-            (g.store_id, today_ph() - timedelta(days=120)),
+            (g.store_id, today - timedelta(days=120)),
         )
         sales_rows = cur.fetchall()
 
+    # Identify consecutive days in the last 30 days where the whole store had 0 sales
+    # (so store closures show as one calm reminder card instead of dozens of product drop alerts).
+    store_day_units: dict[date, int] = defaultdict(int)
     by_product = defaultdict(list)
     for row in sales_rows:
         by_product[row["product_id"]].append(row)
+        store_day_units[row["sold_at"]] += int(row["quantity"] or 0)
+
+    has_any_sales_in_window = any(
+        store_day_units.get(day30 + timedelta(days=i), 0) > 0
+        for i in range(30)
+    )
+    closed_dates: set[date] = set()
+    closed_periods: list[dict] = []
+    if has_any_sales_in_window:
+        run_start: date | None = None
+        run_end: date | None = None
+        for i in range(30):
+            d = day30 + timedelta(days=i)
+            if store_day_units.get(d, 0) == 0:
+                if run_start is None:
+                    run_start = d
+                run_end = d
+            else:
+                if run_start is not None:
+                    span_len = (run_end - run_start).days + 1
+                    closed_periods.append({
+                        "start_date": run_start.isoformat(),
+                        "end_date": run_end.isoformat(),
+                        "days": span_len,
+                        "message": (
+                            f"No sales recorded from {run_start.isoformat()} to {run_end.isoformat()} ({span_len} days) — was the store closed?"
+                            if span_len > 1
+                            else f"No sales recorded on {run_start.isoformat()} — was the store closed?"
+                        ),
+                    })
+                    for j in range(span_len):
+                        closed_dates.add(run_start + timedelta(days=j))
+                    run_start = None
+                    run_end = None
+        if run_start is not None:
+            span_len = (run_end - run_start).days + 1
+            closed_periods.append({
+                "start_date": run_start.isoformat(),
+                "end_date": run_end.isoformat(),
+                "days": span_len,
+                "message": (
+                    f"No sales recorded from {run_start.isoformat()} to {run_end.isoformat()} ({span_len} days) — was the store closed?"
+                    if span_len > 1
+                    else f"No sales recorded on {run_start.isoformat()} — was the store closed?"
+                ),
+            })
+            for j in range(span_len):
+                closed_dates.add(run_start + timedelta(days=j))
+
+    closed_date_strs = {d.isoformat() for d in closed_dates}
+    closed_periods.reverse()
+
+    if closed_dates:
+        with db_cursor(commit=True) as cur:
+            cur.execute(
+                """
+                delete from alerts
+                where store_id = %s
+                  and is_verified = false
+                  and alert_date = any(%s)
+                  and (message like 'Unusual drop: 0 sold%%' or message like '0 sold%%')
+                """,
+                (g.store_id, list(closed_dates)),
+            )
 
     found = []
     for product in products:
@@ -2206,6 +2312,8 @@ def alerts():
             continue
         series = build_series(rows, days=120)
         for anomaly in detect_anomalies(series, lookback=30):
+            if anomaly["date"] in closed_date_strs and anomaly.get("direction") == "drop" and int(anomaly.get("quantity", 0)) == 0:
+                continue
             found.append({
                 "product_id": str(product["id"]),
                 "product_name": product["name"],
@@ -2224,7 +2332,7 @@ def alerts():
             from alerts a
             left join products p on p.id = a.product_id
             where a.store_id = %s and (a.product_id is null or p.is_active = true)
-            order by a.alert_date desc, a.id desc
+            order by a.is_verified asc, a.alert_date desc, a.id desc
             limit 50
             """,
             (g.store_id,),
@@ -2232,7 +2340,26 @@ def alerts():
         stored = cur.fetchall()
 
     unverified_count = _unverified_alert_count(g.store_id)
-    return ok({"detected": found, "alerts": stored, "unverified_count": unverified_count})
+    return ok({
+        "detected": found,
+        "alerts": stored,
+        "closed_periods": closed_periods,
+        "unverified_count": unverified_count,
+        "model": model_info(),
+    })
+
+
+@app.post("/api/alerts/verify-all")
+@require_auth
+def verify_all_alerts():
+    """Mark all unverified alerts for the current store as reviewed."""
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "update alerts set is_verified = true where store_id = %s and is_verified = false",
+            (g.store_id,),
+        )
+        updated = cur.rowcount
+    return ok({"verified_all": True, "updated": int(updated or 0), "unverified_count": 0})
 
 
 @app.post("/api/alerts/<int:alert_id>/verify")
@@ -2252,8 +2379,9 @@ def verify_alert(alert_id: int):
 # Non-Generative ML assistant and chat history endpoints.
 def _assistant_extra_metrics(store_id: str) -> dict:
     """Fetch store-scoped inventory valuation, 14-day expiration, 30d profit, and movement losses."""
-    today = today_ph()
-    month_start = today - timedelta(days=29)
+    win = rolling_window_dates()
+    today = win["today"]
+    month_start = win["day30"]
     exp_sel = "expiration_date" if _has_expiration_column() else "null::date as expiration_date"
     has_logs = _has_inventory_logs_table()
 
@@ -2608,7 +2736,8 @@ def assistant():
             history = list(reversed(cur.fetchall()))
 
     bundle = _assistant_data(g.store_id)
-    preferred_lang = bundle["snap"].get("language", "en")
+    req_lang = (data.get("language") or "").strip().lower()
+    preferred_lang = req_lang if req_lang in ("en", "tl", "ceb") else bundle["snap"].get("language", "en")
     nlp_res = answer_question(bundle, question=question, preferred_lang=preferred_lang)
     answer = nlp_res["answer"]
     source = "rules"

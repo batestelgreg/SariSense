@@ -187,7 +187,9 @@
 
     setComposerBusy(true);
     try {
-      const body = activeSessionId ? { question: q, session_id: activeSessionId } : { question: q, save: true };
+      const body = activeSessionId
+        ? { question: q, language: storeLang(), session_id: activeSessionId }
+        : { question: q, language: storeLang(), save: true };
       const res = await api("/api/assistant", { method: "POST", body });
       typing.remove();
       appendBubble(res.answer, "assistant", res.suggestions || []);
@@ -285,6 +287,11 @@
   $("chatSearch").addEventListener("input", (e) => {
     searchTerm = e.target.value;
     renderSessions();
+  });
+
+  window.addEventListener("sarisen:langchange", () => {
+    if (!activeSessionId) renderWelcome();
+    else $("sourceBadge").textContent = t("asst_badge");
   });
 
   loadSessions();

@@ -311,6 +311,10 @@
 
   $("histStart").value = phIsoDaysAgo(30);
   $("histEnd").value = phIsoToday();
+  window.addEventListener("sarisen:langchange", () => {
+    renderGrid();
+    syncSelectedLabel();
+  });
   paintRangeButtons();
   loadProducts();
   loadRecent();

@@ -13,7 +13,7 @@ import csv
 import math
 import os
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -73,6 +73,28 @@ CATEGORY_PAIR_AFFINITY = {
     "Fresh": ("Staples", "Noodles", "Beverages"),
     "General": ("Staples", "Beverages", "Snacks"),
 }
+
+
+def rolling_window_dates(today: date | None = None, days: int = 30) -> dict:
+    """
+    Single source of truth for inclusive PH rolling date windows across Dashboard,
+    Inventory, Forecasts, Reports, and Assistant:
+      - day30: exact 30-day rolling start (today - 29 days, 30 days inclusive)
+      - day28: prior 14d comparison start (today - 27 days)
+      - day14: recent 14d comparison start (today - 13 days)
+      - week_start: recent 7d start (today - 6 days)
+    """
+    ref = today or today_ph()
+    span = max(0, int(days))
+    start_date = ref if span == 0 else (ref - timedelta(days=span - 1))
+    return {
+        "today": ref,
+        "day30": ref - timedelta(days=29),
+        "day28": ref - timedelta(days=27),
+        "day14": ref - timedelta(days=13),
+        "week_start": ref - timedelta(days=6),
+        "start_date": start_date,
+    }
 
 
 def load_seasonal_events() -> list[dict]:
@@ -369,6 +391,18 @@ def classify_catalog_fsn(
         denom = units_30 + stock
         str_pct = round((units_30 / denom) * 100.0, 1) if denom > 0 else 0.0
         doh = max(1, int(round(stock / avg_daily))) if avg_daily > 0.01 and stock > 0 else (0 if avg_daily > 0.01 else None)
+        lead = 3 if p.get("lead_time_days") is None else int(p.get("lead_time_days") or 0)
+
+        exp_raw = p.get("expiration_date")
+        days_until_expiry = None
+        if exp_raw:
+            try:
+                exp_dt = exp_raw if isinstance(exp_raw, date) else date.fromisoformat(str(exp_raw)[:10])
+                days_until_expiry = (exp_dt - today_ph()).days
+            except ValueError:
+                days_until_expiry = None
+        expiring_soon = days_until_expiry is not None and days_until_expiry <= 14
+        overstocked = doh is not None and doh > 30
 
         u_rec = int(recent_14d.get(pid, 0) or 0)
         u_pri = int(prior_14d.get(pid, 0) or 0)
@@ -390,6 +424,14 @@ def classify_catalog_fsn(
         else:
             fsn = "normal"
 
+        # Unified Restock vs. Pause-Buying Decision Gate (eliminates contradictory advice)
+        if fsn in ("slow", "non_moving") or overstocked or expiring_soon:
+            restock_action = "pause_buying"
+        elif trend_pct <= -15.0 and doh is not None and doh <= (lead * 2 + 2):
+            restock_action = "restock_carefully"
+        else:
+            restock_action = "restock"
+
         counts[fsn] += 1
         if is_declining and units_30 > 0:
             counts["declining"] += 1
@@ -399,6 +441,7 @@ def classify_catalog_fsn(
             "name": p["name"],
             "category": p.get("category") or "General",
             "stock": stock,
+            "lead_time_days": lead,
             "cost_price": cost,
             "sell_price": sell,
             "cost_value": round(stock * cost, 2),
@@ -408,6 +451,10 @@ def classify_catalog_fsn(
             "avg_daily": round(avg_daily, 2),
             "sell_through_pct": str_pct,
             "days_on_hand": doh,
+            "days_until_expiry": days_until_expiry,
+            "expiring_soon": expiring_soon,
+            "overstocked": overstocked,
+            "restock_action": restock_action,
             "recent_14d_units": u_rec,
             "prior_14d_units": u_pri,
             "trend_pct": trend_pct,
@@ -452,7 +499,7 @@ def compute_store_trend_state(daily_14d: list[dict]) -> dict:
     rev_pct = round(((r_rev - p_rev) / p_rev) * 100.0, 1) if p_rev > 0 else (100.0 if r_rev > 0 else 0.0)
     u_pct = round(((r_u - p_u) / p_u) * 100.0, 1) if p_u > 0 else (100.0 if r_u > 0 else 0.0)
 
-    if rev_pct <= -10.0:
+    if rev_pct <= -5.0:
         status = "declining"
     elif rev_pct >= 5.0:
         status = "growing"
@@ -489,35 +536,44 @@ def _pick_bundle_anchor(target: dict, fast_items: list[dict], all_items: list[di
 
 def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict:
     """
-    Generate concrete non-generative recovery actions after sales decline or slow stock:
-    1. Declining / slow / non-moving product list
-    2. Margin-safe Fast + Slow Combo Bundles
-    3. Clearance promo pricing that never drops below cost_price
-    4. Tied-up capital reallocation summary
+    Generate concrete non-generative recovery actions without contradicting Restock List:
+    - Never marks Fast-Moving low-stock items under Pause Buying.
+    - Dynamically pairs Fast-Moving anchors with actual Slow/Non-Moving, Expiring, or Overstocked items.
+    - Enforces margin-safe clearance discounts (5%–15%, discount capped <= 50% of unit margin, profit > 0).
     """
     items = fsn_data.get("items") or []
     fast_items = sorted([i for i in items if i["fsn"] == "fast"], key=lambda x: x["units_30d"], reverse=True)
-    slow_or_dead = [
+    has_slow_movers = any(i["fsn"] in ("slow", "non_moving") for i in items)
+    combo_mode = "fast_plus_slow" if has_slow_movers else "move_overstocked_expiring"
+
+    # Eligible items to push via recovery/clearance (NEVER low-stock fast staples!)
+    push_pool = [
         i for i in items
-        if i["stock"] > 0 and (i["fsn"] in ("slow", "non_moving") or (i["is_declining"] and i["units_30d"] > 0))
+        if i["stock"] > 0 and i.get("restock_action") == "pause_buying"
     ]
-    slow_or_dead.sort(key=lambda x: (0 if x["fsn"] == "non_moving" else (1 if x["fsn"] == "slow" else 2), -x["cost_value"]))
+    push_pool.sort(
+        key=lambda x: (
+            0 if x.get("expiring_soon") else (1 if x["fsn"] == "non_moving" else (2 if x["fsn"] == "slow" else 3)),
+            -x["cost_value"],
+        )
+    )
 
     bundles = []
     promos = []
     used_pairs = set()
 
-    for item in slow_or_dead[:6]:
+    for item in push_pool[:8]:
         cost = float(item["cost_price"])
         sell = float(item["sell_price"])
         margin = sell - cost
 
-        # 1. Margin-safe clearance suggestion (5% to 15% off, always >= cost + 0.50 if profitable)
-        if sell > cost and margin >= 1.5:
-            raw_disc = round(sell * 0.90, 2)
-            promo_price = max(round(cost + max(0.5, margin * 0.25), 2), raw_disc)
-            if promo_price < sell:
-                disc_pct = round(((sell - promo_price) / sell) * 100.0, 0)
+        # 1. Margin-safe clearance discount (5%–15% off, discount capped at <= 50% of unit margin)
+        if sell > cost and margin >= 1.0:
+            max_disc_amt = margin * 0.50
+            desired_disc = min(sell * 0.12, max_disc_amt)
+            promo_price = round(max(cost + max(0.5, margin * 0.50), sell - desired_disc), 2)
+            disc_pct = int(round(((sell - promo_price) / sell) * 100.0)) if sell > 0 else 0
+            if promo_price < sell and promo_price > cost and disc_pct >= 5:
                 promos.append({
                     "product_id": item["product_id"],
                     "name": item["name"],
@@ -526,15 +582,17 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
                     "stock": item["stock"],
                     "current_price": round(sell, 2),
                     "promo_price": round(promo_price, 2),
-                    "discount_pct": int(disc_pct),
+                    "discount_pct": min(15, disc_pct),
                     "cost_price": round(cost, 2),
                     "profit_per_unit": round(promo_price - cost, 2),
-                    "reason": "Zero sales in 30d" if item["fsn"] == "non_moving" else (
-                        f"Down {abs(item['trend_pct']):.0f}% vs prior 14d" if item["is_declining"] else "Slow turnover"
+                    "reason": (
+                        "Expiring soon" if item.get("expiring_soon") else
+                        "Zero sales in 30d" if item["fsn"] == "non_moving" else
+                        "Overstocked" if item.get("overstocked") else "Slow turnover"
                     ),
                 })
 
-        # 2. Fast + Slow Combo Bundle suggestion
+        # 2. Complementary Combo Bundle (anchor = Fast-Moving, push = Slow/Overstocked/Expiring)
         anchor = _pick_bundle_anchor(item, fast_items, items)
         if anchor and len(bundles) < 4:
             pair_key = tuple(sorted((item["product_id"], anchor["product_id"])))
@@ -542,49 +600,54 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
                 used_pairs.add(pair_key)
                 reg_total = sell + float(anchor["sell_price"])
                 cost_total = cost + float(anchor["cost_price"])
-                # Give a small customer discount (PHP 1–3) while guaranteeing positive profit >= PHP 2
                 gross = reg_total - cost_total
-                savings = round(min(max(1.0, gross * 0.28), 3.0), 0) if gross >= 3.0 else 0.0
+                # Guarantee strictly positive combo profit while giving customer PHP 1–3 discount
+                savings = float(round(min(max(1.0, gross * 0.25), 3.0), 0)) if gross >= 2.5 else 0.0
                 bundle_price = round(reg_total - savings, 2)
                 bundle_profit = round(bundle_price - cost_total, 2)
-                bundles.append({
-                    "slow_product": item["name"],
-                    "slow_id": item["product_id"],
-                    "slow_status": item["fsn_label"],
-                    "anchor_product": anchor["name"],
-                    "anchor_id": anchor["product_id"],
-                    "anchor_units_30d": anchor["units_30d"],
-                    "regular_price": round(reg_total, 2),
-                    "bundle_price": bundle_price,
-                    "savings": round(savings, 2),
-                    "bundle_profit": bundle_profit,
-                })
+                if bundle_profit > 0:
+                    bundles.append({
+                        "slow_product": item["name"],
+                        "slow_id": item["product_id"],
+                        "slow_status": item["fsn_label"],
+                        "anchor_product": anchor["name"],
+                        "anchor_id": anchor["product_id"],
+                        "anchor_units_30d": int(anchor["units_30d"]),
+                        "regular_price": round(reg_total, 2),
+                        "bundle_price": bundle_price,
+                        "savings": round(savings, 2),
+                        "bundle_profit": bundle_profit,
+                    })
 
-    tied_capital = round(sum(i["cost_value"] for i in items if i["fsn"] in ("slow", "non_moving") and i["stock"] > 0), 2)
-    declining_items = [
+    tied_capital = round(sum(i["cost_value"] for i in push_pool), 2)
+    pause_items = [
         {
             "product_id": i["product_id"],
             "name": i["name"],
             "category": i["category"],
-            "stock": i["stock"],
-            "recent_14d": i["recent_14d_units"],
-            "prior_14d": i["prior_14d_units"],
+            "stock": int(i["stock"]),
+            "recent_14d": int(i["recent_14d_units"]),
+            "prior_14d": int(i["prior_14d_units"]),
             "trend_pct": i["trend_pct"],
             "fsn": i["fsn"],
             "fsn_label": i["fsn_label"],
+            "days_on_hand": i.get("days_on_hand"),
+            "expiring_soon": bool(i.get("expiring_soon")),
         }
-        for i in items if i["is_declining"]
+        for i in push_pool[:8]
     ]
-    declining_items.sort(key=lambda x: (x["trend_pct"], -x["stock"]))
 
     return {
         "store_trend": store_trend or {"status": "stable", "rev_change_pct": 0.0, "units_change_pct": 0.0},
+        "has_slow_movers": has_slow_movers,
+        "combo_mode": combo_mode,
         "tied_up_capital": tied_capital,
-        "declining_items": declining_items[:8],
+        "declining_items": pause_items,
+        "pause_items": pause_items,
         "combo_bundles": bundles,
         "clearance_promos": promos[:6],
         "top_fast_anchors": [
-            {"product_id": f["product_id"], "name": f["name"], "units_30d": f["units_30d"], "category": f["category"]}
+            {"product_id": f["product_id"], "name": f["name"], "units_30d": int(f["units_30d"]), "category": f["category"]}
             for f in fast_items[:5]
         ],
     }
@@ -682,6 +745,7 @@ def compute_seasonal_store_forecast(
 
     return {
         "target_month": m,
+        "horizon_days": horizon,
         "default_next_month": default_next_month,
         "occasion": {
             "month": m,

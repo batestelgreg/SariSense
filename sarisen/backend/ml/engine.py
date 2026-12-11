@@ -261,21 +261,23 @@ def detect_anomalies(series: pd.Series, lookback: int = 30):
         gap = abs(qty - expected)
         direction = "spike" if qty > expected else "drop"
 
-        if gap < max(2.0, expected * 0.40):
+        # Practical noise filter: require >= 3 units gap AND >= 50% relative deviation
+        if gap < 3.0 or (expected > 0 and (gap / expected) < 0.50):
             continue
 
-        severity = "high" if gap >= max(4.0, expected * 0.8) else "medium"
+        severity = "high" if gap >= max(5.0, expected * 0.85) else "medium"
+        qty_i = int(round(qty))
+        exp_i = int(round(expected))
 
         findings.append({
             "date": ts.strftime("%Y-%m-%d"),
-            "quantity": round(qty, 1),
-            "expected": round(expected, 1),
+            "quantity": qty_i,
+            "expected": exp_i,
             "direction": direction,
             "severity": severity,
             "score": round(float(row["score"]), 4),
             "message": (
-                f"Unusual {direction}: {qty:.0f} unit(s) sold vs "
-                f"~{expected:.1f} expected."
+                f"Unusual {direction}: {qty_i} sold vs ~{exp_i} expected."
             ),
         })
 

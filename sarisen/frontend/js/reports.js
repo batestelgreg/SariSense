@@ -144,10 +144,34 @@
       },
     ]);
 
-    const isDeclining = sum.trend_status === "declining";
-    const trendPct = Number(sum.rev_change_pct || 0);
+    const trendPct = Number(sum.trend_change_pct ?? sum.rev_change_pct ?? 0);
+    const absTrendPct = Math.round(Math.abs(trendPct));
+    const isDeclining = sum.trend_status === "declining" && trendPct <= -5 && absTrendPct >= 5;
+    const isGrowth = sum.trend_status === "growing" && trendPct >= 5 && absTrendPct >= 5;
     const badgeEl = $("repChartBadge");
     if (badgeEl) badgeEl.innerHTML = trendBadgeHtml(trendPct);
+
+    const hlEl = $("repChartHeadline");
+    if (hlEl) {
+      hlEl.className = `chart-headline${isDeclining ? " is-decline" : isGrowth ? " is-growth" : ""}`;
+      hlEl.textContent = isDeclining
+        ? (lang === "ceb"
+            ? `Niubos og ${absTrendPct}% ang halin ning panahona — i-check ang Plano sa Pagbawi sa ubos aron mapaspasan ang hinay mahalin.`
+            : lang === "tl"
+              ? `Bumaba ng ${absTrendPct}% ang benta — tingnan ang Plano sa Pagbawi sa ibaba para mabawi ang benta.`
+              : `Sales dropped ${absTrendPct}% during this period — check the Recovery Plan below for bundles and safe promos.`)
+        : isGrowth
+          ? (lang === "ceb"
+              ? `Nisaka og +${absTrendPct}% ang imong halin — padayona ang pagpuno sa kusog mahalin.`
+              : lang === "tl"
+                ? `Tumaas ng +${absTrendPct}% ang benta — panatilihing may stock ang mabilis mabenta.`
+                : `Sales rose +${absTrendPct}% compared to earlier days — keep best-sellers well stocked.`)
+          : (lang === "ceb"
+              ? `Stable ang imong halin (${peso(sum.total_profit)} ang ginansya) — tan-awa sa ubos kung unsay pinakahalinon.`
+              : lang === "tl"
+                ? `Matatag ang benta (${peso(sum.total_profit)} kita) — tingnan sa ibaba ang bawat produkto.`
+                : `Steady sales with ${peso(sum.total_profit)} estimated take-home profit — check product speeds below.`);
+    }
 
     $("repChartTitle").textContent =
       lang === "ceb"
@@ -211,10 +235,10 @@
     if (isDeclining) {
       setChartNote(
         lang === "ceb"
-          ? `<strong>Puwa nga pasidaan (Niubos ${Math.abs(trendPct).toFixed(0)}% vs. miaging 2 ka semana):</strong> Hinay ang sulod sa kwarta. Tan-awa ang <strong>Plano sa Pagbawi</strong> sa ubos.`
+          ? `<strong>Puwa nga pasidaan (Niubos ${absTrendPct}% vs. miaging 2 ka semana):</strong> Hinay ang sulod sa kwarta. Tan-awa ang <strong>Plano sa Pagbawi</strong> sa ubos.`
           : lang === "tl"
-            ? `<strong>Pulang babala (Bumaba ${Math.abs(trendPct).toFixed(0)}% vs. nakaraang 2 linggo):</strong> Bumagal ang pasok ng benta. Tingnan ang <strong>Plano sa Pagbawi</strong> sa ibaba.`
-            : `<strong>Red warning (Sales dropped ${Math.abs(trendPct).toFixed(0)}% vs. prior 2 weeks):</strong> Daily cash sales slowed down. Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
+            ? `<strong>Pulang babala (Bumaba ${absTrendPct}% vs. nakaraang 2 linggo):</strong> Bumagal ang pasok ng benta. Tingnan ang <strong>Plano sa Pagbawi</strong> sa ibaba.`
+            : `<strong>Red warning (Sales dropped ${absTrendPct}% vs. prior 2 weeks):</strong> Daily cash sales slowed down. Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
         "is-decline"
       );
     } else {
@@ -321,7 +345,22 @@
 
     $("repChartTitle").textContent =
       lang === "ceb" ? "Balor sa Imbentaryo Matag Kategorya" : lang === "tl" ? "Halaga ng Imbentaryo Bawat Kategorya" : "Inventory Value by Category";
-    $("repChartSub").textContent = `${cats.length}`;
+    $("repChartSub").textContent = fmtItems(cats.length);
+    const invHead = $("repChartHeadline");
+    if (invHead) {
+      invHead.className = `chart-headline${(sum.expired || 0) + (sum.almost_expired || 0) > 0 ? " is-decline" : ""}`;
+      invHead.textContent = (sum.expired || 0) + (sum.almost_expired || 0) > 0
+        ? (lang === "ceb"
+            ? `Naay ${(sum.expired || 0) + (sum.almost_expired || 0)} ka produkto nga expired o hapit ma-expire — i-discount dayon o i-bundle.`
+            : lang === "tl"
+              ? `May ${(sum.expired || 0) + (sum.almost_expired || 0)} produkto na expired o malapit ma-expire — unahing ibenta o i-bundle.`
+              : `Watch out: ${(sum.expired || 0) + (sum.almost_expired || 0)} item(s) are expired or expiring within 14 days — prioritize selling them first.`)
+        : (lang === "ceb"
+            ? `Naa kay ${peso(sum.cost_value)} nga puhunan sa estante (posibleng halin ${peso(sum.retail_value)}).`
+            : lang === "tl"
+              ? `May ${peso(sum.cost_value)} puhunan ka sa estante (posibleng benta ${peso(sum.retail_value)}).`
+              : `You have ${peso(sum.cost_value)} in shelf stock worth ${peso(sum.retail_value)} when sold.`);
+    }
     setChart({
       type: "bar",
       data: {
@@ -418,18 +457,18 @@
     const lang = storeLang();
     renderKpis([
       {
-        label: lang === "ceb" ? "Gibanabanang Alkansi" : lang === "tl" ? "Tinatayang Lugi" : "Estimated Loss (Stock Out)",
+        label: t("losses_label"),
         value: peso(sum.est_loss),
-        foot: `${sum.stock_out_events || 0}`,
+        foot: `${sum.stock_out_events || 0} ${(sum.stock_out_events || 0) === 1 ? "event" : "events"}`,
       },
       {
         label: lang === "ceb" ? "Gipagawas nga Stock" : lang === "tl" ? "Ibinawas na Stock" : "Units Removed (Out)",
-        value: `${Math.round(sum.stock_out_units || 0)} ${t("pcs")}`,
-        foot: lang === "ceb" ? "Guba, expired, nawala" : lang === "tl" ? "Sira, expired, nawala" : "Damaged, expired, lost, use",
+        value: fmtUnits(sum.stock_out_units || 0),
+        foot: lang === "ceb" ? "Guba, expired, nawala" : lang === "tl" ? "Sira, expired, nawala" : "Expired, damaged, lost, store use",
       },
       {
         label: lang === "ceb" ? "Gisulod nga Delivery" : lang === "tl" ? "Ipinasok na Delivery" : "Stock In Deliveries",
-        value: `${Math.round(sum.stock_in_units || 0)} ${t("pcs")}`,
+        value: fmtUnits(sum.stock_in_units || 0),
         foot: `${sum.stock_in_events || 0} restock(s)`,
       },
       {
@@ -439,11 +478,25 @@
       },
     ]);
 
-    $("repChartTitle").textContent =
-      lang === "ceb" ? "Alkansi sa Stock Matag Rason" : lang === "tl" ? "Lugi sa Stock Bawat Dahilan" : "Stock-Out Losses by Reason";
+    $("repChartTitle").textContent = t("losses_label");
     $("repChartSub").textContent = periodLabel();
+    const movHead = $("repChartHeadline");
     const hasReasonData = reasons.length > 0;
-    const noLossLbl = lang === "ceb" ? "Walay alkansi" : lang === "tl" ? "Walang lugi" : "No stock-out losses in period";
+    if (movHead) {
+      movHead.className = `chart-headline${hasReasonData ? " is-decline" : " is-growth"}`;
+      movHead.textContent = hasReasonData
+        ? (lang === "ceb"
+            ? `Naalkansi ka og ${peso(sum.est_loss)} tungod sa expired o guba nga stock — i-check ang pinakadako nga rason sa ubos.`
+            : lang === "tl"
+              ? `Umabot sa ${peso(sum.est_loss)} ang lugi mula sa expired o sira — tingnan ang pangunahing dahilan sa ibaba.`
+              : `Expired or damaged stock cost ${peso(sum.est_loss)} — focus on reducing the top loss reason below.`)
+        : (lang === "ceb"
+            ? "Walay narekord nga alkansi sa expired o guba niining petsaha."
+            : lang === "tl"
+              ? "Walang naitalang lugi mula sa expired o sira sa panahong ito."
+              : "Zero expired or damaged stock losses recorded in this period.");
+    }
+    const noLossLbl = lang === "ceb" ? "Walay alkansi" : lang === "tl" ? "Walang lugi" : "No expired or damaged losses in period";
     setChart({
       type: "bar",
       data: {
@@ -559,6 +612,21 @@
     $("repChartTitle").textContent =
       lang === "ceb" ? "Pinakadako og Budget sa Pag-restock" : lang === "tl" ? "Pinakamalaking Budget sa Pag-restock" : "Top Products by Restock Capital Needed";
     $("repChartSub").textContent = fmtDaysWhole(horizon);
+    const rstHead = $("repChartHeadline");
+    if (rstHead) {
+      rstHead.className = `chart-headline${(sum.critical_count || 0) > 0 ? " is-decline" : ""}`;
+      rstHead.textContent = toOrder.length
+        ? (lang === "ceb"
+            ? `Andama ang ${peso(sum.total_capital)} nga puhunan para sa ${fmtItems(toOrder.length)} nga hapit mahurot sa sunod ${horizon} ka adlaw.`
+            : lang === "tl"
+              ? `Maghanda ng ${peso(sum.total_capital)} na puhunan para sa ${fmtItems(toOrder.length)} na kailangang bilhin sa susunod na ${horizon} araw.`
+              : `Set aside ${peso(sum.total_capital)} to restock ${fmtItems(toOrder.length)} over the next ${horizon} days (red items first).`)
+        : (lang === "ceb"
+            ? "Sakto pa ang tanang stock para sa sunod semana!"
+            : lang === "tl"
+              ? "Sapat pa ang lahat ng stock sa ngayon!"
+              : "All active items have enough stock for this period.");
+    }
     setChart({
       type: "bar",
       data: {
@@ -607,16 +675,22 @@
 
     $("repTbody").innerHTML = rows.length
       ? rows
-          .map((i) => `
+          .map((i) => {
+            const qty = Math.max(0, Math.round(Number(i.suggested_quantity || 0)));
+            const qtyHtml = qty === 0
+              ? `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`
+              : `<strong>+${fmtWhole(qty)}</strong>`;
+            return `
           <tr>
             <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "General")}</div></td>
-            <td class="num text-end">${Math.round(i.stock)}</td>
-            <td class="num text-end">${Math.round(i.predicted_demand)}</td>
-            <td class="num text-end">${escapeHtml(fmtDaysWhole(i.days_until_stockout))}</td>
+            <td class="num text-end">${fmtWhole(i.stock)}</td>
+            <td class="num text-end">${fmtWhole(i.predicted_demand)}</td>
+            <td class="num text-end">${escapeHtml(fmtRunway(i.days_until_stockout))}</td>
             <td class="text-center"><span class="badge-x bg-${escapeHtml(i.urgency)}">${escapeHtml(urgencyLocalized(i.urgency))}</span></td>
-            <td class="num text-end"><strong>${Math.round(i.suggested_quantity)}</strong></td>
+            <td class="num text-end">${qtyHtml}</td>
             <td class="num text-end">${peso(i.capital_needed)}</td>
-          </tr>`)
+          </tr>`;
+          })
           .join("")
       : `<tr><td colspan="7"><div class="empty">${escapeHtml(t("no_data"))}</div></td></tr>`;
   }
@@ -871,6 +945,7 @@
 
   $("repStart").value = phIsoDaysAgo(30);
   $("repEnd").value = phIsoToday();
+  window.addEventListener("sarisen:langchange", renderActiveReport);
   paintControls();
   loadReport();
 })();

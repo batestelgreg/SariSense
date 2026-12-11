@@ -18,6 +18,17 @@
       days_30: "30 days",
       day_unit: "{n} day",
       days_unit: "{n} days",
+      item_singular: "1 item",
+      item_plural: "{n} items",
+      unit_singular: "1 unit",
+      unit_plural: "{n} units",
+      enough_stock: "Enough stock",
+      runway_today: "May run out today",
+      runway_one: "About 1 day left",
+      runway_days: "About {n} days left",
+      losses_label: "Expired & Damaged Losses",
+      al_mark_all: "Mark all as reviewed",
+      al_closed_title: "Quiet / Closed Days",
       pcs: "pcs",
       // Settings
       store_language: "Store language",
@@ -56,7 +67,7 @@
       dash_chat_placeholder: "Type your question…",
       dash_q1: "What should I buy next week?",
       dash_q2: "What bundles & recovery steps for slow items?",
-      dash_q3: "Which Piattos flavor sells best?",
+      dash_q3: "Which snack or coffee flavor sells best?",
       dash_q4: "What products are needed next month or Christmas?",
       dash_q1_lbl: "What to buy?",
       dash_q2_lbl: "Bundles & Recovery",
@@ -179,7 +190,7 @@
       asst_q_buy_lbl: "What should I buy?",
       asst_q_bundle: "What should I pair with slow-moving items and how to recover after decline?",
       asst_q_bundle_lbl: "Bundles & Recovery",
-      asst_q_flavor: "Which Piattos flavor sells best?",
+      asst_q_flavor: "Which snack or coffee flavor sells best?",
       asst_q_flavor_lbl: "Best flavor",
       asst_q_seasonal: "What products are needed for Christmas, Halloween, or next month?",
       asst_q_seasonal_lbl: "Seasonal & Next Month",
@@ -208,6 +219,17 @@
       days_30: "30 araw",
       day_unit: "{n} araw",
       days_unit: "{n} araw",
+      item_singular: "1 produkto",
+      item_plural: "{n} produkto",
+      unit_singular: "1 piraso",
+      unit_plural: "{n} piraso",
+      enough_stock: "Sapat ang stock",
+      runway_today: "Posibleng maubos ngayon",
+      runway_one: "Tinatayang 1 araw na lang",
+      runway_days: "Tinatayang {n} araw na lang",
+      losses_label: "Lugi sa Expired at Nasira",
+      al_mark_all: "Markahan lahat bilang nasuri",
+      al_closed_title: "Walang Benta / Saradong Araw",
       pcs: "pcs",
       store_language: "Wika ng Tindahan",
       fsn_fast: "Mabilis Mabenta",
@@ -243,7 +265,7 @@
       dash_chat_placeholder: "I-type ang tanong mo…",
       dash_q1: "Ano ang bibilhin ko sa susunod na linggo?",
       dash_q2: "Anong combo at paraan para makabawi pagkatapos bumaba ang benta?",
-      dash_q3: "Ano ang pinakamasarap na flavor ng Piattos?",
+      dash_q3: "Aling flavor o variant ang pinakamabenta?",
       dash_q4: "Anong produkto ang kailangan sa susunod na buwan o Pasko?",
       dash_q1_lbl: "Anong bibilhin?",
       dash_q2_lbl: "Combo at Pagbawi",
@@ -361,7 +383,7 @@
       asst_q_buy_lbl: "Anong bibilhin ko?",
       asst_q_bundle: "Anong ipapares sa mabagal mabenta at paano makabawi kapag bumaba ang benta?",
       asst_q_bundle_lbl: "Combo at Pagbawi",
-      asst_q_flavor: "Ano ang pinakamasarap na flavor ng Piattos?",
+      asst_q_flavor: "Aling flavor o variant ang pinakamabenta?",
       asst_q_flavor_lbl: "Pinakagustong flavor",
       asst_q_seasonal: "Anong produkto ang kailangan para sa Pasko, Undas, o susunod na buwan?",
       asst_q_seasonal_lbl: "Okasyon at Susunod na Buwan",
@@ -389,6 +411,17 @@
       days_30: "30 ka adlaw",
       day_unit: "{n} ka adlaw",
       days_unit: "{n} ka adlaw",
+      item_singular: "1 produkto",
+      item_plural: "{n} ka produkto",
+      unit_singular: "1 buok",
+      unit_plural: "{n} buok",
+      enough_stock: "Sakto ang stock",
+      runway_today: "Posibleng mahurot karon",
+      runway_one: "Mga 1 ka adlaw na lang",
+      runway_days: "Mga {n} ka adlaw na lang",
+      losses_label: "Alkansi sa Expired ug Guba",
+      al_mark_all: "Markahi tanan nga nasusi na",
+      al_closed_title: "Sirado / Walay Halin nga mga Adlaw",
       pcs: "pcs",
       store_language: "Pinulongan sa Tindahan",
       fsn_fast: "Kusog Mahalin",
@@ -424,7 +457,7 @@
       dash_chat_placeholder: "Isulat imong pangutana…",
       dash_q1: "Unsa akong paliton para sa sunod semana?",
       dash_q2: "Unsay ipares sa hinay mahalin ug unsaon pagbawi human niubos ang halin?",
-      dash_q3: "Unsa ang pinaka lami nga flavor sa Piattos?",
+      dash_q3: "Asa nga flavor o variant ang pinakahalinon?",
       dash_q4: "Unsay need nga produkto para sa sunod buwan o Pasko?",
       dash_q1_lbl: "Unsay paliton?",
       dash_q2_lbl: "Combo ug Pagbawi",
@@ -542,7 +575,7 @@
       asst_q_buy_lbl: "Unsay paliton nako?",
       asst_q_bundle: "Unsay ipares sa hinay mahalin ug unsaon pagbawi human niubos ang halin?",
       asst_q_bundle_lbl: "Combo ug Pagbawi",
-      asst_q_flavor: "Unsa ang pinaka lami nga flavor sa Piattos?",
+      asst_q_flavor: "Asa nga flavor o variant ang pinakahalinon?",
       asst_q_flavor_lbl: "Pinakakusog nga flavor",
       asst_q_seasonal: "Unsay need nga produkto para sa Pasko, Undas, o sunod buwan?",
       asst_q_seasonal_lbl: "Okasyon ug Sunod Buwan",
@@ -585,6 +618,27 @@
 
   window.fmtWhole = function fmtWhole(val) {
     return Math.round(Number(val || 0)).toLocaleString("en-PH");
+  };
+
+  window.fmtCount = function fmtCount(val, singularKey, pluralKey) {
+    const n = Math.max(0, Math.round(Number(val || 0)));
+    return window.t(n === 1 ? singularKey : pluralKey, { n: n.toLocaleString("en-PH") });
+  };
+
+  window.fmtUnits = function fmtUnits(val) {
+    return window.fmtCount(val, "unit_singular", "unit_plural");
+  };
+
+  window.fmtItems = function fmtItems(val) {
+    return window.fmtCount(val, "item_singular", "item_plural");
+  };
+
+  window.fmtRunway = function fmtRunway(val) {
+    if (val === null || val === undefined || val === "") return "—";
+    const n = Math.max(0, Math.round(Number(val)));
+    if (n <= 0) return window.t("runway_today");
+    if (n === 1) return window.t("runway_one");
+    return window.t("runway_days", { n: n.toLocaleString("en-PH") });
   };
 
   window.fsnLocalizedLabel = function fsnLocalizedLabel(key) {

@@ -30,12 +30,12 @@ fast_vs_slow_params,tl,ano ang basehan o parameters ng fast at slow moving
 fast_vs_slow_params,tl,paano malalaman kung mabilis o mabagal ang produkto
 fast_vs_slow_params,en,what are the parameters for fast moving vs slow moving classification
 fast_vs_slow_params,en,how do you calculate sell through rate and days of inventory
-flavor_preference,ceb,unsa ang pinaka lami nga flavor sa piattos
+flavor_preference,ceb,unsa ang pinaka lami ug halinon nga flavor
 flavor_preference,ceb,asa nga flavor ang mas gusto sa customers ug mas halinon
-flavor_preference,ceb,compare flavors variants sa chips o kape
-flavor_preference,tl,alin ang pinakamasarap at pinakamabenta na flavor ng piattos
+flavor_preference,ceb,compare flavors variants sa chichirya o kape
+flavor_preference,tl,alin ang pinakamasarap at pinakamabenta na flavor
 flavor_preference,tl,anong flavor ang mas gusto ng mga suki
-flavor_preference,en,which flavor of piattos is best tasting and most popular
+flavor_preference,en,which flavor or variant sells best in my store
 flavor_preference,en,compare flavors or variants in my store
 bundle_recovery,ceb,unsaon pag grow balik after decline o pag ubos sa halin
 bundle_recovery,ceb,unsay ipares o i bundle para sa slow moving products

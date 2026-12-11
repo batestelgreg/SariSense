@@ -214,7 +214,7 @@ def classify_intent(question: str) -> tuple[str, float]:
 
 
 def _match_products_in_query(question: str, items: list[dict]) -> list[dict]:
-    """Find products (or product brand families like 'Piattos') mentioned in the question."""
+    """Find products or brand/category families mentioned in the question."""
     q_lower = (question or "").lower()
     q_tokens = [t for t in re.findall(r"[a-z0-9]+", q_lower) if len(t) >= 3 and t not in _STOP_TOKENS]
     if not q_tokens:
@@ -292,9 +292,22 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
 
     matched_prods = _match_products_in_query(question, items)
 
-    # 1. Flavor / Variant preference comparison
+    # 1. Flavor / Variant preference comparison (purely dynamic from store items)
     if intent == "flavor_preference" or (matched_prods and any(w in question.lower() for w in ("flavor", "lami", "masarap", "pinakamasarap", "best", "prefer", "variant"))):
-        pool = matched_prods if matched_prods else [i for i in items if i["category"] in ("Snacks", "Beverages")]
+        pool = matched_prods
+        if not pool:
+            # Dynamically group multi-variant families or top snack/beverage items in THIS store
+            by_prefix: dict[str, list[dict]] = {}
+            for it in items:
+                words = [w for w in re.findall(r"[a-z0-9]+", it["name"].lower()) if len(w) >= 3]
+                if words:
+                    by_prefix.setdefault(words[0], []).append(it)
+            variant_groups = [g for g in by_prefix.values() if len(g) >= 2]
+            if variant_groups:
+                variant_groups.sort(key=lambda g: sum(x["units_30d"] for x in g), reverse=True)
+                pool = variant_groups[0]
+            else:
+                pool = [i for i in items if i["category"] in ("Snacks", "Beverages")] or list(items)
         pool_sorted = sorted(pool, key=lambda x: (x["units_30d"], x["sell_through_pct"]), reverse=True)
         if not pool_sorted:
             ans = (
@@ -359,36 +372,44 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 )
         return {"answer": "\n".join(lines), "intent": "flavor_preference", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
-    # 2. Decline Recovery + Slow-Moving Combo Bundles
+    # 2. Decline Recovery + Dynamic Combo Bundles
     if intent == "bundle_recovery":
         trend = recovery.get("store_trend") or {}
         bundles = recovery.get("combo_bundles") or []
         promos = recovery.get("clearance_promos") or []
         tied = float(recovery.get("tied_up_capital") or 0.0)
-        declining = recovery.get("declining_items") or []
+        pause_list = recovery.get("pause_items") or []
+        is_fast_slow = recovery.get("combo_mode", "fast_plus_slow") == "fast_plus_slow"
 
         if lang == "ceb":
             lines = [
                 f"**Plano sa Pagbawi ug Pagpatubo sa Halin:** "
-                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, naay **PHP {tied:,.2f}** nga puhunan nga nakapundo sa hinay mahalin nga stocks)."
+                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, naay **PHP {tied:,.2f}** nga puhunan nga nakapundo sa stocks nga dugay mahalin)."
             ]
         elif lang == "tl":
             lines = [
                 f"**Plano sa Pagbawi at Pagpapalago ng Benta:** "
-                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, may **PHP {tied:,.2f}** na puhunang naka-tengga sa mabagal mabentang stocks)."
+                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, may **PHP {tied:,.2f}** na puhunang naka-tengga sa stocks na matagal mabenta)."
             ]
         else:
             lines = [
                 f"**Sales Decline Recovery & Growth Plan** "
-                f"(7-day store trend: **{trend.get('rev_change_pct', 0):+.0f}%**, **PHP {tied:,.2f}** tied up in slow or non-moving stock):"
+                f"(7-day store trend: **{trend.get('rev_change_pct', 0):+.0f}%**, **PHP {tied:,.2f}** tied up in slow, overstocked, or expiring stock):"
             ]
 
         if bundles:
-            lines.append(
-                "\n**1. Sugyot nga Combo Promos (Ipares ang Kusog + Hinay):**" if lang == "ceb" else
-                "\n**1. Mungkahing Combo Promos (Ipares ang Mabilis + Mabagal):**" if lang == "tl" else
-                "\n**1. Suggested Fast + Slow Combo Bundles:**"
-            )
+            if is_fast_slow:
+                lines.append(
+                    "\n**1. Sugyot nga Combo Promos (Ipares ang Kusog + Hinay):**" if lang == "ceb" else
+                    "\n**1. Mungkahing Combo Promos (Ipares ang Mabilis + Mabagal):**" if lang == "tl" else
+                    "\n**1. Suggested Fast + Slow Combo Bundles:**"
+                )
+            else:
+                lines.append(
+                    "\n**1. Ibaligya Dayon ang Sobra o Hapit Ma-expire (Combo Promos):**" if lang == "ceb" else
+                    "\n**1. Ibenta Agad ang Sobra o Malapit Ma-expire (Combo Promos):**" if lang == "tl" else
+                    "\n**1. Move Overstocked / Expiring Items Faster (Combo Promos):**"
+                )
             for b in bundles:
                 if lang == "ceb":
                     lines.append(
@@ -429,14 +450,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                         f"(-{pr['discount_pct']}%, profit still PHP {pr['profit_per_unit']:.2f}/pc)"
                     )
 
-        if declining:
-            names = ", ".join(f"{d['name']} ({d['trend_pct']:+.0f}%)" for d in declining[:4])
+        if pause_list:
+            names = ", ".join(f"{d['name']} ({d['stock']} stock)" for d in pause_list[:4])
             if lang == "ceb":
-                lines.append(f"\n**3. Pagbahin sa Puhunan:** Ayaw una pag-order og dugang sa mga niubos nga items ({names}); ibalhin ang budget sa imong mga kusog mahalin.")
+                lines.append(f"\n**3. Pagbahin sa Puhunan (Ayaw Una Palit):** Ayaw una pag-order og dugang sa sobra o hinay mahalin ({names}); ibalhin ang budget sa imong mga kusog mahalin.")
             elif lang == "tl":
-                lines.append(f"\n**3. Paglipat ng Puhunan:** Huwag munang mag-order ng bumababang items ({names}); ilaan ang budget sa mga pinakamabilis mabenta.")
+                lines.append(f"\n**3. Paglipat ng Puhunan (Huwag Munang Bumili):** Huwag munang mag-order ng sobra o mabagal mabenta ({names}); ilaan ang budget sa mga pinakamabilis mabenta.")
             else:
-                lines.append(f"\n**3. Capital Reallocation:** Hold reordering slowing items ({names}) and move budget to your top fast sellers.")
+                lines.append(f"\n**3. Pause Buying & Reallocate Capital:** Hold reordering slow, overstocked, or expiring items ({names}) and move budget to fast-moving staples.")
         else:
             if lang == "ceb":
                 lines.append("\n**3. Padayon nga Pag-atiman:** Ipokus ang puhunan sa mga fast-moving items nga hapit na mahurot.")
@@ -770,7 +791,7 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 "Makapangutana ka sa **Bisaya, Tagalog, o English** bahin sa:",
                 "• **Pag-restock ug Budget:** *'Unsa akong paliton sa sunod semana?'*",
                 "• **Slow-Moving ug Pagbawi sa Halin:** *'Unsay ipares sa slow-moving?'* / *'Unsaon pag-grow balik?'*",
-                "• **Paborito sa Customers:** *'Unsa ang pinaka lami nga flavor sa Piattos?'*",
+                "• **Paborito sa Customers:** *'Unsa ang pinaka kusog nga flavor o snack?'*",
                 "• **Okasyon ug Sunod Buwan:** *'Unsay need sa Pasko / Halloween / sunod buwan?'*",
                 "• **Kita ug Basehan sa Kusog/Hinay:** *'Pila akong ginansya?'* / *'Unsa ang basehan sa fast vs slow?'*",
             ]
@@ -780,7 +801,7 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 "Maaari kang magtanong sa **Tagalog, Bisaya, o English** tungkol sa:",
                 "• **Pag-restock at Budget:** *'Ano ang bibilhin ko sa susunod na linggo?'*",
                 "• **Mabagal Mabenta at Pagbawi:** *'Anong ipapares sa mabagal mabenta?'* / *'Paano makabawi?'*",
-                "• **Paborito ng Mamimili:** *'Ano ang pinakamasarap na flavor ng Piattos?'*",
+                "• **Paborito ng Mamimili:** *'Aling flavor o snack ang pinakamabenta?'*",
                 "• **Okasyon at Susunod na Buwan:** *'Anong kailangan sa Pasko / Undas / susunod na buwan?'*",
                 "• **Kita at Batayan ng Bilis:** *'Magkano ang kita ko?'* / *'Ano ang basehan ng mabilis at mabagal?'*",
             ]
@@ -790,7 +811,7 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 "You can ask in **English, Tagalog, or Cebuano** about:",
                 "• **Restock & Budget:** *'What should I restock next week?'*",
                 "• **Slow-Moving & Recovery:** *'What should I pair with slow items?'* / *'How to recover from a decline?'*",
-                "• **Customer Favorites:** *'Which Piattos flavor sells best?'*",
+                "• **Customer Favorites:** *'Which flavor or variant sells best?'*",
                 "• **Next-Month & Occasions:** *'What products are needed for Christmas / Halloween?'*",
                 "• **Profit & FSN Criteria:** *'What is my profit summary?'* / *'How are fast vs slow items measured?'*",
             ]
