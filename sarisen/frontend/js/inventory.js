@@ -160,6 +160,7 @@
       if (filterMode === "active" && !p.is_active) return false;
       if (filterMode === "inactive" && p.is_active) return false;
       if (filterMode === "low" && (!p.is_active || p.stock > 5)) return false;
+      if (filterMode === "slow" && (!p.is_active || (p.fsn !== "slow" && p.fsn !== "non_moving"))) return false;
       if (filterMode === "expiring") {
         const exp = getExpirationStatus(p.expiration_date);
         if (!p.is_active || (exp.state !== "expired" && exp.state !== "soon")) return false;
@@ -225,8 +226,8 @@
           </td>
           <td class="num text-end">${peso(p.cost_price)}</td>
           <td class="num text-end">${peso(p.sell_price)}</td>
-          <td class="num text-end"><strong>${p.stock}</strong></td>
-          <td class="num text-end">${p.lead_time_days} d</td>
+          <td class="num text-end"><strong>${p.stock}</strong><div class="prod-meta">${p.lead_time_days}d lead</div></td>
+          <td class="text-center" style="white-space:nowrap">${p.is_active ? `${fsnBadgeHtml(p.fsn, p.fsn_label)}<div class="prod-meta">${Number(p.units_30d || 0)} sold · ${trendBadgeHtml(p.trend_pct)}</div>` : '<span style="color:var(--muted)">—</span>'}</td>
           <td class="text-center" style="white-space:nowrap">${expirationCell(p)}</td>
           <td class="text-center" style="white-space:nowrap;padding-left:20px;padding-right:20px">${statusBadge(p)}</td>
           <td class="text-end" style="white-space:nowrap">

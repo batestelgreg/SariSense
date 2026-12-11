@@ -5,12 +5,17 @@
 
   const $ = (id) => document.getElementById(id);
   const cache = new Map();
+  const overviewCache = new Map();
   let chart = null;
+  let overviewChart = null;
   let products = [];
   let filteredProducts = [];
   let selectedId = "";
+  let selectedMonth = 0;
+  let latestOverview = null;
   let horizon = 7;
   let requestSeq = 0;
+  let overviewSeq = 0;
   let pickerOpen = false;
   let activeIdx = -1;
 
@@ -170,7 +175,249 @@
     selectedId = match ? String(match.id) : String(products[0].id);
     syncPickerLabel();
 
-    await loadForecast();
+    await Promise.all([loadOverview(), loadForecast()]);
+  }
+
+  async function loadOverview(force = false) {
+    const key = `${selectedMonth || "next"}:${horizon}`;
+    if (!force && overviewCache.has(key)) {
+      renderOverview(overviewCache.get(key));
+      return;
+    }
+
+    const seq = ++overviewSeq;
+    const monthParam = selectedMonth ? `&month=${encodeURIComponent(selectedMonth)}` : "";
+    try {
+      const data = await api(`/api/forecast/overview?days=${horizon}${monthParam}`);
+      overviewCache.set(key, data);
+      if (seq === overviewSeq) renderOverview(data);
+    } catch (e) {
+      if (seq === overviewSeq) {
+        const body = $("seasonalBody");
+        if (body) body.innerHTML = `<tr><td colspan="8"><div class="empty">${escapeHtml(e.message)}</div></td></tr>`;
+      }
+    }
+  }
+
+  function renderOverview(data) {
+    latestOverview = data;
+    const seasonal = data.seasonal || {};
+    const occ = seasonal.occasion || {};
+    const sum = seasonal.summary || {};
+    const trend = data.trend_state || {};
+
+    if (!selectedMonth && seasonal.target_month) {
+      selectedMonth = Number(seasonal.target_month);
+    }
+
+    const sel = $("occasionSelect");
+    const avail = seasonal.available_occasions || [];
+    if (sel && avail.length && !sel.options.length) {
+      sel.innerHTML = avail
+        .map((o) => `<option value="${o.month}">${escapeHtml(o.month_name)} — ${escapeHtml(o.occasion_name)}</option>`)
+        .join("");
+    }
+    if (sel && seasonal.target_month) {
+      sel.value = String(seasonal.target_month);
+    }
+
+    const storeLang = (getStore()?.language || "en").toLowerCase();
+    const occText =
+      (storeLang === "tl" && occ.summary_tl) ||
+      (storeLang === "ceb" && occ.summary_ceb) ||
+      occ.summary_en ||
+      "Seasonal category multipliers loaded from Philippine store calendar.";
+    const strip = $("occasionSummaryStrip");
+    if (strip) {
+      strip.className = "chart-note-strip mb-3";
+      strip.innerHTML =
+        `<strong>${escapeHtml(occ.month_name || "Next Month")} (${escapeHtml(occ.occasion_name || "Regular Month")}):</strong> ` +
+        escapeHtml(occText);
+    }
+
+    const ovBadge = $("ovTrendBadge");
+    if (ovBadge) {
+      ovBadge.innerHTML = trendBadgeHtml(trend.rev_change_pct);
+    }
+
+    $("ovUnits").textContent = `${Math.round(Number(sum.total_expected_units || 0)).toLocaleString()} units`;
+    $("ovUnitsFoot").textContent = `Next ${horizon} days across ${sum.products_needed || 0} active item(s)`;
+
+    $("ovRevenue").textContent = peso(sum.total_expected_revenue || 0);
+    $("ovRevenueFoot").textContent = `Est. profit: ${peso(sum.total_expected_profit || 0)}`;
+
+    $("ovCapital").textContent = peso(sum.total_capital_needed || 0);
+    $("ovCapitalFoot").textContent = "To restock items below forecast need";
+
+    $("ovPeakCat").textContent = sum.peak_category || "General";
+    $("ovPeakCatFoot").textContent = occ.occasion_name || "Upcoming demand";
+
+    const mSpan = $("seasonalTableMonth");
+    if (mSpan) mSpan.textContent = `${occ.month_name || "Next Month"} (${occ.occasion_name || "Seasonal"})`;
+
+    renderOverviewChart(data.history || [], data.forecast || [], trend, occ);
+    renderSeasonalTable(seasonal.products || []);
+  }
+
+  function renderOverviewChart(history, forecast, trend, occ) {
+    const ctx = $("overviewChart");
+    if (!ctx) return;
+
+    const histLen = history.length;
+    const labels = [
+      ...history.map((h) => prettyDate(h.date)),
+      ...forecast.map((f) => prettyDate(f.date)),
+    ];
+    const actualData = [...history.map((h) => Number(h.units || 0)), ...forecast.map(() => null)];
+    const lastHist = histLen ? Number(history[histLen - 1].units || 0) : null;
+    const padPrefix = (arr) => [
+      ...Array(Math.max(0, histLen - 1)).fill(null),
+      ...(histLen ? [lastHist] : []),
+      ...arr,
+    ];
+    const predictedData = padPrefix(forecast.map((f) => Number(f.predicted_units || 0)));
+    const upperData = padPrefix(forecast.map((f) => Number(f.upper_units || 0)));
+    const lowerData = padPrefix(forecast.map((f) => Number(f.lower_units || 0)));
+
+    const isDeclining = trend.status === "declining";
+    const fcColor = isDeclining ? "#dc2626" : "#0e9f9f";
+    const bandBg = isDeclining ? "rgba(220,38,38,.12)" : "rgba(14,159,159,.14)";
+    const bandBorder = isDeclining ? "rgba(220,38,38,.24)" : "rgba(14,159,159,.22)";
+
+    if (overviewChart) overviewChart.destroy();
+    overviewChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Possible High Demand (80%)",
+            data: upperData,
+            borderColor: bandBorder,
+            backgroundColor: bandBg,
+            borderWidth: 1,
+            borderDash: [3, 3],
+            pointRadius: 0,
+            tension: 0.3,
+            fill: "+1",
+          },
+          {
+            label: "Lower bound (80%)",
+            data: lowerData,
+            borderColor: bandBorder,
+            backgroundColor: "transparent",
+            borderWidth: 1,
+            borderDash: [3, 3],
+            pointRadius: 0,
+            tension: 0.3,
+            fill: false,
+          },
+          {
+            label: "Actual Store Sales (Past 30d)",
+            data: actualData,
+            borderColor: "#1F3864",
+            backgroundColor: "rgba(31,56,100,.08)",
+            borderWidth: 2.3,
+            pointRadius: 2.2,
+            pointBackgroundColor: "#1F3864",
+            tension: 0.25,
+            fill: false,
+          },
+          {
+            label: `Expected Store Sales (${horizon}d)`,
+            data: predictedData,
+            borderColor: fcColor,
+            backgroundColor: fcColor,
+            borderWidth: 2.6,
+            pointRadius: 2.8,
+            pointBackgroundColor: fcColor,
+            tension: 0.3,
+            fill: false,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              boxWidth: 12,
+              font: { size: 12 },
+              filter: (item) => item.text !== "Lower bound (80%)",
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                if (c.parsed.y === null) return null;
+                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} units`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { size: 11 } },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: "#eef1f7" },
+            ticks: { font: { size: 11 } },
+            title: { display: true, text: "Total Store Units / day", font: { size: 11 } },
+          },
+        },
+      },
+    });
+
+    const noteEl = $("overviewNote");
+    if (noteEl) {
+      const pct = Number(trend.rev_change_pct || 0);
+      noteEl.style.display = "block";
+      noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trend.status === "growing" ? "is-growth" : ""}`;
+      if (isDeclining) {
+        noteEl.innerHTML =
+          `<strong>Red forecast line (${pct.toFixed(1)}% vs prior 14 days):</strong> Store demand recently slowed down. ` +
+          `Focus on fast-selling essentials and bundle slow items for <strong>${escapeHtml(occ.occasion_name || "next month")}</strong>.`;
+      } else {
+        noteEl.innerHTML =
+          `<strong>Chart guide:</strong> Dark blue = actual daily store units over the past 30 days; ` +
+          `teal line = expected demand for the next ${horizon} days; shaded band = busy-day upside.`;
+      }
+    }
+  }
+
+  function renderSeasonalTable(items) {
+    const body = $("seasonalBody");
+    if (!body) return;
+    if (!items.length) {
+      body.innerHTML = `<tr><td colspan="8"><div class="empty">No active products to rank for this occasion.</div></td></tr>`;
+      return;
+    }
+
+    body.innerHTML = items
+      .map((item) => {
+        const stockCls = item.stock === 0 ? "color:#b91c1c;font-weight:700" : item.suggested_order > 0 ? "color:#b45309;font-weight:600" : "";
+        return `
+        <tr>
+          <td><strong>${escapeHtml(item.name)}</strong></td>
+          <td style="color:var(--muted)">${escapeHtml(item.category || "General")}</td>
+          <td>${fsnBadgeHtml(item.fsn, item.fsn_label)}</td>
+          <td class="num text-end" style="${stockCls}">${item.stock}</td>
+          <td class="num text-end"><strong>${Number(item.expected_units || 0).toFixed(1)}</strong></td>
+          <td class="num text-end">${peso(item.expected_revenue || 0)}</td>
+          <td class="num text-end">
+            ${item.suggested_order > 0
+              ? `<span class="badge-x bg-high">+${item.suggested_order}</span>`
+              : `<span style="color:var(--muted)">OK</span>`}
+          </td>
+          <td style="font-size:12.5px;color:var(--muted)">${escapeHtml(item.reason || "")}</td>
+        </tr>`;
+      })
+      .join("");
   }
 
   async function loadForecast(force = false) {
@@ -199,6 +446,10 @@
     const { product, history, forecast, total_predicted, restock, model } = data;
 
     $("chartTitle").textContent = `${product.name} — ${horizon}-day demand forecast`;
+    const fsnEl = $("prodFsnBadge");
+    if (fsnEl) fsnEl.innerHTML = fsnBadgeHtml(product.fsn, product.fsn_label);
+    const trEl = $("prodTrendBadge");
+    if (trEl) trEl.innerHTML = trendBadgeHtml(product.trend_pct);
 
     if (model?.loaded) {
       $("modelInfo").textContent = `${model.model} · MAPE ${model.mape}%`;
@@ -223,13 +474,19 @@
       (restock.urgency === "critical" ? "Order immediately" :
        restock.urgency === "high" ? "Restock soon" : "Stock looks healthy");
 
-    renderChart(history, forecast);
+    renderChart(history, forecast, product, restock);
     renderTable(forecast, Number(product.sell_price || 0));
   }
 
-  function renderChart(history, forecast) {
+  function renderChart(history, forecast, product = {}, restock = {}) {
     const ctx = $("forecastChart");
     if (!ctx) return;
+
+    const trendPct = Number(product.trend_pct || 0);
+    const isDeclining = Boolean(product.is_declining) || trendPct <= -5;
+    const fcColor = isDeclining ? "#dc2626" : "#0e9f9f";
+    const bandBg = isDeclining ? "rgba(220,38,38,.12)" : "rgba(14,159,159,.14)";
+    const bandBorder = isDeclining ? "rgba(220,38,38,.24)" : "rgba(14,159,159,.22)";
 
     const histLen = history.length;
     const anomalyIdx = anomalyDate ? history.findIndex((h) => h.date === anomalyDate) : -1;
@@ -293,10 +550,10 @@
         labels,
         datasets: [
           {
-            label: "Upper bound (80%)",
+            label: "Possible High Demand (80%)",
             data: upperData,
-            borderColor: "rgba(14,159,159,.22)",
-            backgroundColor: "rgba(14,159,159,.14)",
+            borderColor: bandBorder,
+            backgroundColor: bandBg,
             borderWidth: 1,
             borderDash: [3, 3],
             pointRadius: 0,
@@ -306,7 +563,7 @@
           {
             label: "Lower bound (80%)",
             data: lowerData,
-            borderColor: "rgba(14,159,159,.22)",
+            borderColor: bandBorder,
             backgroundColor: "transparent",
             borderWidth: 1,
             borderDash: [3, 3],
@@ -315,7 +572,7 @@
             fill: false,
           },
           {
-            label: "Actual sales (past 30d)",
+            label: "Actual Sales (Past 30d)",
             data: actualData,
             borderColor: "#1F3864",
             backgroundColor: "rgba(31,56,100,.08)",
@@ -329,13 +586,13 @@
             fill: false,
           },
           {
-            label: `Forecast (${horizon}d)`,
+            label: `Expected Sales (${horizon}d)`,
             data: predictedData,
-            borderColor: "#0e9f9f",
-            backgroundColor: "#0e9f9f",
+            borderColor: fcColor,
+            backgroundColor: fcColor,
             borderWidth: 2.6,
             pointRadius: 3,
-            pointBackgroundColor: "#0e9f9f",
+            pointBackgroundColor: fcColor,
             tension: 0.3,
             fill: false,
           },
@@ -387,6 +644,23 @@
           chart.update("none");
         }
       });
+    }
+
+    const noteEl = $("prodChartNote");
+    if (noteEl) {
+      noteEl.style.display = "block";
+      noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trendPct >= 5 ? "is-growth" : ""}`;
+      if (isDeclining) {
+        noteEl.innerHTML =
+          `<strong>Decline alert (${trendPct.toFixed(1)}% vs prior 14d):</strong> ` +
+          `${escapeHtml(product.name || "This item")} is slowing down (shown in red). ` +
+          `Hold off large reorders, check expiry, or pair it in a bundle on the Dashboard/Reports.`;
+      } else {
+        noteEl.innerHTML =
+          `<strong>How to read this chart:</strong> Dark blue shows actual units sold; ` +
+          `teal predicts daily demand (${Number(restock.avg_daily || 0).toFixed(1)} units/day); ` +
+          `shaded area is the possible high-demand range.`;
+      }
     }
   }
 
@@ -504,11 +778,70 @@
       if (next === horizon) return;
       horizon = next;
       paintHorizonButtons();
+      loadOverview();
       loadForecast();
     });
   });
 
-  $("refreshBtn").addEventListener("click", () => loadForecast(true));
+  $("occasionSelect")?.addEventListener("change", (e) => {
+    selectedMonth = Number(e.target.value || 0);
+    loadOverview();
+  });
+
+  $("seasonalCsvBtn")?.addEventListener("click", () => {
+    const items = latestOverview?.seasonal?.products || [];
+    if (!items.length) return toast("No seasonal products to export.");
+    const mName = latestOverview?.seasonal?.occasion?.month_name || "NextMonth";
+    downloadCsv(
+      `seasonal_products_${mName.toLowerCase()}.csv`,
+      ["Product", "Category", "Speed", "Stock", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "Why Needed"],
+      items.map((x) => [
+        x.name,
+        x.category || "General",
+        x.fsn_label || x.fsn,
+        x.stock,
+        x.expected_units,
+        Number(x.expected_revenue || 0).toFixed(2),
+        x.suggested_order,
+        x.reason || "",
+      ])
+    );
+  });
+
+  $("seasonalPrintBtn")?.addEventListener("click", () => {
+    const items = latestOverview?.seasonal?.products || [];
+    if (!items.length) return toast("No seasonal products to print.");
+    const occ = latestOverview?.seasonal?.occasion || {};
+    const sum = latestOverview?.seasonal?.summary || {};
+    const chartImg = overviewChart?.toBase64Image ? overviewChart.toBase64Image("image/png", 1.0) : "";
+    printReport({
+      title: `Seasonal Demand Forecast — ${occ.month_name || "Next Month"} (${occ.occasion_name || ""})`,
+      subtitle: `Horizon: Next ${horizon} days | Peak Category: ${sum.peak_category || "General"}`,
+      summary: [
+        { label: "Expected Store Units", value: `${Math.round(Number(sum.total_expected_units || 0)).toLocaleString()} units` },
+        { label: "Projected Revenue", value: peso(sum.total_expected_revenue || 0) },
+        { label: "Restock Budget Needed", value: peso(sum.total_capital_needed || 0) },
+      ],
+      chartTitle: "Store-Wide Historical & Expected Daily Demand",
+      chartImage: chartImg,
+      columns: ["Product", "Category", "Speed", "Stock", "Exp. Units", "Est. Revenue", "Order Qty", "Why Needed"],
+      rows: items.map((x) => [
+        x.name,
+        x.category || "General",
+        x.fsn_label || x.fsn,
+        x.stock,
+        Number(x.expected_units || 0).toFixed(1),
+        peso(x.expected_revenue || 0),
+        x.suggested_order > 0 ? `+${x.suggested_order}` : "OK",
+        x.reason || "",
+      ]),
+    });
+  });
+
+  $("refreshBtn").addEventListener("click", () => {
+    loadOverview(true);
+    loadForecast(true);
+  });
 
   init();
 })();

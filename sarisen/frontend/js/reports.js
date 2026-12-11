@@ -92,6 +92,19 @@
     chart = new Chart(ctx, config);
   }
 
+  function setChartNote(html, tone = "") {
+    const el = $("repChartNote");
+    if (!el) return;
+    if (!html) {
+      el.style.display = "none";
+      el.innerHTML = "";
+      return;
+    }
+    el.style.display = "block";
+    el.className = `chart-note-strip${tone ? ` ${tone}` : ""}`;
+    el.innerHTML = html;
+  }
+
   function renderProfitReport() {
     const sp = reportData.sales_profit || {};
     const sum = sp.summary || {};
@@ -101,38 +114,53 @@
       (r) => !q || r.name.toLowerCase().includes(q) || (r.category || "").toLowerCase().includes(q)
     );
 
+    const activeTotal = sum.total_active_products || (sp.by_product || []).length;
     renderKpis([
       {
         label: "Total Revenue",
         value: peso(sum.total_revenue),
-        foot: `${sum.total_units || 0} units · ${sum.products_sold || 0} product(s)`,
+        foot: `${sum.total_units || 0} units · ${sum.products_sold || 0} / ${activeTotal} items sold`,
       },
       { label: "Total Cost (COGS)", value: peso(sum.total_cost), foot: "Based on product cost price" },
       { label: "Est. Gross Profit", value: peso(sum.total_profit), foot: "Revenue minus cost" },
       { label: "Profit Margin", value: `${Number(sum.margin_pct || 0).toFixed(1)}%`, foot: periodLabel() },
     ]);
 
-    $("repChartTitle").textContent = "Daily Revenue vs. Est. Gross Profit";
+    const isDeclining = sum.trend_status === "declining";
+    const trendPct = Number(sum.rev_change_pct || 0);
+    const badgeEl = $("repChartBadge");
+    if (badgeEl) badgeEl.innerHTML = trendBadgeHtml(trendPct);
+
+    $("repChartTitle").textContent = "Daily Sales vs. Estimated Profit";
     $("repChartSub").textContent = periodLabel();
+    const revColor = isDeclining ? "#dc2626" : "#1F3864";
+    const revBg = daily.length <= 2
+      ? (isDeclining ? "rgba(220,38,38,.82)" : "rgba(31,56,100,.82)")
+      : (isDeclining ? "rgba(220,38,38,.10)" : "rgba(31,56,100,.08)");
+    const profColor = isDeclining ? "#f97316" : "#0e9f9f";
+    const profBg = daily.length <= 2
+      ? (isDeclining ? "rgba(249,115,22,.85)" : "rgba(14,159,159,.85)")
+      : (isDeclining ? "rgba(249,115,22,.14)" : "rgba(14,159,159,.14)");
+
     setChart({
       type: daily.length <= 2 ? "bar" : "line",
       data: {
         labels: daily.map((d) => prettyDate(d.date)),
         datasets: [
           {
-            label: "Revenue (₱)",
+            label: "Total Sales (₱)",
             data: daily.map((d) => d.revenue),
-            borderColor: "#1F3864",
-            backgroundColor: daily.length <= 2 ? "rgba(31,56,100,.82)" : "rgba(31,56,100,.08)",
-            borderWidth: 2.2,
+            borderColor: revColor,
+            backgroundColor: revBg,
+            borderWidth: 2.3,
             tension: 0.3,
             pointRadius: daily.length > 35 ? 0 : 2.5,
           },
           {
-            label: "Est. Profit (₱)",
+            label: "Estimated Profit (₱)",
             data: daily.map((d) => d.profit),
-            borderColor: "#0e9f9f",
-            backgroundColor: daily.length <= 2 ? "rgba(14,159,159,.85)" : "rgba(14,159,159,.14)",
+            borderColor: profColor,
+            backgroundColor: profBg,
             fill: daily.length > 2,
             borderWidth: 2.2,
             tension: 0.3,
@@ -152,19 +180,47 @@
       },
     });
 
-    $("repTableTitle").textContent = "Sales & Profit by Product";
-    $("repTableSub").textContent = `${rows.length} product(s)`;
+    if (isDeclining) {
+      setChartNote(
+        `<strong>Red trend (${trendPct.toFixed(1)}% vs prior 14d):</strong> Store revenue dropped compared to the previous two weeks. See the <strong>Decline Recovery &amp; Growth Plan</strong> below for bundle promos and capital reallocation.`,
+        "is-decline"
+      );
+    } else {
+      setChartNote(
+        `<strong>How to read this graph:</strong> The top line shows total daily cash sales, and the shaded bottom area shows your estimated take-home profit after item cost. Average margin: <strong>${Number(sum.margin_pct || 0).toFixed(1)}%</strong>.`,
+        sum.trend_status === "growing" ? "is-growth" : ""
+      );
+    }
+
+    const fsnBox = $("repFsnLegend");
+    if (fsnBox) {
+      fsnBox.style.display = "block";
+      fsnBox.innerHTML = buildFsnLegendHtml(reportData.fsn);
+    }
+
+    const recCard = $("repRecoveryCard");
+    const recBody = $("repRecoveryBody");
+    if (recCard && recBody) {
+      recCard.style.display = "block";
+      recBody.innerHTML = buildRecoveryHtml(reportData.recovery);
+    }
+
+    $("repTableTitle").textContent = "All Store Items — Sales, Speed & Profit";
+    $("repTableSub").textContent = `${rows.length} active product(s) (includes 0-sale items)`;
     $("repThead").innerHTML =
-      `<tr><th>Product</th><th class="text-end">Units</th><th class="text-end">Revenue</th>` +
+      `<tr><th>Product</th><th>Speed (FSN)</th><th class="text-end">Trend</th><th class="text-end">Units</th><th class="text-end">Revenue</th>` +
       `<th class="text-end">Cost</th><th class="text-end">Est. Profit</th><th class="text-end">Margin</th></tr>`;
 
     $("repTbody").innerHTML = rows.length
       ? rows
           .map((r) => {
-            const profColor = Number(r.profit) >= 0 ? "#15803d" : "#b91c1c";
+            const profColor = Number(r.profit) > 0 ? "#15803d" : Number(r.profit) < 0 ? "#b91c1c" : "var(--muted)";
+            const zeroStyle = Number(r.units || 0) === 0 ? " style=\"opacity:0.78\"" : "";
             return `
-            <tr>
+            <tr${zeroStyle}>
               <td><strong>${escapeHtml(r.name)}</strong><div class="prod-meta">${escapeHtml(r.category || "General")}</div></td>
+              <td style="white-space:nowrap">${fsnBadgeHtml(r.fsn, r.fsn_label)}</td>
+              <td class="text-end" style="white-space:nowrap">${trendBadgeHtml(r.trend_pct)}</td>
               <td class="num text-end">${r.units}</td>
               <td class="num text-end">${peso(r.revenue)}</td>
               <td class="num text-end">${peso(r.cost)}</td>
@@ -173,10 +229,16 @@
             </tr>`;
           })
           .join("")
-      : `<tr><td colspan="6"><div class="empty">No sales found in this period.</div></td></tr>`;
+      : `<tr><td colspan="8"><div class="empty">No active products match your filter.</div></td></tr>`;
   }
 
   function renderInventoryReport() {
+    const bEl = $("repChartBadge");
+    if (bEl) bEl.innerHTML = "";
+    const fsnEl = $("repFsnLegend");
+    if (fsnEl) fsnEl.style.display = "none";
+    const recEl = $("repRecoveryCard");
+    if (recEl) recEl.style.display = "none";
     const inv = reportData.inventory || {};
     const sum = inv.summary || {};
     const cats = inv.by_category || [];
@@ -223,6 +285,9 @@
         },
       },
     });
+    setChartNote(
+      `<strong>How to read this graph:</strong> Navy height is how much capital you spent buying each category; teal on top is your potential profit once all current stock is sold.`
+    );
 
     $("repTableTitle").textContent = "Inventory Valuation & Expiration Breakdown";
     $("repTableSub").textContent = `${rows.length} product(s)`;
@@ -253,6 +318,12 @@
   }
 
   function renderMovementsReport() {
+    const bEl = $("repChartBadge");
+    if (bEl) bEl.innerHTML = "";
+    const fsnEl = $("repFsnLegend");
+    if (fsnEl) fsnEl.style.display = "none";
+    const recEl = $("repRecoveryCard");
+    if (recEl) recEl.style.display = "none";
     const mov = reportData.movements || {};
     const sum = mov.summary || {};
     const reasons = mov.by_reason || [];
@@ -299,6 +370,12 @@
         },
       },
     });
+    setChartNote(
+      hasReasonData
+        ? `<strong>Shrinkage alert (red bars):</strong> Shows peso cost lost from damaged, expired, or missing items in this period.`
+        : `<strong>Clean inventory:</strong> No damaged, expired, or shrinkage losses recorded in this date range.`,
+      hasReasonData ? "is-decline" : "is-growth"
+    );
 
     $("repTableTitle").textContent = "Stock Movement & Shrinkage Audit Log";
     $("repTableSub").textContent = mov.ready === false ? "Logs table not initialized" : `${rows.length} entry(ies)`;
@@ -332,6 +409,12 @@
   }
 
   function renderRestockReport() {
+    const bEl = $("repChartBadge");
+    if (bEl) bEl.innerHTML = "";
+    const fsnEl = $("repFsnLegend");
+    if (fsnEl) fsnEl.style.display = "none";
+    const recEl = $("repRecoveryCard");
+    if (recEl) recEl.style.display = "none";
     const res = reportData.restock || {};
     const sum = res.summary || {};
     const q = searchTerm.trim().toLowerCase();
@@ -376,6 +459,9 @@
         },
       },
     });
+    setChartNote(
+      `<strong>Bar color guide:</strong> Red bars need urgent restocking first so you don't lose sales on fast-moving items; orange bars should be ordered next.`
+    );
 
     $("repTableTitle").textContent = "Smart Restock & Capital Budget";
     $("repTableSub").textContent = `${rows.length} product(s)`;
@@ -437,12 +523,14 @@
             { label: "Profit Margin", value: `${Number(sum.margin_pct || 0).toFixed(1)}%` },
           ],
           columns: [
-            { label: "Product" }, { label: "Category" }, { label: "Units", align: "end" },
-            { label: "Revenue", align: "end" }, { label: "Cost", align: "end" },
-            { label: "Est. Profit", align: "end" }, { label: "Margin", align: "end" },
+            { label: "Product" }, { label: "Category" }, { label: "Speed" }, { label: "Trend (%)", align: "end" },
+            { label: "Units", align: "end" }, { label: "Revenue", align: "end" },
+            { label: "Cost", align: "end" }, { label: "Est. Profit", align: "end" }, { label: "Margin", align: "end" },
           ],
           rows: list.map((r) => [
-            r.name, r.category || "General", r.units, peso(r.revenue),
+            r.name, r.category || "General", r.fsn_label || r.fsn || "—",
+            `${Number(r.trend_pct || 0) >= 0 ? "+" : ""}${Number(r.trend_pct || 0).toFixed(1)}%`,
+            r.units, peso(r.revenue),
             peso(r.cost), peso(r.profit), `${Number(r.margin_pct || 0).toFixed(1)}%`,
           ]),
         });
@@ -450,10 +538,10 @@
       }
       downloadCsv(
         `sarisense-profit-report-${phIsoToday()}.csv`,
-        ["Product", "Category", "Units Sold", "Revenue (PHP)", "Cost (PHP)", "Est. Profit (PHP)", "Margin (%)"],
+        ["Product", "Category", "Speed (FSN)", "Trend (%)", "Units Sold", "Revenue (PHP)", "Cost (PHP)", "Est. Profit (PHP)", "Margin (%)"],
         list.map((r) => [
-          r.name, r.category || "General", r.units,
-          Number(r.revenue || 0).toFixed(2), Number(r.cost || 0).toFixed(2),
+          r.name, r.category || "General", r.fsn_label || r.fsn || "—", Number(r.trend_pct || 0).toFixed(1),
+          r.units, Number(r.revenue || 0).toFixed(2), Number(r.cost || 0).toFixed(2),
           Number(r.profit || 0).toFixed(2), Number(r.margin_pct || 0).toFixed(1),
         ])
       );

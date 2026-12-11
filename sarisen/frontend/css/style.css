@@ -1233,3 +1233,97 @@ a { text-decoration: none; }
     white-space: nowrap;
   }
 }
+
+/* FSN Velocity Badges, Decline Indicators, Chart Explanations, and Recovery Panel */
+.bg-fsn-fast       { background: #dcfce7; color: #15803d; }
+.bg-fsn-normal     { background: #e0f2fe; color: #0369a1; }
+.bg-fsn-slow       { background: #fef3c7; color: #b45309; }
+.bg-fsn-non_moving { background: #fee2e2; color: #b91c1c; }
+
+.trend-up   { color: #15803d; font-weight: 700; font-size: 12px; }
+.trend-down { color: #dc2626; font-weight: 700; font-size: 12px; }
+.trend-flat { color: var(--muted); font-size: 12px; }
+
+.chart-note-strip {
+  margin-top: 10px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: #f4f7fb;
+  border-left: 3.5px solid var(--accent);
+  font-size: 13px;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chart-note-strip.is-decline {
+  background: #fef2f2;
+  border-left-color: #dc2626;
+  color: #7f1d1d;
+}
+.chart-note-strip.is-growth {
+  background: #f0fdf4;
+  border-left-color: #16a34a;
+  color: #14532d;
+}
+
+.recovery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.recovery-box {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.recovery-box.is-alert {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+.recovery-box h3 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 0 0 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recovery-box.is-alert h3 { color: #991b1b; }
+.recovery-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: #334155;
+}
+.recovery-list li { margin-bottom: 5px; }
+
+.fsn-legend-box {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: #334155;
+}
+.chat-sugg-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.chat-sugg-btn {
+  background: #f1f5f9;
+  border: 1px solid var(--line);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chat-sugg-btn:hover { background: var(--accent-soft); border-color: var(--accent); }

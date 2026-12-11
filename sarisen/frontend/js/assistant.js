@@ -19,13 +19,13 @@
 
   function renderWelcome() {
     $("activeTitle").textContent = "New conversation";
-    $("sourceBadge").textContent = "Store-grounded AI";
+    $("sourceBadge").textContent = "SariSense ML (Non-Generative)";
     $("chatMessages").innerHTML = `
-      <div class="msg bot">Kumusta! I have your store's live sales, top sellers, low-stock alerts, and 7-day forecast ready. Ask anything — follow-up questions are remembered in each saved chat.</div>
+      <div class="msg bot">Kumusta! Ask me in <strong>Cebuano, Tagalog, or English</strong> about restocking, best-selling flavors, slow-moving bundles, decline recovery, FSN rules, or next-month holiday products. Every answer is computed directly from your store's data.</div>
     `;
   }
 
-  function appendBubble(text, role) {
+  function appendBubble(text, role, suggestions = []) {
     const box = $("chatMessages");
     const el = document.createElement("div");
     el.className = "msg " + (role === "user" ? "user" : "bot");
@@ -33,6 +33,14 @@
       el.textContent = text;
     } else {
       el.innerHTML = formatChatMarkdown(text);
+      if (Array.isArray(suggestions) && suggestions.length) {
+        const row = document.createElement("div");
+        row.className = "chat-sugg-row";
+        row.innerHTML = suggestions
+          .map((s) => `<button type="button" class="chat-sugg-btn" data-sugg="${escapeHtml(s)}">${escapeHtml(s)}</button>`)
+          .join("");
+        el.appendChild(row);
+      }
     }
     box.appendChild(el);
     box.scrollTop = box.scrollHeight;
@@ -41,8 +49,7 @@
 
   function renderMessages(session, messages) {
     $("activeTitle").textContent = session?.title || "Conversation";
-    const lastBot = [...messages].reverse().find((m) => m.role === "assistant");
-    $("sourceBadge").textContent = lastBot?.source === "gemini" ? "Gemini AI" : "Store summary";
+    $("sourceBadge").textContent = "SariSense ML (Non-Generative)";
 
     const box = $("chatMessages");
     box.innerHTML = "";
@@ -178,8 +185,10 @@
       const body = activeSessionId ? { question: q, session_id: activeSessionId } : { question: q, save: true };
       const res = await api("/api/assistant", { method: "POST", body });
       typing.remove();
-      appendBubble(res.answer, "assistant");
-      $("sourceBadge").textContent = res.source === "gemini" ? "Gemini AI" : "Store summary";
+      appendBubble(res.answer, "assistant", res.suggestions || []);
+      $("sourceBadge").textContent = res.intent
+        ? `SariSense ML · ${String(res.intent).replace(/_/g, " ")}`
+        : "SariSense ML (Non-Generative)";
       if (res.saved === false) {
         toast("Chat reply shown, but chat history could not be saved.");
       }
@@ -256,6 +265,12 @@
 
   document.querySelectorAll("[data-quick]").forEach((btn) => {
     btn.addEventListener("click", () => sendQuestion(btn.dataset.quick));
+  });
+
+  $("chatMessages")?.addEventListener("click", (e) => {
+    const sBtn = e.target.closest("[data-sugg]");
+    if (!sBtn || isSending) return;
+    sendQuestion(sBtn.dataset.sugg);
   });
 
   $("newChatBtn").addEventListener("click", startNewChat);

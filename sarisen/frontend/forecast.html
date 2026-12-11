@@ -43,25 +43,9 @@
     <div class="page-head">
       <div>
         <h1 class="page-title">Demand Forecasts</h1>
-        <p class="page-sub">Per-product 7 to 30 day predictions with 80% confidence bands.</p>
+        <p class="page-sub">Store-wide seasonal needs and per-product 7 to 30 day demand forecasts.</p>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap">
-        <div class="prod-picker" id="prodPicker">
-          <button type="button" class="input-x prod-picker-btn" id="prodPickerBtn"
-                  aria-haspopup="listbox" aria-expanded="false" aria-label="Select product">
-            <span class="prod-picker-label" id="prodPickerLabel">Loading products…</span>
-            <i class="bi bi-chevron-down prod-picker-caret" aria-hidden="true"></i>
-          </button>
-          <div class="prod-picker-menu" id="prodPickerMenu" hidden>
-            <div class="prod-picker-search-wrap">
-              <i class="bi bi-search" aria-hidden="true"></i>
-              <input type="search" class="prod-picker-search" id="prodPickerSearch"
-                     placeholder="Search product or category…" autocomplete="off"
-                     aria-label="Filter forecast products" />
-            </div>
-            <div class="prod-picker-list" id="prodPickerList" role="listbox" aria-label="Products"></div>
-          </div>
-        </div>
         <div class="seg-group" role="group" aria-label="Forecast horizon">
           <button type="button" class="seg-btn active" data-horizon="7">7 days</button>
           <button type="button" class="seg-btn" data-horizon="14">14 days</button>
@@ -78,6 +62,102 @@
     </div>
 
     <div id="forecastContent">
+      <!-- Store-wide & Seasonal Occasion Overview -->
+      <div class="card-x mb-3">
+        <h2 class="flex-wrap gap-2">
+          <span>Store-Wide &amp; Seasonal Demand Forecast</span>
+          <span id="ovTrendBadge"></span>
+          <span class="ms-auto d-flex align-items-center gap-2">
+            <label for="occasionSelect" class="hint mb-0" style="font-weight:500">Target Month / Occasion:</label>
+            <select id="occasionSelect" class="input-x" style="width:auto;min-width:220px;padding:6px 10px;font-size:13px"></select>
+          </span>
+        </h2>
+        <div id="occasionSummaryStrip" class="chart-note-strip mb-3" style="margin-top:0">Loading seasonal outlook…</div>
+
+        <div class="kpi-grid mb-3">
+          <div class="kpi accent">
+            <div class="label">Expected Store Demand</div>
+            <div class="value" id="ovUnits">0 units</div>
+            <div class="foot" id="ovUnitsFoot">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Projected Store Revenue</div>
+            <div class="value" id="ovRevenue">₱0.00</div>
+            <div class="foot" id="ovRevenueFoot">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Restock Budget Needed</div>
+            <div class="value" id="ovCapital">₱0.00</div>
+            <div class="foot" id="ovCapitalFoot">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Peak Category</div>
+            <div class="value" id="ovPeakCat">—</div>
+            <div class="foot" id="ovPeakCatFoot">—</div>
+          </div>
+        </div>
+
+        <div style="height:270px"><canvas id="overviewChart"></canvas></div>
+        <div id="overviewNote" class="chart-note-strip" style="display:none"></div>
+      </div>
+
+      <!-- Ranked Products Needed Next Month / Selected Occasion -->
+      <div class="card-x mb-4">
+        <h2 class="flex-wrap gap-2">
+          <span>Products Needed for <span id="seasonalTableMonth">Next Month</span></span>
+          <span class="hint ms-auto" id="seasonalTableHint">Ranked by expected demand &amp; seasonal boost</span>
+          <button type="button" id="seasonalPrintBtn" class="btn-x btn-ghost-x btn-xs-x">
+            <i class="bi bi-printer"></i> Print / PDF
+          </button>
+          <button type="button" id="seasonalCsvBtn" class="btn-x btn-ghost-x btn-xs-x">
+            <i class="bi bi-download"></i> CSV
+          </button>
+        </h2>
+        <div class="table-responsive">
+          <table class="table-x">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Category</th>
+                <th>Speed</th>
+                <th class="text-end">Stock</th>
+                <th class="text-end">Expected Units</th>
+                <th class="text-end">Est. Revenue</th>
+                <th class="text-end">Suggested Order</th>
+                <th>Why Needed</th>
+              </tr>
+            </thead>
+            <tbody id="seasonalBody">
+              <tr><td colspan="8"><div class="empty">Loading seasonal product list…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Per-Product Forecast Header + Picker -->
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <div>
+          <h2 style="font-size:17px;font-weight:700;margin:0;color:var(--navy)">Per-Product Demand Breakdown</h2>
+          <div class="hint" style="font-size:12.5px">Inspect individual item history, 80% demand range, and restock timing.</div>
+        </div>
+        <div class="prod-picker" id="prodPicker">
+          <button type="button" class="input-x prod-picker-btn" id="prodPickerBtn"
+                  aria-haspopup="listbox" aria-expanded="false" aria-label="Select product">
+            <span class="prod-picker-label" id="prodPickerLabel">Loading products…</span>
+            <i class="bi bi-chevron-down prod-picker-caret" aria-hidden="true"></i>
+          </button>
+          <div class="prod-picker-menu" id="prodPickerMenu" hidden>
+            <div class="prod-picker-search-wrap">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <input type="search" class="prod-picker-search" id="prodPickerSearch"
+                     placeholder="Search product or category…" autocomplete="off"
+                     aria-label="Filter forecast products" />
+            </div>
+            <div class="prod-picker-list" id="prodPickerList" role="listbox" aria-label="Products"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- KPIs -->
       <div class="kpi-grid">
         <div class="kpi accent">
@@ -104,8 +184,10 @@
 
       <!-- Forecast Chart -->
       <div class="card-x mb-3">
-        <h2>
+        <h2 class="flex-wrap gap-2">
           <span id="chartTitle">Sales history &amp; forecast</span>
+          <span id="prodFsnBadge"></span>
+          <span id="prodTrendBadge"></span>
           <span class="hint ms-auto" id="modelInfo"></span>
         </h2>
         <div id="anomalyBanner" class="anomaly-banner" style="display:none">
@@ -113,13 +195,14 @@
           <button type="button" class="btn-x btn-ghost-x btn-xs-x" id="clearAnomalyBtn">Clear highlight</button>
         </div>
         <div style="height:340px"><canvas id="forecastChart"></canvas></div>
+        <div id="prodChartNote" class="chart-note-strip" style="display:none"></div>
       </div>
 
       <!-- Daily breakdown -->
       <div class="card-x">
         <h2>
           Daily forecast breakdown
-          <span class="hint" id="tableHint">80% confidence interval (lower – upper)</span>
+          <span class="hint" id="tableHint">Expected units and possible demand range (80% confidence)</span>
         </h2>
         <div class="table-responsive">
           <table class="table-x">

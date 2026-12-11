@@ -30,12 +30,15 @@
       restockCache.set(horizon, restock);
       if (seq !== restockSeq) return;
       renderKpis(dash, restock.summary);
-      renderTrend(dash.trend);
+      renderTrend(dash.trend, dash.trend_state);
       renderTop(dash.top_products);
       renderLowStock(dash.low_stock);
       renderRecentAlerts(dash.recent_alerts);
       renderRestock(restock);
       renderModel(dash.model);
+      if ($("dashRecoveryBody")) {
+        $("dashRecoveryBody").innerHTML = buildRecoveryHtml(dash.recovery);
+      }
       const alertCount = dash.unverified_alerts || 0;
       $("alertBadge").textContent = `${alertCount} ${alertCount === 1 ? "alert" : "alerts"}`;
       $("alertBadge").style.display = alertCount ? "inline-block" : "none";
@@ -84,13 +87,42 @@
     renderRestockKpi(restockSummary || d.restock);
   }
 
-  /* Render the 14-day sales trend chart. */
-  function renderTrend(trend) {
+  /* Render the 14-day sales trend chart with Red decline vs Teal/Green growth clarity. */
+  function renderTrend(trend, trendState) {
     const ctx = $("trendChart");
     if (!ctx) return;
     const labels = trend.map((t) => prettyDate(t.date));
     const units = trend.map((t) => t.units);
     const revenue = trend.map((t) => t.revenue);
+
+    const status = trendState?.status || "stable";
+    const pct = Number(trendState?.rev_change_pct || 0);
+    const isDecline = status === "declining";
+    const isGrowth = status === "growing";
+    const primaryColor = isDecline ? "#dc2626" : "#0e9f9f";
+    const primaryFill = isDecline ? "rgba(220,38,38,.14)" : "rgba(14,159,159,.12)";
+
+    const badge = $("trendBadge");
+    if (badge) {
+      badge.style.display = "inline-block";
+      badge.className = `badge-x ms-auto ${isDecline ? "bg-critical" : isGrowth ? "bg-low" : "bg-info-x"}`;
+      badge.textContent = isDecline
+        ? `Declining (${pct.toFixed(0)}% vs prior 7d)`
+        : isGrowth
+          ? `Growing (+${pct.toFixed(0)}% vs prior 7d)`
+          : `Stable (${pct >= 0 ? "+" : ""}${pct.toFixed(0)}% vs prior 7d)`;
+    }
+
+    const noteEl = $("trendNote");
+    if (noteEl) {
+      noteEl.style.display = "flex";
+      noteEl.className = `chart-note-strip${isDecline ? " is-decline" : isGrowth ? " is-growth" : ""}`;
+      noteEl.innerHTML = isDecline
+        ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Sales dropped ${Math.abs(pct).toFixed(0)}% compared to last week (Red).</strong> Check the <em>Store Growth &amp; Recovery Plan</em> below for Fast+Slow bundles and safe promo discounts.</span>`
+        : isGrowth
+          ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Sales grew +${pct.toFixed(0)}% vs. last week.</strong> Teal bars/line show daily items sold; dashed navy shows peso revenue. Keep fast-moving items stocked!</span>`
+          : `<i class="bi bi-info-circle"></i><span><strong>Simple Guide:</strong> Teal shows how many items sold each day; dashed navy shows total pesos (₱). Watch red dips to trigger bundles early.</span>`;
+    }
 
     if (trendChart) trendChart.destroy();
 
@@ -100,19 +132,19 @@
         labels,
         datasets: [
           {
-            label: "Units sold",
+            label: "Items Sold (Units)",
             data: units,
-            borderColor: "#0e9f9f",
-            backgroundColor: "rgba(14,159,159,.12)",
+            borderColor: primaryColor,
+            backgroundColor: primaryFill,
             fill: true,
             tension: 0.35,
             borderWidth: 2.5,
-            pointRadius: 3,
-            pointBackgroundColor: "#0e9f9f",
+            pointRadius: 3.5,
+            pointBackgroundColor: primaryColor,
             yAxisID: "y",
           },
           {
-            label: "Revenue (₱)",
+            label: "Total Sales (₱)",
             data: revenue,
             borderColor: "#1F3864",
             backgroundColor: "transparent",
