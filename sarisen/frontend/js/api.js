@@ -244,11 +244,19 @@ function fsnBadgeHtml(fsn, label) {
   return `<span class="badge-x bg-fsn-${escapeHtml(key)}" title="${escapeHtml(tip)}">${escapeHtml(text)}</span>`;
 }
 
-function trendBadgeHtml(pct) {
+function trendBadgeHtml(pct, isNewSales = false) {
   const val = Number(pct || 0);
   const abs = Math.round(Math.abs(val));
   const lang = typeof window.storeLang === "function" ? window.storeLang() : "en";
   const _tl = typeof window.t === "function" ? window.t : ((k, v) => `${k} ${v?.n ?? ""}%`);
+  if (isNewSales && val > 0) {
+    const tip = lang === "ceb"
+      ? "Bag-ong halin — walay halin sa naunang 2 ka semana, unya nahalin sa miaging 2 ka semana."
+      : lang === "tl"
+        ? "Bagong benta — walang benta sa naunang 2 linggo, tapos nakabenta sa nakaraang 2 linggo."
+        : "New recent sales — had 0 sales in the earlier 2 weeks and started selling in the last 2 weeks.";
+    return `<span class="trend-up" title="${escapeHtml(tip)}">&#9733; ${escapeHtml(_tl("new_sales"))}</span>`;
+  }
   if (val <= -5 && abs >= 5) {
     const tip = lang === "ceb" ? `Niubos og ${abs}% ang halin sa miaging 2 ka semana.` : lang === "tl" ? `Bumaba ng ${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales dropped ${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
     return `<span class="trend-down" title="${escapeHtml(tip)}">&#9660; ${escapeHtml(_tl("trend_down", { n: abs }))}</span>`;
@@ -322,10 +330,14 @@ function buildRecoveryHtml(recovery) {
   const lang = typeof window.storeLang === "function" ? window.storeLang() : "en";
   const trend = recovery.store_trend || {};
   const isDecline = trend.status === "declining";
+  const _tl = typeof window.t === "function" ? window.t : ((k) => k);
   const bundles = recovery.combo_bundles || [];
   const promos = recovery.clearance_promos || [];
   const declining = recovery.declining_items || [];
   const tied = Number(recovery.tied_up_capital || 0);
+  const prog = recovery.recovery_progress || {};
+  const recCash = Number(prog.recovered_cash || 0);
+  const progPct = Math.max(0, Math.min(100, Math.round(Number(prog.progress_pct || 0))));
   const pctAbs = Math.round(Math.abs(Number(trend.rev_change_pct || 0)));
 
   const statusHtml = isDecline && pctAbs >= 5
@@ -334,66 +346,163 @@ function buildRecoveryHtml(recovery) {
       ? `<span class="badge-x bg-low">${lang === "ceb" ? `Nisaka +${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Tumaas +${pctAbs}% vs. Nakaraang Linggo` : `Sales Up +${pctAbs}% vs. Last Week`}</span>`
       : `<span class="badge-x bg-info-x">${lang === "ceb" ? "Pareho ra ang Halin Matag Semana" : lang === "tl" ? "Matatag ang Benta Linggo-linggo" : "Steady Weekly Sales"}</span>`;
 
+  const localizeReason = (d) => {
+    const rk = d.reason_key;
+    if (rk === "expired") return lang === "ceb" ? "Expired na" : lang === "tl" ? "Expired na" : "Expired";
+    if (rk === "expiring_in") {
+      const days = Math.max(1, Math.round(Number(d.days_until_expiry || 1)));
+      return lang === "ceb" ? `Ma-expire sa ${days}d` : lang === "tl" ? `Mag-expire sa ${days}d` : `Expiring in ${days}d`;
+    }
+    if (rk === "non_moving") return lang === "ceb" ? "Walay halin (30d)" : lang === "tl" ? "Walang benta (30d)" : "No sales in 30d";
+    if (rk === "slow") return lang === "ceb" ? "Hinay mahalin" : lang === "tl" ? "Mabagal mabenta" : "Slow-Moving";
+    if (rk === "overstocked") {
+      const st = Math.round(Number(d.stock || 0));
+      return lang === "ceb" ? `Sobra ang stock · ${st} pcs` : lang === "tl" ? `Labis na stock · ${st} pcs` : `Overstocked · ${st} pcs`;
+    }
+    return d.reason_tag || d.fsn_label || "";
+  };
+
   const bundleList = bundles.length
-    ? bundles.map((b) =>
-        lang === "ceb"
-          ? `<li>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong>${b.push_label ? ` <span class="hint">(${escapeHtml(b.push_label)})</span>` : ""} + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Ibaligya og <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(daginot ${peso(b.savings)}, ginansya ${peso(b.bundle_profit)})</span></li>`
+    ? bundles.map((b) => {
+        const isAct = Boolean(b.active_promo_id);
+        const btnHtml = isAct
+          ? `<button type="button" class="rec-btn is-active" data-promo-end="${escapeHtml(b.active_promo_id)}">${escapeHtml(_tl("combo_active_end"))}</button>`
+          : `<button type="button" class="rec-btn" data-combo-activate data-slow-id="${escapeHtml(b.slow_id)}" data-anchor-id="${escapeHtml(b.anchor_id)}" data-promo-price="${Number(b.bundle_price).toFixed(0)}">${escapeHtml(_tl("combo_activate_btn"))}</button>`;
+        const copyHtml = lang === "ceb"
+          ? `<div>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(daginot ${peso(b.savings)}, ginansya ${peso(b.bundle_profit)})</span></div>`
           : lang === "tl"
-            ? `<li>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong>${b.push_label ? ` <span class="hint">(${escapeHtml(b.push_label)})</span>` : ""} + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Ibenta nang <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(tipid ${peso(b.savings)}, kita ${peso(b.bundle_profit)})</span></li>`
-            : `<li>Pair <strong>${escapeHtml(b.slow_product)}</strong>${b.push_label ? ` <span class="hint">(${escapeHtml(b.push_label)})</span>` : ""} + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; Sell combo for <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(save ${peso(b.savings)}, earn ${peso(b.bundle_profit)})</span></li>`
-      ).join("")
+            ? `<div>Ipares ang <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(tipid ${peso(b.savings)}, kita ${peso(b.bundle_profit)})</span></div>`
+            : `<div>Pair <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> &rarr; <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(save ${peso(b.savings)}, earn ${peso(b.bundle_profit)})</span></div>`;
+        return `<li class="rec-item-row">${copyHtml}${btnHtml}</li>`;
+      }).join("")
     : `<li>${lang === "ceb" ? "Walay combo nga kinahanglan karon — maayo ang dagan sa mga paninda." : lang === "tl" ? "Hindi kailangan ng combo ngayon — maayos ang benta ng mga paninda." : "No combo bundles needed right now — your products are selling steadily."}</li>`;
 
   const promoList = promos.length
-    ? promos.map((pr) =>
-        lang === "ceb"
-          ? `<li><strong>${escapeHtml(pr.name)}</strong>: I-ubos ${peso(pr.current_price)} &rarr; <strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, ginansya gihapon +${peso(pr.profit_per_unit)}/pc)</span></li>`
+    ? promos.map((pr) => {
+        const isAct = Boolean(pr.active_promo_id);
+        const btnHtml = isAct
+          ? `<button type="button" class="rec-btn is-active" data-promo-end="${escapeHtml(pr.active_promo_id)}">${escapeHtml(_tl("promo_active_end"))}</button>`
+          : `<button type="button" class="rec-btn" data-disc-activate data-prod-id="${escapeHtml(pr.product_id)}" data-promo-price="${Number(pr.promo_price).toFixed(0)}">${escapeHtml(_tl("promo_apply_btn"))}</button>`;
+        const copyHtml = lang === "ceb"
+          ? `<div><strong>${escapeHtml(pr.name)}</strong>: ${peso(pr.current_price)} &rarr; <strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, +${peso(pr.profit_per_unit)}/pc)</span></div>`
           : lang === "tl"
-            ? `<li><strong>${escapeHtml(pr.name)}</strong>: Ibaba ${peso(pr.current_price)} &rarr; <strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, kita pa rin +${peso(pr.profit_per_unit)}/pc)</span></li>`
-            : `<li><strong>${escapeHtml(pr.name)}</strong>: Lower price ${peso(pr.current_price)} &rarr; <strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, still +${peso(pr.profit_per_unit)}/pc)</span></li>`
-      ).join("")
+            ? `<div><strong>${escapeHtml(pr.name)}</strong>: ${peso(pr.current_price)} &rarr; <strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, +${peso(pr.profit_per_unit)}/pc)</span></div>`
+            : `<div><strong>${escapeHtml(pr.name)}</strong>: ${peso(pr.current_price)} &rarr; <strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, still +${peso(pr.profit_per_unit)}/pc)</span></div>`;
+        return `<li class="rec-item-row">${copyHtml}${btnHtml}</li>`;
+      }).join("")
     : `<li>${lang === "ceb" ? "Walay produkto nga kinahanglan i-discount karon." : lang === "tl" ? "Walang kailangang i-discount na paninda ngayon." : "No discount promos needed right now."}</li>`;
 
   const declineList = declining.length
-    ? declining.slice(0, 4).map((d) =>
-        `<li><strong>${escapeHtml(d.name)}</strong>: ${trendBadgeHtml(d.trend_pct)} (${Math.round(d.recent_14d)} vs ${Math.round(d.prior_14d)} pcs)</li>`
-      ).join("")
-    : `<li>${lang === "ceb" ? "Walay produktong dako og pag-ubos sa miaging 2 ka semana." : lang === "tl" ? "Walang produktong bumaba nang malaki sa nakaraang 2 linggo." : "No items had a major drop in the last 2 weeks."}</li>`;
+    ? declining.slice(0, 4).map((d) => {
+        const rText = localizeReason(d);
+        const dropPart = Number(d.trend_pct || 0) <= -10 && !d.is_new_sales
+          ? ` ${trendBadgeHtml(d.trend_pct, false)}`
+          : "";
+        return `<li><strong>${escapeHtml(d.name)}</strong> · <span class="badge-x bg-medium">${escapeHtml(rText)}</span>${dropPart}</li>`;
+      }).join("")
+    : `<li>${lang === "ceb" ? "Walay produktong sobra o hapit ma-expire karon." : lang === "tl" ? "Walang produktong labis o malapit ma-expire ngayon." : "No overstocked, slow, or expiring items to clear right now."}</li>`;
 
   const hdrSub = lang === "ceb"
     ? `Mga pamaagi aron makabawi ang hinay nga halin — <strong>${peso(tied)}</strong> ang puhunan nga natanggong sa hinay nga stocks.`
     : lang === "tl"
       ? `Mga paraan para makabawi sa mabagal na benta — <strong>${peso(tied)}</strong> ang puhunang naka-tengga sa mabagal na stock.`
-      : `Practical tips to recover slow sales — <strong>${peso(tied)}</strong> in cash is currently tied up in slow, overstocked, or expiring items.`;
-  const b1 = lang === "ceb" ? "Mga Produkto nga Niubos" : lang === "tl" ? "Mga Produktong Bumababa" : "Items Slowing Down";
-  const b1Tip = lang === "ceb" ? "Tip: Huwata usa mahurot o i-combo usa una mopalit pag-usab og sobra o hinay mahalin." : lang === "tl" ? "Tip: I-combo o bawasan muna ang labis/mabagal na stock bago umorder ulit." : "Tip: Pause buying slow or overstocked items first (fast staples with low stock are still in Smart Restock).";
-  const isMoveMode = recovery.combo_mode === "move_overstocked_expiring";
-  const b2 = isMoveMode
-    ? (lang === "ceb" ? "Ibaligya Dayon ang Sobra / Hapit Ma-expire" : lang === "tl" ? "Pabilisin ang Labis / Malapit Ma-expire na Stock" : "Move Overstocked / Expiring Items Faster")
+      : `Practical tips to turn slow or expiring stock back into cash — <strong>${peso(tied)}</strong> currently tied up on shelves.`;
+
+  const moveFirstMode = recovery.warning_mode === "items_to_move_first";
+  const b1 = moveFirstMode
+    ? (lang === "ceb" ? "Mga Unahon og Baligya" : lang === "tl" ? "Mga Unahing Ibenta" : "Items to Move First")
+    : (lang === "ceb" ? "Mga Produkto nga Niubos" : lang === "tl" ? "Mga Produktong Bumababa" : "Items Slowing Down");
+  const b1Tip = lang === "ceb"
+    ? "Tip: Ayaw una pag-order og dugang niini; gamita ang promo o combo sa tuo."
+    : lang === "tl"
+      ? "Tip: Huwag munang bumili nito; i-apply ang promo o combo sa kanan."
+      : "Tip: Pause buying these first, and activate a promo or combo on the right to turn stock into cash.";
+
+  const isFastOver = recovery.combo_mode === "fast_plus_overstocked_expiring" || recovery.combo_mode === "move_overstocked_expiring";
+  const b2 = isFastOver
+    ? (lang === "ceb" ? "Sugyot nga Combo Promos (Kusog + Sobra / Hapit Ma-expire)" : lang === "tl" ? "Mungkahing Combo Promos (Mabilis + Labis / Malapit Ma-expire)" : "Suggested Combo Promos (Fast + Overstocked / Expiring)")
     : (lang === "ceb" ? "Sugyot nga Combo Promos (Kusog + Hinay)" : lang === "tl" ? "Mungkahing Combo Promos (Mabilis + Mabagal)" : "Suggested Combo Promos (Fast + Slow)");
   const b3 = lang === "ceb" ? "Luwas nga Discount Ideas (May Ginansya)" : lang === "tl" ? "Ligtas na Discount Ideas (May Kita Pa Rin)" : "Safe Discount Ideas (Still Profitable)";
+
+  const progLabel = lang === "ceb"
+    ? `Nabawi na <strong>${peso(recCash)}</strong> sa <strong>${peso(tied)}</strong> nga natanggong nga puhunan (${progPct}%) — andam na ipalit sa kusog mahalin`
+    : lang === "tl"
+      ? `Nabawi na ang <strong>${peso(recCash)}</strong> sa <strong>${peso(tied)}</strong> naka-tenggang puhunan (${progPct}%) — handa nang ipambili ng mabilis mabenta`
+      : `Recovered <strong>${peso(recCash)}</strong> of <strong>${peso(tied)}</strong> tied-up cash (${progPct}%) — ready to reinvest in top restock items`;
 
   return (
     `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">` +
       `<div style="font-size:13px;color:#334155">${hdrSub}</div>` +
       statusHtml +
     `</div>` +
+    `<div class="rec-progress-wrap">` +
+      `<div class="rec-progress-head">` +
+        `<span><i class="bi bi-cash-coin" style="color:#16a34a"></i> ${progLabel}</span>` +
+        `<span style="font-weight:700">${Math.round(Number(prog.promo_units_sold || 0))} ${lang === "ceb" ? "promo sold" : lang === "tl" ? "promo nabenta" : "promo sold"} · ${Math.round(Number(prog.active_promos || 0))} active</span>` +
+      `</div>` +
+      `<div class="rec-progress-bar"><div class="rec-progress-fill" style="width:${progPct}%"></div></div>` +
+    `</div>` +
     `<div class="recovery-grid">` +
       `<div class="recovery-box${isDecline || declining.length ? " is-alert" : ""}">` +
-        `<h3><i class="bi bi-graph-down-arrow"></i> ${escapeHtml(b1)}</h3>` +
+        `<h3><i class="bi bi-box-arrow-up-right"></i> ${escapeHtml(b1)}</h3>` +
         `<ul class="recovery-list">${declineList}</ul>` +
         `<div style="font-size:12px;color:#475569;margin-top:6px">${escapeHtml(b1Tip)}</div>` +
       `</div>` +
       `<div class="recovery-box">` +
         `<h3><i class="bi bi-box2-heart" style="color:var(--accent)"></i> ${escapeHtml(b2)}</h3>` +
-        `<ul class="recovery-list">${bundleList}</ul>` +
+        `<ul class="recovery-list" style="padding-left:0;list-style:none">${bundleList}</ul>` +
       `</div>` +
       `<div class="recovery-box">` +
         `<h3><i class="bi bi-tag" style="color:#0369a1"></i> ${escapeHtml(b3)}</h3>` +
-        `<ul class="recovery-list">${promoList}</ul>` +
+        `<ul class="recovery-list" style="padding-left:0;list-style:none">${promoList}</ul>` +
       `</div>` +
     `</div>`
   );
+}
+
+function bindRecoveryActions(containerEl, onChanged) {
+  if (!containerEl || containerEl.dataset.recBound) return;
+  containerEl.dataset.recBound = "1";
+  containerEl.addEventListener("click", async (e) => {
+    const discBtn = e.target.closest("[data-disc-activate]");
+    const comboBtn = e.target.closest("[data-combo-activate]");
+    const endBtn = e.target.closest("[data-promo-end]");
+    const btn = discBtn || comboBtn || endBtn;
+    if (!btn) return;
+
+    btn.disabled = true;
+    try {
+      if (discBtn) {
+        await api("/api/promotions", {
+          method: "POST",
+          body: {
+            promo_type: "discount",
+            primary_product_id: discBtn.dataset.prodId,
+            promo_price: Number(discBtn.dataset.promoPrice),
+          },
+        });
+        toast("7-day promo activated! Check Record Sales to sell at promo price.", "success");
+      } else if (comboBtn) {
+        await api("/api/promotions", {
+          method: "POST",
+          body: {
+            promo_type: "combo",
+            primary_product_id: comboBtn.dataset.slowId,
+            secondary_product_id: comboBtn.dataset.anchorId,
+            promo_price: Number(comboBtn.dataset.promoPrice),
+          },
+        });
+        toast("Combo promo activated! Now available as a one-tap card in Record Sales.", "success");
+      } else if (endBtn) {
+        await api(`/api/promotions/${encodeURIComponent(endBtn.dataset.promoEnd)}/end`, { method: "POST" });
+        toast("Promotion ended — regular price restored.", "success");
+      }
+      if (typeof onChanged === "function") await onChanged();
+    } catch (err) {
+      toast(err.message);
+      btn.disabled = false;
+    }
+  });
 }
 
 /* Download rows as an Excel-friendly UTF-8 CSV file with spreadsheet formula protection. */

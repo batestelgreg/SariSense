@@ -263,6 +263,7 @@
     if (recCard && recBody) {
       recCard.style.display = "block";
       recBody.innerHTML = buildRecoveryHtml(reportData.recovery);
+      bindRecoveryActions(recBody, loadReport);
     }
 
     $("repTableTitle").textContent =
@@ -292,7 +293,7 @@
             <tr${zeroStyle}>
               <td><strong>${escapeHtml(r.name)}</strong><div class="prod-meta">${escapeHtml(r.category || "General")}</div></td>
               <td style="white-space:nowrap">${fsnBadgeHtml(r.fsn, r.fsn_label)}</td>
-              <td class="text-end" style="white-space:nowrap">${trendBadgeHtml(r.trend_pct)}</td>
+              <td class="text-end" style="white-space:nowrap">${trendBadgeHtml(r.trend_pct, r.is_new_sales)}</td>
               <td class="num text-end">${r.units}</td>
               <td class="num text-end">${peso(r.revenue)}</td>
               <td class="num text-end">${peso(r.cost)}</td>

@@ -406,9 +406,9 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 )
             else:
                 lines.append(
-                    "\n**1. Ibaligya Dayon ang Sobra o Hapit Ma-expire (Combo Promos):**" if lang == "ceb" else
-                    "\n**1. Ibenta Agad ang Sobra o Malapit Ma-expire (Combo Promos):**" if lang == "tl" else
-                    "\n**1. Move Overstocked / Expiring Items Faster (Combo Promos):**"
+                    "\n**1. Sugyot nga Combo Promos (Kusog + Sobra / Hapit Ma-expire):**" if lang == "ceb" else
+                    "\n**1. Mungkahing Combo Promos (Mabilis + Labis / Malapit Ma-expire):**" if lang == "tl" else
+                    "\n**1. Suggested Combo Promos (Fast + Overstocked / Expiring):**"
                 )
             for b in bundles:
                 if lang == "ceb":

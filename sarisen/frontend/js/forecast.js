@@ -564,7 +564,7 @@
     const fsnEl = $("prodFsnBadge");
     if (fsnEl) fsnEl.innerHTML = fsnBadgeHtml(fsnKey, fsnLbl);
     const trEl = $("prodTrendBadge");
-    if (trEl) trEl.innerHTML = trendBadgeHtml(data.fsn?.trend_pct ?? product.trend_pct);
+    if (trEl) trEl.innerHTML = trendBadgeHtml(data.fsn?.trend_pct ?? product.trend_pct, data.fsn?.is_new_sales ?? product.is_new_sales);
 
     if (model?.loaded) {
       const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
