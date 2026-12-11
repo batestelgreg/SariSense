@@ -1251,7 +1251,7 @@ def create_sale():
                 """
                 update store_promotions
                 set units_sold = units_sold + %s,
-                    recovered_revenue = round(recovered_revenue + %s, 2)
+                    recovered_revenue = round((recovered_revenue + %s::numeric), 2)
                 where id = %s and store_id = %s
                 """,
                 (quantity, round(quantity * unit_price, 2), applied_promo["id"], g.store_id),
@@ -1336,7 +1336,7 @@ def create_combo_sale():
             """
             select id, name, sell_price, stock, is_active
             from products
-            where store_id = %s and id = any(%s)
+            where store_id = %s and id = any(%s::uuid[])
             order by id
             for update
             """,
@@ -1388,7 +1388,7 @@ def create_combo_sale():
             """
             update store_promotions
             set units_sold = units_sold + %s,
-                recovered_revenue = round(recovered_revenue + %s, 2)
+                recovered_revenue = round((recovered_revenue + %s::numeric), 2)
             where id = %s and store_id = %s
             returning units_sold, recovered_revenue
             """,
@@ -1476,7 +1476,7 @@ def create_batch_sale():
             """
             select id, name, sell_price, stock, is_active
             from products
-            where store_id = %s and id = any(%s)
+            where store_id = %s and id = any(%s::uuid[])
             order by id
             for update
             """,
@@ -1504,7 +1504,7 @@ def create_batch_sale():
                 from store_promotions
                 where store_id = %s
                   and promo_type = 'discount'
-                  and primary_product_id = any(%s)
+                  and primary_product_id = any(%s::uuid[])
                   and status = 'active'
                   and expires_at > now()
                 order by created_at desc
@@ -1526,7 +1526,7 @@ def create_batch_sale():
                     """
                     update store_promotions
                     set units_sold = units_sold + %s,
-                        recovered_revenue = round(recovered_revenue + %s, 2)
+                        recovered_revenue = round((recovered_revenue + %s::numeric), 2)
                     where id = %s and store_id = %s
                     """,
                     (qty, round(qty * unit_price, 2), pr["id"], g.store_id),
@@ -2926,7 +2926,7 @@ def alerts():
                 delete from alerts
                 where store_id = %s
                   and is_verified = false
-                  and alert_date = any(%s)
+                  and alert_date = any(%s::date[])
                   and (message like 'Unusual drop: 0 sold%%' or message like '0 sold%%')
                 """,
                 (g.store_id, list(closed_dates)),
