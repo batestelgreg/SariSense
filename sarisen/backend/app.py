@@ -105,6 +105,7 @@ _avatar_col_ready = False
 _owner_parts_ready = False
 _exp_col_ready = False
 _inv_logs_ready = False
+_promos_ready = False
 
 STOCK_OUT_REASONS = (
     "Damaged / Spoiled",
@@ -205,6 +206,100 @@ def _has_inventory_logs_table() -> bool:
             _inv_logs_ready = True
             return True
     return False
+
+
+def _ensure_promotions_table() -> bool:
+    """Ensure additive store_promotions table exists without altering existing schema tables."""
+    global _promos_ready
+    if _promos_ready:
+        return True
+    try:
+        with db_cursor() as cur:
+            cur.execute("select to_regclass('public.store_promotions') as tbl")
+            row = cur.fetchone()
+            if row and row.get("tbl"):
+                _promos_ready = True
+                return True
+        with db_cursor(commit=True) as cur:
+            cur.execute(
+                """
+                create table if not exists store_promotions (
+                    id                   uuid          primary key default gen_random_uuid(),
+                    store_id             uuid          not null references stores(id) on delete cascade,
+                    promo_type           text          not null check (promo_type in ('discount', 'combo')),
+                    primary_product_id   uuid          not null references products(id) on delete cascade,
+                    secondary_product_id uuid          references products(id) on delete cascade,
+                    title                text          not null,
+                    original_price       numeric(10,2) not null check (original_price >= 0),
+                    promo_price          numeric(10,2) not null check (promo_price >= 0),
+                    units_sold           integer       not null default 0 check (units_sold >= 0),
+                    recovered_revenue    numeric(12,2) not null default 0 check (recovered_revenue >= 0),
+                    status               text          not null default 'active' check (status in ('active', 'ended')),
+                    created_at           timestamptz   not null default now(),
+                    expires_at           timestamptz   not null default (now() + interval '7 days')
+                );
+                create index if not exists idx_store_promotions_store_status
+                    on store_promotions (store_id, status, expires_at);
+                alter table store_promotions enable row level security;
+                """
+            )
+        _promos_ready = True
+        return True
+    except Exception as exc:  # noqa: BLE001
+        app.logger.warning("store_promotions init skipped: %s", exc)
+        return False
+
+
+def _fetch_store_promotions(store_id: str, include_recent: bool = True) -> list[dict]:
+    """Auto-expire lapsed promotions on read, then return store promotions with product metadata."""
+    if not _ensure_promotions_table():
+        return []
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            update store_promotions
+            set status = 'ended'
+            where store_id = %s and status = 'active' and expires_at <= now()
+            """,
+            (store_id,),
+        )
+        cur.execute(
+            """
+            update store_promotions sp
+            set status = 'ended'
+            from products p
+            where sp.store_id = %s and sp.status = 'active'
+              and (
+                (sp.primary_product_id = p.id and p.is_active = false)
+                or (sp.secondary_product_id = p.id and p.is_active = false)
+              )
+            """,
+            (store_id,),
+        )
+        status_clause = (
+            "(sp.status = 'active' or sp.created_at >= now() - interval '30 days')"
+            if include_recent
+            else "sp.status = 'active'"
+        )
+        cur.execute(
+            f"""
+            select sp.id, sp.store_id, sp.promo_type, sp.primary_product_id, sp.secondary_product_id,
+                   sp.title, sp.original_price, sp.promo_price, sp.units_sold, sp.recovered_revenue,
+                   sp.status, sp.created_at, sp.expires_at,
+                   greatest(0, ceil(extract(epoch from (sp.expires_at - now())) / 86400.0))::int as days_remaining,
+                   p1.name as primary_name, p1.stock as primary_stock,
+                   p1.sell_price as primary_sell_price, p1.cost_price as primary_cost_price,
+                   p2.name as secondary_name, p2.stock as secondary_stock,
+                   p2.sell_price as secondary_sell_price, p2.cost_price as secondary_cost_price
+            from store_promotions sp
+            join products p1 on p1.id = sp.primary_product_id
+            left join products p2 on p2.id = sp.secondary_product_id
+            where sp.store_id = %s and {status_clause}
+            order by (sp.status = 'active') desc, sp.created_at desc
+            """,
+            (store_id,),
+        )
+        return cur.fetchall()
 
 
 def _record_inventory_log(
@@ -697,9 +792,25 @@ def list_products():
             (g.store_id,),
         )
         products = cur.fetchall()
+    promos = _fetch_store_promotions(g.store_id, include_recent=False)
+    active_disc = {
+        str(pr["primary_product_id"]): pr
+        for pr in promos
+        if pr.get("promo_type") == "discount"
+    }
     fsn_by_id = (_fsn_cached(g.store_id).get("fsn") or {}).get("by_id") or {}
     for p in products:
-        m = fsn_by_id.get(str(p["id"]))
+        pid_str = str(p["id"])
+        disc = active_disc.get(pid_str)
+        if disc and p.get("is_active"):
+            p["active_promo_id"] = str(disc["id"])
+            p["promo_price"] = float(disc["promo_price"])
+            p["promo_expires_at"] = disc["expires_at"]
+        else:
+            p["active_promo_id"] = None
+            p["promo_price"] = None
+            p["promo_expires_at"] = None
+        m = fsn_by_id.get(pid_str)
         if m:
             p["fsn"] = m["fsn"]
             p["fsn_label"] = m["fsn_label"]
@@ -707,11 +818,13 @@ def list_products():
             p["sell_through_pct"] = m["sell_through_pct"]
             p["days_on_hand"] = m["days_on_hand"]
             p["trend_pct"] = m["trend_pct"]
+            p["is_new_sales"] = m.get("is_new_sales", False)
             p["is_declining"] = m["is_declining"]
         else:
             p["fsn"] = "non_moving"
             p["fsn_label"] = "Non-Moving"
             p["units_30d"] = 0
+            p["is_new_sales"] = False
             p["sell_through_pct"] = 0.0
             p["days_on_hand"] = None
             p["trend_pct"] = 0.0
@@ -1080,14 +1193,46 @@ def create_sale():
     if sold_date < today - timedelta(days=30):
         return bad("Sale date cannot be more than 30 days in the past.")
 
+    applied_promo = None
+    has_promos = _ensure_promotions_table()
+
     with db_cursor(commit=True) as cur:
         cur.execute(
-            "select sell_price, stock from products where id = %s and store_id = %s and is_active = true",
+            "select name, sell_price, stock from products where id = %s and store_id = %s and is_active = true for update",
             (product_id, g.store_id),
         )
         product = cur.fetchone()
         if not product:
             return bad("Product not found.", 404)
+
+        unit_price = float(product["sell_price"])
+        if has_promos:
+            cur.execute(
+                """
+                update store_promotions
+                set status = 'ended'
+                where store_id = %s and status = 'active' and expires_at <= now()
+                """,
+                (g.store_id,),
+            )
+            cur.execute(
+                """
+                select id, promo_price
+                from store_promotions
+                where store_id = %s
+                  and promo_type = 'discount'
+                  and primary_product_id = %s
+                  and status = 'active'
+                  and expires_at > now()
+                order by created_at desc
+                limit 1
+                """,
+                (g.store_id, product_id),
+            )
+            active_promo = cur.fetchone()
+            if active_promo and float(active_promo["promo_price"]) < unit_price:
+                unit_price = float(active_promo["promo_price"])
+                applied_promo = {"id": str(active_promo["id"]), "promo_price": unit_price}
 
         oversold = quantity > int(product["stock"])
 
@@ -1097,9 +1242,20 @@ def create_sale():
             values (%s,%s,%s,%s,%s)
             returning id, quantity, unit_price, sold_at
             """,
-            (g.store_id, product_id, quantity, product["sell_price"], sold_at),
+            (g.store_id, product_id, quantity, unit_price, sold_at),
         )
         sale = cur.fetchone()
+
+        if applied_promo:
+            cur.execute(
+                """
+                update store_promotions
+                set units_sold = units_sold + %s,
+                    recovered_revenue = round(recovered_revenue + %s, 2)
+                where id = %s and store_id = %s
+                """,
+                (quantity, round(quantity * unit_price, 2), applied_promo["id"], g.store_id),
+            )
 
         cur.execute(
             "update products set stock = greatest(0, stock - %s) "
@@ -1110,7 +1266,7 @@ def create_sale():
 
     _invalidate_store_caches(g.store_id)
 
-    payload = {"sale": sale, "new_stock": new_stock, "oversold": oversold}
+    payload = {"sale": sale, "new_stock": new_stock, "oversold": oversold, "applied_promo": applied_promo}
     try:
         payload["new_alerts"] = _scan_product_anomalies(g.store_id, str(product_id), lookback=30)
         payload["unverified_alerts"] = _unverified_alert_count(g.store_id)
@@ -1118,6 +1274,314 @@ def create_sale():
         app.logger.warning("Auto anomaly scan skipped: %s", exc)
 
     return ok(payload), 201
+
+
+@app.post("/api/sales/combo")
+@require_auth
+def create_combo_sale():
+    """Atomically record a 2-item active combo sale, deducting 1 unit per item per combo set."""
+    data = request.get_json(silent=True) or {}
+    promo_id = str(data.get("promo_id") or "").strip()
+    if not _UUID_RE.match(promo_id):
+        return bad("Invalid combo promotion ID.")
+
+    try:
+        quantity = int(data.get("quantity") or 1)
+    except (TypeError, ValueError):
+        return bad("Quantity must be a whole number.")
+    if quantity <= 0 or quantity > 1000:
+        return bad("Combo quantity must be between 1 and 1,000.")
+
+    sold_at = str(data.get("sold_at") or today_ph().isoformat()).strip()
+    try:
+        sold_date = date.fromisoformat(sold_at)
+    except ValueError:
+        return bad("Invalid date format. Use YYYY-MM-DD.")
+
+    today = today_ph()
+    if sold_date > today or sold_date < today - timedelta(days=30):
+        return bad("Sale date must be within the last 30 days.")
+
+    if not _ensure_promotions_table():
+        return bad("Promotions table is not available.", 503)
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            update store_promotions
+            set status = 'ended'
+            where store_id = %s and status = 'active' and expires_at <= now()
+            """,
+            (g.store_id,),
+        )
+        cur.execute(
+            """
+            select id, primary_product_id, secondary_product_id, title, promo_price
+            from store_promotions
+            where id = %s and store_id = %s and promo_type = 'combo'
+              and status = 'active' and expires_at > now()
+            for update
+            """,
+            (promo_id, g.store_id),
+        )
+        promo = cur.fetchone()
+        if not promo or not promo.get("secondary_product_id"):
+            return bad("Combo promotion is inactive or expired.", 404)
+
+        id1 = str(promo["primary_product_id"])
+        id2 = str(promo["secondary_product_id"])
+        ordered_ids = sorted([id1, id2])
+
+        cur.execute(
+            """
+            select id, name, sell_price, stock, is_active
+            from products
+            where store_id = %s and id = any(%s)
+            order by id
+            for update
+            """,
+            (g.store_id, ordered_ids),
+        )
+        locked = {str(r["id"]): r for r in cur.fetchall()}
+        p1 = locked.get(id1)
+        p2 = locked.get(id2)
+        if not p1 or not p2 or not p1["is_active"] or not p2["is_active"]:
+            return bad("One or both combo items are unavailable or inactive.", 400)
+
+        if int(p1["stock"]) < quantity or int(p2["stock"]) < quantity:
+            low_names = [
+                f"{p['name']} ({int(p['stock'])} left)"
+                for p in (p1, p2) if int(p["stock"]) < quantity
+            ]
+            return bad(f"Not enough stock for combo: {', '.join(low_names)}.", 400)
+
+        combo_price = float(promo["promo_price"])
+        s1 = float(p1["sell_price"] or 0)
+        s2 = float(p2["sell_price"] or 0)
+        total_reg = s1 + s2
+        ratio1 = (s1 / total_reg) if total_reg > 0 else 0.5
+        unit_p1 = round(combo_price * ratio1, 2)
+        unit_p2 = round(combo_price - unit_p1, 2)
+
+        inserted_sales = []
+        updated_stocks = {}
+        for prod, u_price in ((p1, unit_p1), (p2, unit_p2)):
+            cur.execute(
+                """
+                insert into sales (store_id, product_id, quantity, unit_price, sold_at)
+                values (%s,%s,%s,%s,%s)
+                returning id, product_id, quantity, unit_price, sold_at
+                """,
+                (g.store_id, prod["id"], quantity, u_price, sold_at),
+            )
+            inserted_sales.append(cur.fetchone())
+
+            cur.execute(
+                "update products set stock = greatest(0, stock - %s) "
+                "where id = %s and store_id = %s returning stock",
+                (quantity, prod["id"], g.store_id),
+            )
+            updated_stocks[str(prod["id"])] = int(cur.fetchone()["stock"])
+
+        total_rev = round(combo_price * quantity, 2)
+        cur.execute(
+            """
+            update store_promotions
+            set units_sold = units_sold + %s,
+                recovered_revenue = round(recovered_revenue + %s, 2)
+            where id = %s and store_id = %s
+            returning units_sold, recovered_revenue
+            """,
+            (quantity, total_rev, promo_id, g.store_id),
+        )
+        promo_stats = cur.fetchone()
+
+    _invalidate_store_caches(g.store_id)
+    for pid_scan in (id1, id2):
+        try:
+            _scan_product_anomalies(g.store_id, pid_scan, lookback=30)
+        except Exception as exc:  # noqa: BLE001
+            app.logger.warning("Combo anomaly scan skipped: %s", exc)
+
+    return ok({
+        "promo_id": promo_id,
+        "title": promo["title"],
+        "quantity": quantity,
+        "total_amount": total_rev,
+        "sales": inserted_sales,
+        "stocks": updated_stocks,
+        "promo_stats": promo_stats,
+        "unverified_alerts": _unverified_alert_count(g.store_id),
+    }), 201
+
+
+@app.get("/api/promotions")
+@require_auth
+def list_promotions():
+    promos = _fetch_store_promotions(g.store_id, include_recent=True)
+    active_discounts = [p for p in promos if p["status"] == "active" and p["promo_type"] == "discount"]
+    active_combos = [p for p in promos if p["status"] == "active" and p["promo_type"] == "combo"]
+    return ok({
+        "active_discounts": active_discounts,
+        "active_combos": active_combos,
+        "promotions": promos,
+    })
+
+
+@app.post("/api/promotions")
+@require_auth
+def activate_promotion():
+    data = request.get_json(silent=True) or {}
+    promo_type = str(data.get("promo_type") or "").strip().lower()
+    primary_id = str(data.get("primary_product_id") or "").strip()
+    secondary_id = str(data.get("secondary_product_id") or "").strip() or None
+
+    if promo_type not in ("discount", "combo"):
+        return bad("promo_type must be 'discount' or 'combo'.")
+    if not _UUID_RE.match(primary_id):
+        return bad("Invalid primary product ID.")
+    if promo_type == "combo":
+        if not secondary_id or not _UUID_RE.match(secondary_id) or secondary_id == primary_id:
+            return bad("Combo promotion requires two distinct store products.")
+    else:
+        secondary_id = None
+
+    if not _ensure_promotions_table():
+        return bad("Unable to initialize promotions table.", 503)
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "select id, name, cost_price, sell_price, stock, is_active from products where id = %s and store_id = %s",
+            (primary_id, g.store_id),
+        )
+        p1 = cur.fetchone()
+        if not p1 or not p1["is_active"]:
+            return bad("Primary product not found or inactive.", 404)
+
+        p2 = None
+        if promo_type == "combo":
+            cur.execute(
+                "select id, name, cost_price, sell_price, stock, is_active from products where id = %s and store_id = %s",
+                (secondary_id, g.store_id),
+            )
+            p2 = cur.fetchone()
+            if not p2 or not p2["is_active"]:
+                return bad("Paired product not found or inactive.", 404)
+
+        cur.execute(
+            "update store_promotions set status = 'ended' where store_id = %s and status = 'active' and expires_at <= now()",
+            (g.store_id,),
+        )
+
+        if promo_type == "discount":
+            cur.execute(
+                """
+                select id, title, original_price, promo_price, status, expires_at
+                from store_promotions
+                where store_id = %s and promo_type = 'discount' and primary_product_id = %s and status = 'active'
+                limit 1
+                """,
+                (g.store_id, primary_id),
+            )
+            existing = cur.fetchone()
+            if existing:
+                return ok({"promotion": existing, "already_active": True})
+
+            cost = float(p1["cost_price"] or 0)
+            sell = float(p1["sell_price"] or 0)
+            margin = sell - cost
+            if sell <= cost or margin < 1.0:
+                return bad("Product margin is too small to run a profitable discount.", 400)
+
+            try:
+                req_price = float(data.get("promo_price") or 0)
+            except (TypeError, ValueError):
+                req_price = 0.0
+            max_disc = margin * 0.50
+            min_safe = max(int(math.floor(cost)) + 1, int(math.ceil(sell - max_disc)))
+            default_price = max(min_safe, int(round(sell - min(sell * 0.12, max_disc))))
+            promo_int = int(round(req_price)) if req_price > 0 else default_price
+            promo_int = max(min_safe, min(int(math.floor(sell)) if sell - math.floor(sell) >= 1.0 else int(sell) - 1, promo_int))
+            if promo_int <= cost or promo_int >= sell:
+                return bad("Cannot compute a whole-peso profitable promo price below regular selling price.", 400)
+            orig_price = round(sell, 2)
+            promo_price = round(float(promo_int), 2)
+            title = f"{p1['name']} Promo"[:120]
+        else:
+            cur.execute(
+                """
+                select id, title, original_price, promo_price, status, expires_at
+                from store_promotions
+                where store_id = %s and promo_type = 'combo' and status = 'active'
+                  and ((primary_product_id = %s and secondary_product_id = %s)
+                       or (primary_product_id = %s and secondary_product_id = %s))
+                limit 1
+                """,
+                (g.store_id, primary_id, secondary_id, secondary_id, primary_id),
+            )
+            existing = cur.fetchone()
+            if existing:
+                return ok({"promotion": existing, "already_active": True})
+
+            cost_total = float(p1["cost_price"] or 0) + float(p2["cost_price"] or 0)
+            reg_total = float(p1["sell_price"] or 0) + float(p2["sell_price"] or 0)
+            gross = reg_total - cost_total
+            if gross < 2.0:
+                return bad("Combined combo margin is too small for a bundle discount.", 400)
+
+            try:
+                req_price = float(data.get("promo_price") or 0)
+            except (TypeError, ValueError):
+                req_price = 0.0
+            default_int = int(round(reg_total - min(max(1.0, gross * 0.25), 3.0)))
+            min_safe_bundle = int(math.floor(cost_total)) + 1
+            max_safe_bundle = int(math.floor(reg_total - 1.0))
+            bundle_int = int(round(req_price)) if req_price > 0 else default_int
+            bundle_int = max(min_safe_bundle, min(max_safe_bundle, bundle_int))
+            if bundle_int <= cost_total or bundle_int >= reg_total:
+                return bad("Cannot compute a profitable whole-peso combo price.", 400)
+            orig_price = round(reg_total, 2)
+            promo_price = round(float(bundle_int), 2)
+            title = f"{p1['name']} + {p2['name']}"[:120]
+
+        cur.execute(
+            """
+            insert into store_promotions
+                (store_id, promo_type, primary_product_id, secondary_product_id, title, original_price, promo_price)
+            values (%s,%s,%s,%s,%s,%s,%s)
+            returning id, store_id, promo_type, primary_product_id, secondary_product_id,
+                      title, original_price, promo_price, units_sold, recovered_revenue,
+                      status, created_at, expires_at
+            """,
+            (g.store_id, promo_type, primary_id, secondary_id, title, orig_price, promo_price),
+        )
+        created = cur.fetchone()
+
+    _invalidate_store_caches(g.store_id)
+    return ok({"promotion": created}), 201
+
+
+@app.post("/api/promotions/<promo_id>/end")
+@require_auth
+def end_promotion(promo_id: str):
+    if not _UUID_RE.match(str(promo_id)):
+        return bad("Invalid promotion ID.")
+    if not _ensure_promotions_table():
+        return bad("Promotion not found.", 404)
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            update store_promotions
+            set status = 'ended'
+            where id = %s and store_id = %s and status = 'active'
+            returning id
+            """,
+            (promo_id, g.store_id),
+        )
+        if not cur.fetchone():
+            return bad("Active promotion not found.", 404)
+    _invalidate_store_caches(g.store_id)
+    return ok({"ended": True, "id": promo_id})
 
 
 @app.delete("/api/sales/<int:sale_id>")
@@ -1457,7 +1921,8 @@ def _compute_fsn_bundle(store_id: str) -> dict:
 
     fsn = classify_catalog_fsn(products, sales_30d, recent_14d, prior_14d)
     trend_state = compute_store_trend_state(daily_14d)
-    recovery = build_recovery_plan(fsn, store_trend=trend_state)
+    promo_rows = _fetch_store_promotions(store_id, include_recent=True)
+    recovery = build_recovery_plan(fsn, store_trend=trend_state, active_promos=promo_rows)
     return {
         "products": products,
         "fsn": fsn,
@@ -1621,6 +2086,7 @@ def reports():
         row["sell_through_pct"] = meta.get("sell_through_pct", 0.0)
         row["days_on_hand"] = meta.get("days_on_hand")
         row["trend_pct"] = meta.get("trend_pct", 0.0)
+        row["is_new_sales"] = bool(meta.get("is_new_sales"))
         row["is_declining"] = meta.get("is_declining", False)
 
     total_units = sum(int(r["units"] or 0) for r in product_sales)
@@ -1949,6 +2415,7 @@ def forecast(product_id):
         "sell_through_pct": fsn_meta.get("sell_through_pct", 0.0),
         "days_on_hand": fsn_meta.get("days_on_hand"),
         "trend_pct": fsn_meta.get("trend_pct", 0.0),
+        "is_new_sales": bool(fsn_meta.get("is_new_sales")),
         "is_declining": bool(fsn_meta.get("is_declining")),
         "restock_action": fsn_meta.get("restock_action", "restock"),
     })

@@ -413,6 +413,7 @@ def classify_catalog_fsn(
         else:
             trend_pct = 0.0
 
+        is_new_sales = (u_pri == 0 and u_rec > 0)
         is_declining = (u_pri >= 3 and trend_pct <= -10.0) or (units_30 == 0 and stock > 0)
 
         if units_30 == 0:
@@ -458,6 +459,7 @@ def classify_catalog_fsn(
             "recent_14d_units": u_rec,
             "prior_14d_units": u_pri,
             "trend_pct": trend_pct,
+            "is_new_sales": is_new_sales,
             "is_declining": is_declining,
             "fsn": fsn,
             "fsn_label": FSN_LABELS[fsn],
@@ -534,17 +536,33 @@ def _pick_bundle_anchor(target: dict, fast_items: list[dict], all_items: list[di
     return max(candidates, key=lambda c: c["units_30d"])
 
 
-def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict:
+def build_recovery_plan(
+    fsn_data: dict,
+    store_trend: dict | None = None,
+    active_promos: list[dict] | None = None,
+) -> dict:
     """
     Generate concrete non-generative recovery actions without contradicting Restock List:
     - Never marks Fast-Moving low-stock items under Pause Buying.
     - Dynamically pairs Fast-Moving anchors with actual Slow/Non-Moving, Expiring, or Overstocked items.
-    - Enforces margin-safe clearance discounts (5%–15%, discount capped <= 50% of unit margin, profit > 0).
+    - Rounds all Promo & Combo prices to whole Pesos while enforcing margin > 0 (<= 50% margin discount).
+    - Tracks live recovered cash from active/recent store_promotions against tied-up capital.
     """
     items = fsn_data.get("items") or []
     fast_items = sorted([i for i in items if i["fsn"] == "fast"], key=lambda x: x["units_30d"], reverse=True)
     has_slow_movers = any(i["fsn"] in ("slow", "non_moving") for i in items)
-    combo_mode = "fast_plus_slow" if has_slow_movers else "move_overstocked_expiring"
+
+    promo_rows = active_promos or []
+    active_disc_map = {
+        str(pr.get("primary_product_id")): pr
+        for pr in promo_rows
+        if pr.get("status") == "active" and pr.get("promo_type") == "discount"
+    }
+    active_combo_map = {
+        tuple(sorted((str(pr.get("primary_product_id")), str(pr.get("secondary_product_id"))))): pr
+        for pr in promo_rows
+        if pr.get("status") == "active" and pr.get("promo_type") == "combo" and pr.get("secondary_product_id")
+    }
 
     # Eligible items to push via recovery/clearance (NEVER low-stock fast staples!)
     push_pool = [
@@ -567,13 +585,22 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
         sell = float(item["sell_price"])
         margin = sell - cost
 
-        # 1. Margin-safe clearance discount (5%–15% off, discount capped at <= 50% of unit margin)
+        # 1. Margin-safe whole-peso clearance discount (discount capped <= 50% of unit margin, profit > 0)
         if sell > cost and margin >= 1.0:
             max_disc_amt = margin * 0.50
             desired_disc = min(sell * 0.12, max_disc_amt)
-            promo_price = round(max(cost + max(0.5, margin * 0.50), sell - desired_disc), 2)
+            min_profitable_int = int(math.floor(cost)) + 1
+            raw_promo_int = int(round(sell - desired_disc))
+            promo_int = max(min_profitable_int, raw_promo_int)
+            if promo_int >= sell and int(math.floor(sell)) > cost and (sell - math.floor(sell)) >= 1.0:
+                promo_int = int(math.floor(sell))
+            # Respect <= 50% margin rule strictly while keeping whole-peso price
+            if (sell - promo_int) > max_disc_amt and (promo_int + 1) < sell:
+                promo_int += 1
+            promo_price = round(float(promo_int), 2)
             disc_pct = int(round(((sell - promo_price) / sell) * 100.0)) if sell > 0 else 0
             if promo_price < sell and promo_price > cost and disc_pct >= 5:
+                matched_disc = active_disc_map.get(item["product_id"])
                 promos.append({
                     "product_id": item["product_id"],
                     "name": item["name"],
@@ -581,7 +608,7 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
                     "fsn_label": item["fsn_label"],
                     "stock": item["stock"],
                     "current_price": round(sell, 2),
-                    "promo_price": round(promo_price, 2),
+                    "promo_price": promo_price,
                     "discount_pct": min(15, disc_pct),
                     "cost_price": round(cost, 2),
                     "profit_per_unit": round(promo_price - cost, 2),
@@ -590,9 +617,11 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
                         "Zero sales in 30d" if item["fsn"] == "non_moving" else
                         "Overstocked" if item.get("overstocked") else "Slow turnover"
                     ),
+                    "active_promo_id": str(matched_disc["id"]) if matched_disc else None,
+                    "active_expires_at": str(matched_disc.get("expires_at")) if matched_disc else None,
                 })
 
-        # 2. Complementary Combo Bundle (anchor = Fast-Moving, push = Slow/Overstocked/Expiring)
+        # 2. Complementary Whole-Peso Combo Bundle (anchor = Fast-Moving, push = Slow/Overstocked/Expiring)
         anchor = _pick_bundle_anchor(item, fast_items, items)
         if anchor and len(bundles) < 4:
             pair_key = tuple(sorted((item["product_id"], anchor["product_id"])))
@@ -601,27 +630,64 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
                 reg_total = sell + float(anchor["sell_price"])
                 cost_total = cost + float(anchor["cost_price"])
                 gross = reg_total - cost_total
-                # Guarantee strictly positive combo profit while giving customer PHP 1–3 discount
-                savings = float(round(min(max(1.0, gross * 0.25), 3.0), 0)) if gross >= 2.5 else 0.0
-                bundle_price = round(reg_total - savings, 2)
-                bundle_profit = round(bundle_price - cost_total, 2)
-                if bundle_profit > 0:
-                    bundles.append({
-                        "slow_product": item["name"],
-                        "slow_id": item["product_id"],
-                        "slow_status": item["fsn_label"],
-                        "anchor_product": anchor["name"],
-                        "anchor_id": anchor["product_id"],
-                        "anchor_units_30d": int(anchor["units_30d"]),
-                        "regular_price": round(reg_total, 2),
-                        "bundle_price": bundle_price,
-                        "savings": round(savings, 2),
-                        "bundle_profit": bundle_profit,
-                    })
+                target_savings = min(max(1.0, gross * 0.25), 3.0) if gross >= 2.0 else 0.0
+                if target_savings >= 1.0:
+                    bundle_int = int(round(reg_total - target_savings))
+                    min_prof_bundle = int(math.floor(cost_total)) + 1
+                    bundle_int = max(min_prof_bundle, bundle_int)
+                    if bundle_int >= reg_total:
+                        bundle_int = int(math.floor(reg_total - 1.0))
+                    bundle_price = round(float(bundle_int), 2)
+                    savings = round(reg_total - bundle_price, 2)
+                    bundle_profit = round(bundle_price - cost_total, 2)
+                    if bundle_price > cost_total and savings >= 1.0 and bundle_profit > 0:
+                        matched_combo = active_combo_map.get(pair_key)
+                        push_reason = (
+                            "expiring soon" if item.get("expiring_soon") else
+                            "overstocked" if item.get("overstocked") else
+                            "slow"
+                        )
+                        bundles.append({
+                            "slow_product": item["name"],
+                            "slow_id": item["product_id"],
+                            "slow_status": item["fsn_label"],
+                            "push_fsn": item["fsn"],
+                            "push_label": push_reason,
+                            "anchor_product": anchor["name"],
+                            "anchor_id": anchor["product_id"],
+                            "anchor_units_30d": int(anchor["units_30d"]),
+                            "regular_price": round(reg_total, 2),
+                            "bundle_price": bundle_price,
+                            "savings": savings,
+                            "bundle_profit": bundle_profit,
+                            "active_promo_id": str(matched_combo["id"]) if matched_combo else None,
+                            "active_expires_at": str(matched_combo.get("expires_at")) if matched_combo else None,
+                        })
+
+    bundles_have_slow = any(b.get("push_fsn") in ("slow", "non_moving") for b in bundles)
+    if bundles:
+        combo_mode = "fast_plus_slow" if bundles_have_slow else "fast_plus_overstocked_expiring"
+    else:
+        combo_mode = "fast_plus_slow" if has_slow_movers else "fast_plus_overstocked_expiring"
 
     tied_capital = round(sum(i["cost_value"] for i in push_pool), 2)
-    pause_items = [
-        {
+    pause_items = []
+    for i in push_pool[:8]:
+        d_exp = i.get("days_until_expiry")
+        if i.get("expiring_soon"):
+            r_key = "expired" if (d_exp is not None and d_exp <= 0) else "expiring_in"
+            r_tag = "Expired" if r_key == "expired" else f"Expiring in {max(1, int(d_exp))}d"
+        elif i["fsn"] == "non_moving":
+            r_key = "non_moving"
+            r_tag = "No sales in 30d"
+        elif i["fsn"] == "slow":
+            r_key = "slow"
+            r_tag = "Slow-Moving"
+        else:
+            r_key = "overstocked"
+            r_tag = f"Overstocked · {int(i['stock'])} pcs"
+
+        pause_items.append({
             "product_id": i["product_id"],
             "name": i["name"],
             "category": i["category"],
@@ -629,19 +695,45 @@ def build_recovery_plan(fsn_data: dict, store_trend: dict | None = None) -> dict
             "recent_14d": int(i["recent_14d_units"]),
             "prior_14d": int(i["prior_14d_units"]),
             "trend_pct": i["trend_pct"],
+            "is_new_sales": bool(i.get("is_new_sales")),
             "fsn": i["fsn"],
             "fsn_label": i["fsn_label"],
             "days_on_hand": i.get("days_on_hand"),
+            "days_until_expiry": d_exp,
             "expiring_soon": bool(i.get("expiring_soon")),
-        }
-        for i in push_pool[:8]
-    ]
+            "overstocked": bool(i.get("overstocked")),
+            "reason_key": r_key,
+            "reason_tag": r_tag,
+        })
+
+    warning_mode = (
+        "items_to_move_first"
+        if any(p["expiring_soon"] or p["overstocked"] or p["trend_pct"] > -10.0 for p in pause_items)
+        else "items_slowing_down"
+    )
+
+    recovered_cash = round(sum(float(pr.get("recovered_revenue") or 0.0) for pr in promo_rows), 2)
+    promo_units_sold = sum(int(pr.get("units_sold") or 0) for pr in promo_rows)
+    active_promo_count = sum(1 for pr in promo_rows if pr.get("status") == "active")
+    recovery_pct = (
+        min(100, int(round((recovered_cash / tied_capital) * 100.0)))
+        if tied_capital > 0
+        else (100 if recovered_cash > 0 else 0)
+    )
 
     return {
         "store_trend": store_trend or {"status": "stable", "rev_change_pct": 0.0, "units_change_pct": 0.0},
         "has_slow_movers": has_slow_movers,
         "combo_mode": combo_mode,
+        "warning_mode": warning_mode,
         "tied_up_capital": tied_capital,
+        "recovery_progress": {
+            "recovered_cash": recovered_cash,
+            "tied_up_capital": tied_capital,
+            "progress_pct": recovery_pct,
+            "promo_units_sold": promo_units_sold,
+            "active_promos": active_promo_count,
+        },
         "declining_items": pause_items,
         "pause_items": pause_items,
         "combo_bundles": bundles,

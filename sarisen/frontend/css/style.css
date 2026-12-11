@@ -1425,3 +1425,116 @@ a { text-decoration: none; }
 }
 .chart-headline.is-decline { color: #b91c1c; }
 .chart-headline.is-growth { color: #15803d; }
+
+/* Active Recovery System: Cash Progress Bar, Action Pills, and Combo/Promo POS cards */
+.rec-progress-wrap {
+  margin-top: 10px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+.rec-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #14532d;
+  margin-bottom: 6px;
+}
+.rec-progress-bar {
+  height: 8px;
+  width: 100%;
+  background: #dcfce7;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.rec-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0e9f9f, #16a34a);
+  border-radius: 999px;
+  transition: width .3s ease;
+}
+.rec-item-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rec-item-row:last-child { margin-bottom: 0; }
+.rec-btn {
+  flex: 0 0 auto;
+  border: 1px solid #0e9f9f;
+  background: #fff;
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+}
+.rec-btn:hover { background: #0e9f9f; color: #fff; }
+.rec-btn.is-active {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #15803d;
+}
+.rec-btn.is-active:hover {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #b91c1c;
+}
+.combo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.combo-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #99f6e4;
+  background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
+  cursor: pointer;
+  transition: transform .12s, box-shadow .12s, border-color .12s;
+}
+.combo-card:hover {
+  border-color: #0e9f9f;
+  box-shadow: 0 4px 12px rgba(14, 159, 159, .14);
+  transform: translateY(-1px);
+}
+.combo-card:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.combo-card-title { font-weight: 700; font-size: 13px; color: var(--navy); line-height: 1.3; }
+.combo-card-meta { font-size: 11.5px; color: #475569; margin-top: 3px; }
+.combo-card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.combo-card-price { font-weight: 800; font-size: 14px; color: #0f766e; }
+.prod-btn.is-promo {
+  border-color: #14b8a6;
+  background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
+}
+.prod-promo-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  margin-left: 4px;
+}
+.prod-price-old {
+  text-decoration: line-through;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 500;
+  margin-right: 4px;
+}

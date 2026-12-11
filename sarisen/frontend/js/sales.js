@@ -6,6 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const PROD_PAGE_SIZE = 12;
   let products = [];
+  let activeCombos = [];
   let salesRows = [];
   let salesSummary = { transactions: 0, total_units: 0, total_revenue: 0 };
   let selectedId = null;
@@ -17,8 +18,13 @@
 
   async function loadProducts() {
     try {
-      const res = await api("/api/products");
-      products = res.products || [];
+      const [prodRes, promoRes] = await Promise.all([
+        api("/api/products"),
+        api("/api/promotions").catch(() => ({ active_combos: [] })),
+      ]);
+      products = prodRes.products || [];
+      activeCombos = promoRes.active_combos || [];
+      renderActiveCombos();
       renderGrid();
       syncSelectedLabel();
     } catch (e) {
@@ -26,15 +32,56 @@
     }
   }
 
+  function renderActiveCombos() {
+    const wrap = $("activeCombosWrap");
+    const grid = $("comboGrid");
+    if (!wrap || !grid) return;
+    if (!activeCombos.length) {
+      wrap.style.display = "none";
+      grid.innerHTML = "";
+      return;
+    }
+    wrap.style.display = "block";
+    const lang = storeLang();
+    grid.innerHTML = activeCombos
+      .map((c) => {
+        const s1 = Number(c.primary_stock || 0);
+        const s2 = Number(c.secondary_stock || 0);
+        const out = s1 < 1 || s2 < 1;
+        const savings = Math.max(0, Number(c.original_price || 0) - Number(c.promo_price || 0));
+        const tapHint = out
+          ? (lang === "ceb" ? "Walay stock ang usa" : lang === "tl" ? "Kulang ang stock" : "Out of stock")
+          : (lang === "ceb" ? "Pindota para ibaligya" : lang === "tl" ? "I-tap para ibenta" : "Tap to sell 1 combo");
+        return `
+        <button type="button" class="combo-card" data-promo-id="${escapeHtml(c.id)}" ${out ? "disabled" : ""}>
+          <div>
+            <div class="combo-card-title">${escapeHtml(c.primary_name || "")} + ${escapeHtml(c.secondary_name || "")}</div>
+            <div class="combo-card-meta">${escapeHtml(c.primary_name || "")}: ${s1} · ${escapeHtml(c.secondary_name || "")}: ${s2} · ${Math.max(1, Number(c.days_remaining || 7))}d left</div>
+          </div>
+          <div class="combo-card-foot">
+            <div>
+              <span class="prod-price-old">${peso(c.original_price)}</span>
+              <span class="combo-card-price">${peso(c.promo_price)}</span>
+            </div>
+            <span class="badge-x ${out ? "bg-critical" : "bg-low"}">${escapeHtml(tapHint)}${!out && savings >= 1 ? ` (-${peso(savings)})` : ""}</span>
+          </div>
+        </button>`;
+      })
+      .join("");
+  }
+
   function syncSelectedLabel() {
     const p = products.find((x) => x.id === selectedId);
     if (!p) {
       selectedId = null;
-      $("selectedName").textContent = "Select a product";
+      $("selectedName").textContent = t("sales_sel_none");
       $("selectedName").style.color = "#667085";
       return;
     }
-    $("selectedName").textContent = `${p.name} (Stock: ${p.stock})`;
+    const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
+    $("selectedName").textContent = hasPromo
+      ? `${p.name} (Stock: ${p.stock} · PROMO ${peso(p.promo_price)}, reg ${peso(p.sell_price)})`
+      : `${p.name} (Stock: ${p.stock})`;
     $("selectedName").style.color = "var(--ink)";
   }
 
@@ -69,22 +116,46 @@
     grid.innerHTML = pageItems
       .map((p) => {
         const exp = getExpirationStatus(p.expiration_date);
+        const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
         const expTag =
           exp.state === "expired"
             ? `<span class="prod-exp-tag is-expired">Expired</span>`
             : exp.state === "soon"
               ? `<span class="prod-exp-tag is-soon">Exp ${escapeHtml(exp.sub)}</span>`
               : "";
+        const priceHtml = hasPromo
+          ? `<span class="prod-price-old">${peso(p.sell_price)}</span>${peso(p.promo_price)}`
+          : peso(p.sell_price);
         return `
-        <button type="button" class="prod-btn ${p.id === selectedId ? "selected" : ""}"
+        <button type="button" class="prod-btn ${p.id === selectedId ? "selected" : ""} ${hasPromo ? "is-promo" : ""}"
                 data-id="${escapeHtml(p.id)}">
-          <div class="prod-name">${escapeHtml(p.name)}</div>
+          <div class="prod-name">${escapeHtml(p.name)}${hasPromo ? `<span class="prod-promo-badge">${escapeHtml(t("promo_badge"))}</span>` : ""}</div>
           <div class="prod-meta">Stock: ${p.stock}${expTag ? " " + expTag : ""}</div>
-          <div class="prod-price">${peso(p.sell_price)}</div>
+          <div class="prod-price">${priceHtml}</div>
         </button>`;
       })
       .join("");
   }
+
+  $("comboGrid")?.addEventListener("click", async (e) => {
+    const card = e.target.closest(".combo-card[data-promo-id]");
+    if (!card || card.disabled) return;
+    card.disabled = true;
+    try {
+      const res = await api("/api/sales/combo", {
+        method: "POST",
+        body: { promo_id: card.dataset.promoId, quantity: 1 },
+      });
+      if (typeof res?.unverified_alerts === "number") {
+        setAlertBadgeCount(res.unverified_alerts);
+      }
+      toast(`Combo sold: ${res.title} (${peso(res.total_amount)})`, "success");
+      await Promise.all([loadProducts(), loadRecent()]);
+    } catch (err) {
+      toast(err.message);
+      card.disabled = false;
+    }
+  });
 
   $("prodGrid").addEventListener("click", (e) => {
     const btn = e.target.closest(".prod-btn[data-id]");
@@ -124,11 +195,17 @@
       const item = products.find((p) => p.id === selectedId);
       if (item) {
         item.stock = typeof res?.new_stock === "number" ? res.new_stock : Math.max(0, item.stock - qty);
+        activeCombos.forEach((c) => {
+          if (c.primary_product_id === item.id) c.primary_stock = item.stock;
+          if (c.secondary_product_id === item.id) c.secondary_stock = item.stock;
+        });
       }
       if (typeof res?.unverified_alerts === "number") {
         setAlertBadgeCount(res.unverified_alerts);
       }
-      if (res?.new_alerts > 0) {
+      if (res?.applied_promo) {
+        toast(`Recorded ${qty} item(s) at PROMO price ${peso(res.applied_promo.promo_price)}!`, "success");
+      } else if (res?.new_alerts > 0) {
         toast(`Recorded ${qty} item(s) — ${res.new_alerts} unusual sales alert(s) flagged.`, "success");
       } else if (res?.oversold) {
         toast(`Recorded ${qty} item(s). Stock exceeded available count and is now 0.`, "success");
@@ -136,6 +213,7 @@
         toast(`Recorded ${qty} item(s).`, "success");
       }
       $("sellQty").value = 1;
+      renderActiveCombos();
       renderGrid();
       syncSelectedLabel();
       await loadRecent();
@@ -312,6 +390,7 @@
   $("histStart").value = phIsoDaysAgo(30);
   $("histEnd").value = phIsoToday();
   window.addEventListener("sarisen:langchange", () => {
+    renderActiveCombos();
     renderGrid();
     syncSelectedLabel();
   });

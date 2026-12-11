@@ -38,6 +38,7 @@
       renderModel(dash.model);
       if ($("dashRecoveryBody")) {
         $("dashRecoveryBody").innerHTML = buildRecoveryHtml(dash.recovery);
+        bindRecoveryActions($("dashRecoveryBody"), () => load(true));
       }
       const alertCount = dash.unverified_alerts || 0;
       $("alertBadge").textContent = `${alertCount} ${alertCount === 1 ? "alert" : "alerts"}`;
