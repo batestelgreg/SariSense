@@ -43,7 +43,7 @@
     <div class="page-head">
       <div>
         <h1 class="page-title">Demand Forecasts</h1>
-        <p class="page-sub">Store-wide seasonal needs and per-product 7 to 30 day demand forecasts.</p>
+        <p class="page-sub">See what your store needs next month and how many items will likely sell per day.</p>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap">
         <div class="seg-group" role="group" aria-label="Forecast horizon">
@@ -119,12 +119,12 @@
               <tr>
                 <th>Product</th>
                 <th>Category</th>
-                <th>Speed</th>
-                <th class="text-end">Stock</th>
-                <th class="text-end">Expected Units</th>
-                <th class="text-end">Est. Revenue</th>
-                <th class="text-end">Suggested Order</th>
-                <th>Why Needed</th>
+                <th>Selling Speed</th>
+                <th class="text-end">On Hand</th>
+                <th class="text-end">Expected Need</th>
+                <th class="text-end">Est. Sales (₱)</th>
+                <th class="text-end">Buy Qty</th>
+                <th>Occasion / Reason</th>
               </tr>
             </thead>
             <tbody id="seasonalBody">
@@ -138,7 +138,7 @@
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
         <div>
           <h2 style="font-size:17px;font-weight:700;margin:0;color:var(--navy)">Per-Product Demand Breakdown</h2>
-          <div class="hint" style="font-size:12.5px">Inspect individual item history, 80% demand range, and restock timing.</div>
+          <div class="hint" style="font-size:12.5px">Pick any item below to see its past sales, expected demand, and when stock may run out.</div>
         </div>
         <div class="prod-picker" id="prodPicker">
           <button type="button" class="input-x prod-picker-btn" id="prodPickerBtn"
@@ -161,22 +161,22 @@
       <!-- KPIs -->
       <div class="kpi-grid">
         <div class="kpi accent">
-          <div class="label">Predicted demand</div>
+          <div class="label">Expected Demand</div>
           <div class="value" id="kpiDemand">0</div>
           <div class="foot" id="kpiDemandFoot">—</div>
         </div>
         <div class="kpi">
-          <div class="label">Current stock</div>
+          <div class="label">Stock On Hand</div>
           <div class="value" id="kpiStock">0</div>
           <div class="foot" id="kpiStockFoot">—</div>
         </div>
         <div class="kpi">
-          <div class="label">Suggested order</div>
+          <div class="label">Suggested Buy Qty</div>
           <div class="value" id="kpiSuggested">0</div>
           <div class="foot" id="kpiSuggestedFoot">—</div>
         </div>
         <div class="kpi">
-          <div class="label">Stock runway</div>
+          <div class="label">Days Before Stockout</div>
           <div class="value" id="kpiRunway">—</div>
           <div class="foot" id="kpiRunwayFoot">—</div>
         </div>
@@ -201,8 +201,8 @@
       <!-- Daily breakdown -->
       <div class="card-x">
         <h2>
-          Daily forecast breakdown
-          <span class="hint" id="tableHint">Expected units and possible demand range (80% confidence)</span>
+          Daily Expected Sales
+          <span class="hint" id="tableHint">Expected pieces per day and normal-to-busy range</span>
         </h2>
         <div class="table-responsive">
           <table class="table-x">
@@ -210,9 +210,9 @@
               <tr>
                 <th>Date</th>
                 <th>Day</th>
-                <th class="text-end">Predicted units</th>
-                <th class="text-end">Confidence range</th>
-                <th class="text-end">Est. revenue</th>
+                <th class="text-end">Expected Qty</th>
+                <th class="text-end">Low–High Range</th>
+                <th class="text-end">Est. Cash Sales</th>
               </tr>
             </thead>
             <tbody id="forecastBody">

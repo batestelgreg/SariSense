@@ -61,22 +61,22 @@
     <!-- KPIs -->
     <div class="kpi-grid">
       <div class="kpi accent">
-        <div class="label">Sales today</div>
+        <div class="label">Sales Today</div>
         <div class="value" id="kpiRevenue">₱0.00</div>
         <div class="foot" id="kpiRevenueFoot">—</div>
       </div>
       <div class="kpi">
-        <div class="label">Items sold today</div>
+        <div class="label">Items Sold Today</div>
         <div class="value" id="kpiUnits">0</div>
         <div class="foot" id="kpiUnitsFoot">—</div>
       </div>
       <div class="kpi">
-        <div class="label">Last 7 days</div>
+        <div class="label">Sales (Last 7 Days)</div>
         <div class="value" id="kpiWeek">₱0</div>
         <div class="foot" id="kpiWeekFoot">—</div>
       </div>
       <div class="kpi">
-        <div class="label">Restock capital</div>
+        <div class="label">Restock Budget Needed</div>
         <div class="value" id="kpiCapital">₱0</div>
         <div class="foot" id="kpiCapitalFoot">—</div>
       </div>
@@ -86,8 +86,8 @@
     <div class="row g-3 mb-3">
       <div class="col-lg-8">
         <div class="card-x h-100 d-flex flex-column">
-          <h2>
-            Sales trend <span class="hint">last 14 days</span>
+          <h2 class="flex-wrap gap-2">
+            Daily Sales Trend <span class="hint">past 14 days</span>
             <span class="badge-x ms-auto" id="trendBadge" style="display:none"></span>
           </h2>
           <div class="chart-fill"><canvas id="trendChart"></canvas></div>
@@ -139,12 +139,12 @@
               <thead>
                 <tr>
                   <th>Product</th>
-                  <th class="text-end">Stock</th>
-                  <th class="text-end">Predicted</th>
-                  <th class="text-end">Runs out</th>
-                  <th class="text-center">Urgency</th>
-                  <th class="text-end">Order</th>
-                  <th class="text-end">Capital</th>
+                  <th class="text-end">On Hand</th>
+                  <th class="text-end">Expected Need</th>
+                  <th class="text-end">Days Left</th>
+                  <th class="text-center">Priority</th>
+                  <th class="text-end">Buy Qty</th>
+                  <th class="text-end">Est. Cost</th>
                 </tr>
               </thead>
               <tbody id="restockBody">
