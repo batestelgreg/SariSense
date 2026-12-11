@@ -117,13 +117,13 @@
     const activeTotal = sum.total_active_products || (sp.by_product || []).length;
     renderKpis([
       {
-        label: "Total Revenue",
+        label: "Total Cash Sales",
         value: peso(sum.total_revenue),
-        foot: `${sum.total_units || 0} units · ${sum.products_sold || 0} / ${activeTotal} items sold`,
+        foot: `${sum.total_units || 0} pcs sold · ${sum.products_sold || 0} of ${activeTotal} items had sales`,
       },
-      { label: "Total Cost (COGS)", value: peso(sum.total_cost), foot: "Based on product cost price" },
-      { label: "Est. Gross Profit", value: peso(sum.total_profit), foot: "Revenue minus cost" },
-      { label: "Profit Margin", value: `${Number(sum.margin_pct || 0).toFixed(1)}%`, foot: periodLabel() },
+      { label: "Item Cost (Capital)", value: peso(sum.total_cost), foot: "Wholesale cost of sold items" },
+      { label: "Est. Take-Home Profit", value: peso(sum.total_profit), foot: "Cash sales minus item cost" },
+      { label: "Profit Margin", value: `${Number(sum.margin_pct || 0).toFixed(1)}%`, foot: `Per ₱100 sold (${periodLabel()})` },
     ]);
 
     const isDeclining = sum.trend_status === "declining";
@@ -175,19 +175,24 @@
         plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
         scales: {
           x: { grid: { display: false }, ticks: { maxTicksLimit: 10, maxRotation: 0 } },
-          y: { beginAtZero: true, grid: { color: "#eef2f8" }, ticks: { callback: (v) => pesoShort(v) } },
+          y: {
+            beginAtZero: true,
+            grid: { color: "#eef2f8" },
+            ticks: { callback: (v) => pesoShort(v) },
+            title: { display: true, text: "Amount (Pesos ₱)", font: { size: 11 } },
+          },
         },
       },
     });
 
     if (isDeclining) {
       setChartNote(
-        `<strong>Red trend (${trendPct.toFixed(1)}% vs prior 14d):</strong> Store revenue dropped compared to the previous two weeks. See the <strong>Decline Recovery &amp; Growth Plan</strong> below for bundle promos and capital reallocation.`,
+        `<strong>Red warning (Sales dropped ${Math.abs(trendPct).toFixed(0)}% vs. prior 2 weeks):</strong> Daily cash sales slowed down. Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
         "is-decline"
       );
     } else {
       setChartNote(
-        `<strong>How to read this graph:</strong> The top line shows total daily cash sales, and the shaded bottom area shows your estimated take-home profit after item cost. Average margin: <strong>${Number(sum.margin_pct || 0).toFixed(1)}%</strong>.`,
+        `<strong>Easy Guide:</strong> Top line = total cash coming in each day; bottom shaded area = your estimated profit after wholesale cost (avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} profit per ₱100</strong>).`,
         sum.trend_status === "growing" ? "is-growth" : ""
       );
     }
@@ -206,10 +211,10 @@
     }
 
     $("repTableTitle").textContent = "All Store Items — Sales, Speed & Profit";
-    $("repTableSub").textContent = `${rows.length} active product(s) (includes 0-sale items)`;
+    $("repTableSub").textContent = `Showing all ${rows.length} active item(s), including 0-sale items`;
     $("repThead").innerHTML =
-      `<tr><th>Product</th><th>Speed (FSN)</th><th class="text-end">Trend</th><th class="text-end">Units</th><th class="text-end">Revenue</th>` +
-      `<th class="text-end">Cost</th><th class="text-end">Est. Profit</th><th class="text-end">Margin</th></tr>`;
+      `<tr><th>Product</th><th>Selling Speed</th><th class="text-end" title="Change in sales: last 2 weeks vs previous 2 weeks">2-Wk Trend</th><th class="text-end">Sold Qty</th><th class="text-end">Total Sales</th>` +
+      `<th class="text-end">Item Cost</th><th class="text-end">Est. Profit</th><th class="text-end">Profit %</th></tr>`;
 
     $("repTbody").innerHTML = rows.length
       ? rows
@@ -281,12 +286,18 @@
         plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } } },
         scales: {
           x: { stacked: true, grid: { display: false } },
-          y: { stacked: true, beginAtZero: true, grid: { color: "#eef2f8" }, ticks: { callback: (v) => pesoShort(v) } },
+          y: {
+            stacked: true,
+            beginAtZero: true,
+            grid: { color: "#eef2f8" },
+            ticks: { callback: (v) => pesoShort(v) },
+            title: { display: true, text: "Stock Value (Pesos ₱)", font: { size: 11 } },
+          },
         },
       },
     });
     setChartNote(
-      `<strong>How to read this graph:</strong> Navy height is how much capital you spent buying each category; teal on top is your potential profit once all current stock is sold.`
+      `<strong>Easy Guide:</strong> Dark blue height shows how much capital you spent per category; teal on top shows extra profit once everything is sold.`
     );
 
     $("repTableTitle").textContent = "Inventory Valuation & Expiration Breakdown";
@@ -365,15 +376,20 @@
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { beginAtZero: true, grid: { color: "#eef2f8" }, ticks: { callback: (v) => pesoShort(v) } },
+          x: {
+            beginAtZero: true,
+            grid: { color: "#eef2f8" },
+            ticks: { callback: (v) => pesoShort(v) },
+            title: { display: true, text: "Estimated Cost Lost (₱)", font: { size: 11 } },
+          },
           y: { grid: { display: false } },
         },
       },
     });
     setChartNote(
       hasReasonData
-        ? `<strong>Shrinkage alert (red bars):</strong> Shows peso cost lost from damaged, expired, or missing items in this period.`
-        : `<strong>Clean inventory:</strong> No damaged, expired, or shrinkage losses recorded in this date range.`,
+        ? `<strong>Red bars (Shrinkage Losses):</strong> Shows how much peso cost was lost to expired, damaged, or missing items.`
+        : `<strong>Good job:</strong> No expired, damaged, or missing stock losses recorded in this date range.`,
       hasReasonData ? "is-decline" : "is-growth"
     );
 
@@ -454,13 +470,18 @@
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { beginAtZero: true, grid: { color: "#eef2f8" }, ticks: { callback: (v) => pesoShort(v) } },
+          x: {
+            beginAtZero: true,
+            grid: { color: "#eef2f8" },
+            ticks: { callback: (v) => pesoShort(v) },
+            title: { display: true, text: "Cash Needed to Restock (₱)", font: { size: 11 } },
+          },
           y: { grid: { display: false } },
         },
       },
     });
     setChartNote(
-      `<strong>Bar color guide:</strong> Red bars need urgent restocking first so you don't lose sales on fast-moving items; orange bars should be ordered next.`
+      `<strong>Easy Guide:</strong> Red bars need restocking right away so you don't lose sales; orange bars should be ordered next.`
     );
 
     $("repTableTitle").textContent = "Smart Restock & Capital Budget";

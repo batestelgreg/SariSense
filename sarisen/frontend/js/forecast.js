@@ -291,7 +291,7 @@
         labels,
         datasets: [
           {
-            label: "Possible High Demand (80%)",
+            label: "Possible Busy-Day High",
             data: upperData,
             borderColor: bandBorder,
             backgroundColor: bandBg,
@@ -313,7 +313,7 @@
             fill: false,
           },
           {
-            label: "Actual Store Sales (Past 30d)",
+            label: "Past Store Sales (30d)",
             data: actualData,
             borderColor: "#1F3864",
             backgroundColor: "rgba(31,56,100,.08)",
@@ -353,7 +353,7 @@
             callbacks: {
               label: (c) => {
                 if (c.parsed.y === null) return null;
-                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} units`;
+                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} items`;
               },
             },
           },
@@ -367,7 +367,7 @@
             beginAtZero: true,
             grid: { color: "#eef1f7" },
             ticks: { font: { size: 11 } },
-            title: { display: true, text: "Total Store Units / day", font: { size: 11 } },
+            title: { display: true, text: "Total Items Sold / Day", font: { size: 11 } },
           },
         },
       },
@@ -380,12 +380,12 @@
       noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trend.status === "growing" ? "is-growth" : ""}`;
       if (isDeclining) {
         noteEl.innerHTML =
-          `<strong>Red forecast line (${pct.toFixed(1)}% vs prior 14 days):</strong> Store demand recently slowed down. ` +
-          `Focus on fast-selling essentials and bundle slow items for <strong>${escapeHtml(occ.occasion_name || "next month")}</strong>.`;
+          `<strong>Red forecast line (Sales dropped ${Math.abs(pct).toFixed(0)}% vs. last week):</strong> Store demand slowed down recently. ` +
+          `Focus budget on fast-selling items and use combo promos as you prepare for <strong>${escapeHtml(occ.occasion_name || "next month")}</strong>.`;
       } else {
         noteEl.innerHTML =
-          `<strong>Chart guide:</strong> Dark blue = actual daily store units over the past 30 days; ` +
-          `teal line = expected demand for the next ${horizon} days; shaded band = busy-day upside.`;
+          `<strong>Easy Guide:</strong> Navy line = what your store actually sold in the last 30 days; ` +
+          `teal line = expected daily sales for the next ${horizon} days; shaded area = possible busy days.`;
       }
     }
   }
@@ -452,9 +452,11 @@
     if (trEl) trEl.innerHTML = trendBadgeHtml(product.trend_pct);
 
     if (model?.loaded) {
-      $("modelInfo").textContent = `${model.model} · MAPE ${model.mape}%`;
+      const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
+      $("modelInfo").textContent = `Est. ~${acc}% accuracy`;
+      $("modelInfo").title = `${model.model} · MAPE ${model.mape}%`;
     } else {
-      $("modelInfo").textContent = "Baseline forecast mode";
+      $("modelInfo").textContent = "Simple average mode";
     }
 
     // KPIs
@@ -550,7 +552,7 @@
         labels,
         datasets: [
           {
-            label: "Possible High Demand (80%)",
+            label: "Possible Busy-Day High",
             data: upperData,
             borderColor: bandBorder,
             backgroundColor: bandBg,
@@ -572,7 +574,7 @@
             fill: false,
           },
           {
-            label: "Actual Sales (Past 30d)",
+            label: "Past Sales (30d)",
             data: actualData,
             borderColor: "#1F3864",
             backgroundColor: "rgba(31,56,100,.08)",
@@ -615,8 +617,8 @@
             callbacks: {
               label: (c) => {
                 if (c.parsed.y === null) return null;
-                const tag = c.datasetIndex === 2 && c.dataIndex === anomalyIdx ? " (Flagged anomaly)" : "";
-                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} units${tag}`;
+                const tag = c.datasetIndex === 2 && c.dataIndex === anomalyIdx ? " (Unusual day)" : "";
+                return `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} pcs${tag}`;
               },
             },
           },
@@ -630,7 +632,7 @@
             beginAtZero: true,
             grid: { color: "#eef1f7" },
             ticks: { font: { size: 11 } },
-            title: { display: true, text: "Units / day", font: { size: 11 } },
+            title: { display: true, text: "Items Sold / Day", font: { size: 11 } },
           },
         },
       },
@@ -652,14 +654,14 @@
       noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trendPct >= 5 ? "is-growth" : ""}`;
       if (isDeclining) {
         noteEl.innerHTML =
-          `<strong>Decline alert (${trendPct.toFixed(1)}% vs prior 14d):</strong> ` +
-          `${escapeHtml(product.name || "This item")} is slowing down (shown in red). ` +
-          `Hold off large reorders, check expiry, or pair it in a bundle on the Dashboard/Reports.`;
+          `<strong>Red warning (Sales dropped ${Math.abs(trendPct).toFixed(0)}% vs. prior 2 weeks):</strong> ` +
+          `${escapeHtml(product.name || "This item")} is selling slower than before. ` +
+          `Wait before ordering more, check its expiry date, or pair it with a best-seller on the Dashboard.`;
       } else {
         noteEl.innerHTML =
-          `<strong>How to read this chart:</strong> Dark blue shows actual units sold; ` +
-          `teal predicts daily demand (${Number(restock.avg_daily || 0).toFixed(1)} units/day); ` +
-          `shaded area is the possible high-demand range.`;
+          `<strong>Easy Guide:</strong> Navy line = actual pieces sold per day; ` +
+          `teal line = expected daily sales (~${Number(restock.avg_daily || 0).toFixed(1)} pcs/day); ` +
+          `shaded area = possible busy days.`;
       }
     }
   }

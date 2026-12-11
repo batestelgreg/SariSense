@@ -107,10 +107,10 @@
       badge.style.display = "inline-block";
       badge.className = `badge-x ms-auto ${isDecline ? "bg-critical" : isGrowth ? "bg-low" : "bg-info-x"}`;
       badge.textContent = isDecline
-        ? `Declining (${pct.toFixed(0)}% vs prior 7d)`
+        ? `Sales Dropped ${Math.abs(pct).toFixed(0)}% vs. Last Week`
         : isGrowth
-          ? `Growing (+${pct.toFixed(0)}% vs prior 7d)`
-          : `Stable (${pct >= 0 ? "+" : ""}${pct.toFixed(0)}% vs prior 7d)`;
+          ? `Sales Up +${pct.toFixed(0)}% vs. Last Week`
+          : `Steady Sales vs. Last Week`;
     }
 
     const noteEl = $("trendNote");
@@ -118,10 +118,10 @@
       noteEl.style.display = "flex";
       noteEl.className = `chart-note-strip${isDecline ? " is-decline" : isGrowth ? " is-growth" : ""}`;
       noteEl.innerHTML = isDecline
-        ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Sales dropped ${Math.abs(pct).toFixed(0)}% compared to last week (Red).</strong> Check the <em>Store Growth &amp; Recovery Plan</em> below for Fast+Slow bundles and safe promo discounts.</span>`
+        ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Red warning: Sales dropped ${Math.abs(pct).toFixed(0)}% compared to the week before.</strong> Solid line = items sold; dashed line = cash sales (₱). Check the <em>Recovery Plan</em> below for combo promo ideas.</span>`
         : isGrowth
-          ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Sales grew +${pct.toFixed(0)}% vs. last week.</strong> Teal bars/line show daily items sold; dashed navy shows peso revenue. Keep fast-moving items stocked!</span>`
-          : `<i class="bi bi-info-circle"></i><span><strong>Simple Guide:</strong> Teal shows how many items sold each day; dashed navy shows total pesos (₱). Watch red dips to trigger bundles early.</span>`;
+          ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Good news: Sales went up +${pct.toFixed(0)}% vs. last week!</strong> Solid teal line = items sold each day; dashed navy line = cash sales (₱).</span>`
+          : `<i class="bi bi-info-circle"></i><span><strong>Easy Guide:</strong> Solid line shows how many items sold each day; dashed line shows total cash sales (₱). If the line turns red, check the Recovery Plan below.</span>`;
     }
 
     if (trendChart) trendChart.destroy();
@@ -144,7 +144,7 @@
             yAxisID: "y",
           },
           {
-            label: "Total Sales (₱)",
+            label: "Cash Sales (₱)",
             data: revenue,
             borderColor: "#1F3864",
             backgroundColor: "transparent",
@@ -167,19 +167,25 @@
             callbacks: {
               label: (c) =>
                 c.datasetIndex === 1
-                  ? `Revenue: ${peso(c.parsed.y)}`
-                  : `Units: ${c.parsed.y}`,
+                  ? `Cash Sales: ${peso(c.parsed.y)}`
+                  : `Items Sold: ${c.parsed.y} pcs`,
             },
           },
         },
         scales: {
           x: { grid: { display: false }, ticks: { font: { size: 11 } } },
-          y: { beginAtZero: true, grid: { color: "#eef1f7" }, ticks: { font: { size: 11 } } },
+          y: {
+            beginAtZero: true,
+            grid: { color: "#eef1f7" },
+            ticks: { font: { size: 11 } },
+            title: { display: true, text: "Items Sold (pcs)", font: { size: 11 } },
+          },
           y1: {
             position: "right",
             beginAtZero: true,
             grid: { display: false },
             ticks: { font: { size: 11 }, callback: (v) => "₱" + v },
+            title: { display: true, text: "Cash Sales (₱)", font: { size: 11 } },
           },
         },
       },
@@ -285,11 +291,12 @@
     const el = $("modelInfo");
     if (!el) return;
     if (!model?.loaded) {
-      el.textContent = "Model: baseline forecast mode";
+      el.textContent = "Simple average estimate";
       return;
     }
-    const trainedLabel = model.trained_at ? prettyDateFull(model.trained_at.slice(0, 10)) : "—";
-    el.textContent = `Model: ${model.model} · MAPE ${model.mape}% · trained ${trainedLabel}`;
+    const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
+    el.textContent = `Est. ~${acc}% accuracy`;
+    el.title = `Trained model: ${model.model} (MAPE ${model.mape}%)`;
   }
 
   /* Handle quick AI assistant chat interactions. */

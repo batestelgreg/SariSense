@@ -205,34 +205,53 @@ function fsnBadgeHtml(fsn, label) {
     slow: "Slow-Moving",
     non_moving: "Non-Moving",
   }[key] || "Non-Moving");
-  return `<span class="badge-x bg-fsn-${escapeHtml(key)}">${escapeHtml(text)}</span>`;
+  const tip = {
+    fast: "Sells quickly — high customer demand over the last 30 days.",
+    normal: "Steady everyday seller — moderate turnover.",
+    slow: "Sells slowly — stock tends to sit on the shelf for over 30 days.",
+    non_moving: "No units sold in the last 30 days — money is sitting in this stock.",
+  }[key] || "Sales speed classification based on 30-day sales.";
+  return `<span class="badge-x bg-fsn-${escapeHtml(key)}" title="${escapeHtml(tip)}">${escapeHtml(text)}</span>`;
 }
 
 function trendBadgeHtml(pct) {
   const val = Number(pct || 0);
-  if (val <= -10) return `<span class="trend-down">&#9660; ${val.toFixed(0)}%</span>`;
-  if (val >= 5) return `<span class="trend-up">&#9650; +${val.toFixed(0)}%</span>`;
-  if (val > 0) return `<span class="trend-flat">+${val.toFixed(0)}%</span>`;
-  return `<span class="trend-flat">${val.toFixed(0)}%</span>`;
+  const abs = Math.abs(val).toFixed(0);
+  if (val <= -10) {
+    return `<span class="trend-down" title="Sales dropped ${abs}% in the last 2 weeks compared to the previous 2 weeks">&#9660; Down ${abs}%</span>`;
+  }
+  if (val >= 5) {
+    return `<span class="trend-up" title="Sales went up ${abs}% in the last 2 weeks compared to the previous 2 weeks">&#9650; Up ${abs}%</span>`;
+  }
+  return `<span class="trend-flat" title="Sales stayed almost the same over the last 2 weeks">Steady</span>`;
 }
 
 function buildFsnLegendHtml(fsn) {
   if (!fsn) return "";
   const counts = fsn.counts || {};
-  const med = Number(fsn.store_median_daily || 0).toFixed(2);
+  const med = Number(fsn.store_median_daily || 0).toFixed(1);
+  const friendlyDesc = {
+    fast: "Sells fast or sells out in 10 days or less — keep these well stocked.",
+    normal: "Steady daily demand — reorder normally when stock gets low.",
+    slow: "Sells slowly (takes over 30 days to clear) — avoid over-ordering and try combos.",
+    non_moving: "Zero sales in the past 30 days — consider discounting or bundling with best-sellers.",
+  };
   const params = fsn.parameters || [];
   const rows = params
-    .map((p) => `<div style="margin-bottom:3px">${fsnBadgeHtml(p.key, p.tier)} <strong>${escapeHtml(p.rule)}</strong> — ${escapeHtml(p.meaning)}</div>`)
+    .map((p) =>
+      `<div style="margin-bottom:4px">${fsnBadgeHtml(p.key, p.tier)} <span>${escapeHtml(friendlyDesc[p.key] || p.meaning)}</span> ` +
+      `<span style="color:var(--muted);font-size:11.5px">(${escapeHtml(p.rule)})</span></div>`
+    )
     .join("");
   return (
     `<div class="fsn-legend-box">` +
-      `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">` +
-        `<strong>FSN Speed Summary (30d Sell-Through &amp; Days on Hand · Store median: ${med}/day)</strong>` +
+      `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">` +
+        `<strong>How Fast Your Items Sell (Last 30 Days · Store average: ~${med} sold/day)</strong>` +
         `<div class="d-flex gap-1 flex-wrap">` +
           `<span class="badge-x bg-fsn-fast">Fast: ${counts.fast || 0}</span>` +
           `<span class="badge-x bg-fsn-normal">Normal: ${counts.normal || 0}</span>` +
           `<span class="badge-x bg-fsn-slow">Slow: ${counts.slow || 0}</span>` +
-          `<span class="badge-x bg-fsn-non_moving">Non-Moving: ${counts.non_moving || 0}</span>` +
+          `<span class="badge-x bg-fsn-non_moving">No Sales: ${counts.non_moving || 0}</span>` +
         `</div>` +
       `</div>` +
       rows +
@@ -248,50 +267,51 @@ function buildRecoveryHtml(recovery) {
   const promos = recovery.clearance_promos || [];
   const declining = recovery.declining_items || [];
   const tied = Number(recovery.tied_up_capital || 0);
+  const pctAbs = Math.abs(Number(trend.rev_change_pct || 0)).toFixed(0);
 
   const statusHtml = isDecline
-    ? `<span class="badge-x bg-critical">Sales Decline Detected (${Number(trend.rev_change_pct || 0).toFixed(1)}% vs prior 7d)</span>`
+    ? `<span class="badge-x bg-critical">Sales Dropped ${pctAbs}% vs. Last Week</span>`
     : trend.status === "growing"
-      ? `<span class="badge-x bg-low">Growing (+${Number(trend.rev_change_pct || 0).toFixed(1)}% vs prior 7d)</span>`
-      : `<span class="badge-x bg-info-x">Stable (${Number(trend.rev_change_pct || 0).toFixed(1)}% vs prior 7d)</span>`;
+      ? `<span class="badge-x bg-low">Sales Up ${pctAbs}% vs. Last Week</span>`
+      : `<span class="badge-x bg-info-x">Steady Weekly Sales</span>`;
 
   const bundleList = bundles.length
     ? bundles.map((b) =>
         `<li>Pair <strong>${escapeHtml(b.slow_product)}</strong> + <strong>${escapeHtml(b.anchor_product)}</strong> ` +
-        `&rarr; Bundle <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(save ${peso(b.savings)}, profit ${peso(b.bundle_profit)})</span></li>`
+        `&rarr; Sell combo for <strong>${peso(b.bundle_price)}</strong> <span style="color:var(--muted)">(customer saves ${peso(b.savings)}, you earn ${peso(b.bundle_profit)})</span></li>`
       ).join("")
-    : `<li>No slow + fast pairings needed right now — all items are moving well.</li>`;
+    : `<li>No combo bundles needed right now — your products are selling steadily.</li>`;
 
   const promoList = promos.length
     ? promos.map((pr) =>
-        `<li><strong>${escapeHtml(pr.name)}</strong> (${escapeHtml(pr.reason)}): ${peso(pr.current_price)} &rarr; ` +
-        `<strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(-${pr.discount_pct}%, still +${peso(pr.profit_per_unit)}/unit)</span></li>`
+        `<li><strong>${escapeHtml(pr.name)}</strong>: Lower price ${peso(pr.current_price)} &rarr; ` +
+        `<strong>${peso(pr.promo_price)}</strong> <span style="color:#15803d">(${pr.discount_pct}% off, still +${peso(pr.profit_per_unit)} profit/pc)</span></li>`
       ).join("")
-    : `<li>No overstocked slow items need markdown discounts right now.</li>`;
+    : `<li>No discount promos needed right now.</li>`;
 
   const declineList = declining.length
     ? declining.slice(0, 4).map((d) =>
-        `<li><strong>${escapeHtml(d.name)}</strong>: ${trendBadgeHtml(d.trend_pct)} (${d.recent_14d} vs ${d.prior_14d} units)</li>`
+        `<li><strong>${escapeHtml(d.name)}</strong>: ${trendBadgeHtml(d.trend_pct)} (${d.recent_14d} sold vs ${d.prior_14d} before)</li>`
       ).join("")
-    : `<li>No products with a significant recent drop (&le; -10%).</li>`;
+    : `<li>No items had a major drop in the last 2 weeks.</li>`;
 
   return (
     `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">` +
-      `<div style="font-size:13px;color:#334155">Automated action plan to recover from slow or declining sales — <strong>${peso(tied)}</strong> tied up in slow/non-moving stocks.</div>` +
+      `<div style="font-size:13px;color:#334155">Practical tips to recover slow sales — <strong>${peso(tied)}</strong> in cash is currently tied up in slow or unsold stocks.</div>` +
       statusHtml +
     `</div>` +
     `<div class="recovery-grid">` +
       `<div class="recovery-box${isDecline || declining.length ? " is-alert" : ""}">` +
-        `<h3><i class="bi bi-graph-down-arrow"></i> Items in Decline / Slow Capital</h3>` +
+        `<h3><i class="bi bi-graph-down-arrow"></i> Items Slowing Down</h3>` +
         `<ul class="recovery-list">${declineList}</ul>` +
-        `<div style="font-size:12px;color:#475569;margin-top:6px">Action: Pause restocking slow items and shift budget to fast sellers.</div>` +
+        `<div style="font-size:12px;color:#475569;margin-top:6px">Tip: Pause buying more of these first, and use your cash on fast-selling items.</div>` +
       `</div>` +
       `<div class="recovery-box">` +
-        `<h3><i class="bi bi-box2-heart" style="color:var(--accent)"></i> Suggested Fast + Slow Bundles</h3>` +
+        `<h3><i class="bi bi-box2-heart" style="color:var(--accent)"></i> Suggested Combo Promos (Fast + Slow)</h3>` +
         `<ul class="recovery-list">${bundleList}</ul>` +
       `</div>` +
       `<div class="recovery-box">` +
-        `<h3><i class="bi bi-tag" style="color:#0369a1"></i> Safe Clearance Promos (Above Cost)</h3>` +
+        `<h3><i class="bi bi-tag" style="color:#0369a1"></i> Safe Discount Ideas (Still Profitable)</h3>` +
         `<ul class="recovery-list">${promoList}</ul>` +
       `</div>` +
     `</div>`

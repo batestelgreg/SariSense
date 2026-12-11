@@ -248,6 +248,7 @@
     });
     const isLogs = view === "logs";
     $("productsPane").style.display = isLogs ? "none" : "block";
+    if ($("prodGuideStrip")) $("prodGuideStrip").style.display = isLogs ? "none" : "block";
     $("logsPane").style.display = isLogs ? "block" : "none";
     $("prodControls").style.setProperty("display", isLogs ? "none" : "flex", "important");
     $("logControls").style.setProperty("display", isLogs ? "flex" : "none", "important");
@@ -684,7 +685,8 @@
           { label: "Cost", align: "end" },
           { label: "Sell Price", align: "end" },
           { label: "Stock", align: "end" },
-          { label: "Lead Time", align: "end" },
+          { label: "Sales Speed" },
+          { label: "30d Sold", align: "end" },
           { label: "Expiration" },
           { label: "Status", align: "center" },
         ],
@@ -694,7 +696,8 @@
           peso(p.cost_price),
           peso(p.sell_price),
           p.stock,
-          `${p.lead_time_days} d`,
+          p.fsn_label || "Non-Moving",
+          Number(p.units_30d || 0),
           expLabel(p),
           statusLabel(p),
         ]),
@@ -704,7 +707,8 @@
 
     const headers = [
       "Product", "Category", "Cost Price (PHP)", "Selling Price (PHP)",
-      "Stock", "Lead Time (days)", "Expiration Date", "Expiration Status", "Status",
+      "Stock", "Sales Speed", "30d Units Sold", "2-Wk Trend (%)",
+      "Lead Time (days)", "Expiration Date", "Expiration Status", "Status",
     ];
     const rows = list.map((p) => {
       const exp = getExpirationStatus(p.expiration_date);
@@ -714,6 +718,9 @@
         Number(p.cost_price || 0).toFixed(2),
         Number(p.sell_price || 0).toFixed(2),
         p.stock,
+        p.fsn_label || "Non-Moving",
+        Number(p.units_30d || 0),
+        Number(p.trend_pct || 0).toFixed(1),
         p.lead_time_days,
         exp.state === "none" ? "" : csvDateText(p.expiration_date),
         exp.state === "none" ? "" : exp.label,
