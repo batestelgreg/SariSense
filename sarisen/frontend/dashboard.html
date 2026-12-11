@@ -86,8 +86,12 @@
     <div class="row g-3 mb-3">
       <div class="col-lg-8">
         <div class="card-x h-100 d-flex flex-column">
-          <h2>Sales trend <span class="hint">last 14 days</span></h2>
+          <h2>
+            Sales trend <span class="hint">last 14 days</span>
+            <span class="badge-x ms-auto" id="trendBadge" style="display:none"></span>
+          </h2>
           <div class="chart-fill"><canvas id="trendChart"></canvas></div>
+          <div id="trendNote" class="chart-note-strip" style="display:none"></div>
         </div>
       </div>
 
@@ -102,9 +106,9 @@
           </div>
           <div class="d-flex gap-2 flex-wrap mt-2">
             <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsa akong paliton para sa sunod semana?">Unsa akong paliton?</button>
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Ano ang pinakamabenta ko?">Pinakamabenta</button>
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="May unusual sales ba?">Unusual sales?</button>
-            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Which items are critical right now?">Critical items</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsay ipares sa slow-moving &amp; pag-recover after decline?">Bundles &amp; Recovery</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsa ang pinaka lami nga flavor sa Piattos?">Best flavor</button>
+            <button type="button" class="btn-x btn-ghost-x btn-sm-x" data-quick="Unsay need nga products para sunod buwan o Pasko?">Next month / Pasko</button>
           </div>
           <form id="chatForm" class="d-flex gap-2 mt-2">
             <input id="chatInput" class="input-x" placeholder="Type your question…" maxlength="500" autocomplete="off" />
@@ -115,7 +119,7 @@
     </div>
 
     <!-- Restock + top products -->
-    <div class="row g-3">
+    <div class="row g-3 mb-3">
       <div class="col-lg-8">
         <div class="card-x">
           <h2 class="d-flex align-items-center gap-2 flex-wrap">
@@ -192,6 +196,17 @@
             <div class="empty" style="padding:18px 8px">Loading…</div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Growth & Recovery Plan (Decline + Slow-Moving Bundling) -->
+    <div class="card-x mt-3">
+      <h2>
+        <i class="bi bi-arrow-up-right-circle" style="color:var(--accent)"></i> Store Growth &amp; Recovery Plan
+        <a href="forecast.html" class="hint ms-auto" style="color:var(--accent);font-weight:600">See seasonal &amp; product forecasts &rarr;</a>
+      </h2>
+      <div id="dashRecoveryBody">
+        <div class="empty" style="padding:18px 8px">Analyzing store trends…</div>
       </div>
     </div>
   </main>

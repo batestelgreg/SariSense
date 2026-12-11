@@ -1,0 +1,77 @@
+intent,language,text
+restock_priority,ceb,unsa akong paliton para sa sunod semana
+restock_priority,ceb,unsay angay i restock karon
+restock_priority,ceb,pila akong puhunan para restock
+restock_priority,ceb,unsa nga items ang hapit na mahurot
+restock_priority,ceb,mga critical ug low stock nga produkto
+restock_priority,tl,ano ang dapat kong bilhin para sa susunod na linggo
+restock_priority,tl,magkano ang puhunan na kailangan sa restock
+restock_priority,tl,alin ang paubos na ang stock at critical
+restock_priority,en,what should i restock next week
+restock_priority,en,which items are critical and how much capital do i need
+restock_priority,en,show restock list and order quantities
+top_sellers,ceb,unsa ang pinakahalinon karon
+top_sellers,ceb,unsay kusog mahalin sa tindahan
+top_sellers,ceb,mga fast moving products
+top_sellers,tl,ano ang pinakamabenta ko sa nakaraang 30 araw
+top_sellers,tl,ano ang malakas mabenta at mabilis maubos
+top_sellers,en,what are my top sellers and fast moving items
+top_sellers,en,show best selling products
+slow_moving,ceb,unsa ang mga hinay mahalin nga produkto
+slow_moving,ceb,unsay slow moving ug non moving items
+slow_moving,ceb,naay mga produkto nga walay halin o dead stock
+slow_moving,tl,ano ang mga mabagal mabenta o slow moving products
+slow_moving,tl,alin ang walang benta at natutulog ang stock
+slow_moving,en,which items are slow moving or not selling
+slow_moving,en,show slow moving and dead stock products
+fast_vs_slow_params,ceb,unsa ang parameters para fast moving ug slow moving
+fast_vs_slow_params,ceb,giunsa pag determine kung fast or slow moving ang product
+fast_vs_slow_params,tl,ano ang basehan o parameters ng fast at slow moving
+fast_vs_slow_params,tl,paano malalaman kung mabilis o mabagal ang produkto
+fast_vs_slow_params,en,what are the parameters for fast moving vs slow moving classification
+fast_vs_slow_params,en,how do you calculate sell through rate and days of inventory
+flavor_preference,ceb,unsa ang pinaka lami nga flavor sa piattos
+flavor_preference,ceb,asa nga flavor ang mas gusto sa customers ug mas halinon
+flavor_preference,ceb,compare flavors variants sa chips o kape
+flavor_preference,tl,alin ang pinakamasarap at pinakamabenta na flavor ng piattos
+flavor_preference,tl,anong flavor ang mas gusto ng mga suki
+flavor_preference,en,which flavor of piattos is best tasting and most popular
+flavor_preference,en,compare flavors or variants in my store
+bundle_recovery,ceb,unsaon pag grow balik after decline o pag ubos sa halin
+bundle_recovery,ceb,unsay ipares o i bundle para sa slow moving products
+bundle_recovery,ceb,unsaon pagtabang sa tindahan nga mosaka balik ang benta
+bundle_recovery,tl,paano makabawi at tumaas ulit ang benta pagkatapos bumaba
+bundle_recovery,tl,ano ang magandang ipares o i-bundle sa slow moving products
+bundle_recovery,tl,paano mapapabilis maubos ang mabagal na paninda
+bundle_recovery,en,how can the store recover and grow after a sales decline
+bundle_recovery,en,what products should i pair or bundle with slow moving items
+bundle_recovery,en,suggest combo bundles and recovery actions
+seasonal_forecast,ceb,unsay need nga products para sunod buwan o pasko o halloween
+seasonal_forecast,ceb,unsay prediksyon para next month ug okasyon
+seasonal_forecast,ceb,unsay andamon para undas summer o pasukan
+seasonal_forecast,tl,ano ang kailangan bilhin para sa susunod na buwan pasko o halloween
+seasonal_forecast,tl,anong mga produkto ang malakas sa darating na okasyon
+seasonal_forecast,en,what products are needed next month for christmas halloween or upcoming occasion
+seasonal_forecast,en,predict next month seasonal demand and product list
+sales_summary,ceb,pila ang halin karon ug kita karong buwana
+sales_summary,ceb,pila ang revenue cost cogs gross profit ug margin
+sales_summary,tl,magkano ang benta ngayon kita at profit margin
+sales_summary,tl,kumusta ang takbo ng kita at benta sa tindahan
+sales_summary,en,how are my sales revenue gross profit and margin today
+sales_summary,en,show store financial summary and cogs
+expiration_discount,ceb,unsa nga produkto ang hapit na ma expire o expired na
+expiration_discount,ceb,discounted na ba ang product o unsay presyo gi usab
+expiration_discount,tl,alin ang malapit na mag expire o naka discount na
+expiration_discount,en,which products are almost expired or discounted
+expiration_discount,en,check expiration alerts and recent price changes
+anomalies,ceb,naay unusual sales o alerts sa tindahan
+anomalies,ceb,ngano naay ni drop o ni spike nga halin
+anomalies,tl,may unusual sales o anomaly alerts ba sa store ko
+anomalies,en,are there any unusual sales drops or spikes flagged
+stock_losses,ceb,pila ang stock out losses damaged o expired
+stock_losses,ceb,unsay pinaka ulahi nga inventory history logs
+stock_losses,tl,magkano ang lugi sa stock out expired o nasira
+stock_losses,en,show inventory logs and stock out shrinkage losses
+help_capabilities,ceb,unsa akong pwede ipangutana diri unsay matabang nimo
+help_capabilities,tl,ano ang pwede kong itanong at paano ka makakatulong
+help_capabilities,en,help what questions can you answer about my store

@@ -102,12 +102,17 @@
 
     <!-- Chart -->
     <div class="card-x mb-3">
-      <h2>
+      <h2 class="flex-wrap gap-2">
         <span id="repChartTitle">Report Overview</span>
+        <span id="repChartBadge"></span>
         <span class="hint ms-auto" id="repChartSub"></span>
       </h2>
       <div style="height:280px"><canvas id="repChart"></canvas></div>
+      <div id="repChartNote" class="chart-note-strip" style="display:none"></div>
     </div>
+
+    <!-- FSN Research Parameters Legend (shown on Sales & Profit) -->
+    <div id="repFsnLegend" class="mb-3" style="display:none"></div>
 
     <!-- Table -->
     <div class="card-x">
@@ -119,10 +124,19 @@
         <table class="table-x">
           <thead id="repThead"></thead>
           <tbody id="repTbody">
-            <tr><td colspan="6"><div class="empty">Loading report…</div></td></tr>
+            <tr><td colspan="8"><div class="empty">Loading report…</div></td></tr>
           </tbody>
         </table>
       </div>
+    </div>
+
+    <!-- Recovery & Growth Plan (shown on Sales & Profit) -->
+    <div id="repRecoveryCard" class="card-x mt-3" style="display:none">
+      <h2>
+        <span>Decline Recovery &amp; Growth Plan</span>
+        <span class="hint ms-auto">Combo bundles, margin-safe clearance &amp; capital reallocation</span>
+      </h2>
+      <div id="repRecoveryBody"></div>
     </div>
   </main>
 </div>

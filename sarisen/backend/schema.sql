@@ -134,7 +134,7 @@ create table if not exists chat_messages (
     store_id   uuid        not null references stores(id) on delete cascade,
     role       text        not null check (role in ('user', 'assistant')),
     content    text        not null,
-    source     text        not null default 'gemini'
+    source     text        not null default 'rules'
                            check (source in ('gemini', 'fallback', 'rules')),
     created_at timestamptz not null default now()
 );

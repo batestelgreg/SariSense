@@ -1,12 +1,12 @@
 """
 SariSense ML engine.
-Two models live here:
+Two non-generative machine-learning models live here:
 1. Demand forecasting using GradientBoostingRegressor (scikit-learn).
 2. Anomaly detection using IsolationForest (scikit-learn).
 
-The forecasting model is trained once (see ml/train.py) and saved to
-forecast_model.pkl. The API loads it at startup and only scores it,
-which keeps Render's free 512 MB instance fast and stable.
+The forecasting model is trained offline from ml/data/sarisari_sales_dataset.csv
+and saved to ml/forecast_model.pkl. The API loads it once at startup and scores
+live store records, keeping Render's 512 MB instance fast and stable.
 """
 import os
 from datetime import date, datetime, timedelta, timezone
@@ -31,8 +31,9 @@ def today_ph() -> date:
     """Return today's calendar date in Philippine Time (UTC+8)."""
     return datetime.now(PH_TZ).date()
 
+
 FEATURES = [
-    "dow", "dom", "is_weekend", "is_payday",
+    "dow", "dom", "month", "is_weekend", "is_payday",
     "lag_7", "lag_14", "roll_7", "roll_28", "prod_avg",
 ]
 
@@ -40,7 +41,6 @@ _bundle = None
 _bundle_loaded = False
 
 
-# Load and cache the trained model once per process.
 def load_bundle():
     global _bundle, _bundle_loaded
     if not _bundle_loaded:
@@ -66,10 +66,11 @@ def model_info():
         "mape": bundle.get("mape"),
         "mae": bundle.get("mae"),
         "products_in_training": bundle.get("n_products"),
+        "training_rows": bundle.get("training_rows"),
+        "dataset": bundle.get("dataset"),
     }
 
 
-# Build daily time-series features for training and prediction.
 def build_series(rows, days=120, end=None):
     """
     Turn DB rows [{sold_at, quantity}] into a dense daily pandas Series.
@@ -105,7 +106,8 @@ def _feature_row(series: pd.Series, day: pd.Timestamp):
     return [
         day.dayofweek,
         day.day,
-        int(day.dayofweek >= 5),      # weekend
+        day.month,
+        int(day.dayofweek >= 5),       # weekend
         int(day.day in (15, 30, 31)),  # payday window
         lag(7),
         lag(14),
@@ -124,7 +126,6 @@ def make_training_matrix(series: pd.Series, min_history: int = 14):
     return np.asarray(X, dtype=float), np.asarray(y, dtype=float)
 
 
-# Generate product demand forecasts.
 def _naive_forecast(series, horizon):
     """Fallback used when the trained model is not present."""
     baseline = float(series.tail(14).mean()) if len(series) else 0.0
@@ -140,7 +141,7 @@ def _naive_forecast(series, horizon):
     return out
 
 
-def forecast_product(series: pd.Series, horizon: int = 7):
+def forecast_product(series: pd.Series, horizon: int = 7, start_after: date | None = None):
     """
     Recursive multi-step forecast. Each predicted day is fed back in as
     history for the next day, which is how real demand models roll forward.
@@ -152,7 +153,12 @@ def forecast_product(series: pd.Series, horizon: int = 7):
         else pd.Timestamp(today_ph()).normalize().to_pydatetime()
     )
 
-    # Brand-new or unsold products should forecast zero demand instead of synthetic baselines.
+    if start_after is not None:
+        target_start = datetime.combine(start_after, datetime.min.time())
+        if target_start > last_day:
+            last_day = target_start
+
+    # Brand-new or unsold products forecast zero demand instead of synthetic baselines.
     if not vals or sum(vals) <= 0.0:
         return [
             {
@@ -170,13 +176,12 @@ def forecast_product(series: pd.Series, horizon: int = 7):
 
     model = bundle["model"]
     sigma = float(bundle.get("residual_std", 0.0))
+    use_month = "month" in (bundle.get("features") or FEATURES)
 
-    # Measure averages from the first recorded sale so newer products are not dragged down by leading zero padding.
     first_nz = next((i for i, v in enumerate(vals) if v > 0.0), 0)
     active_vals = vals[first_nz:]
     local_std = float(np.std(active_vals[-28:])) if len(active_vals) >= 7 else 0.0
 
-    # Maintain plain Python structures instead of mutating a pandas Series on every step.
     by_day = {ts.to_pydatetime(): float(v) for ts, v in series.items()}
     active_sum = sum(active_vals)
     active_len = len(active_vals)
@@ -196,15 +201,15 @@ def forecast_product(series: pd.Series, horizon: int = 7):
         if day - timedelta(days=14) < series.index[first_nz].to_pydatetime():
             lag14 = avg
 
-        # day.weekday() matches pd.Timestamp.dayofweek (Mon=0..Sun=6).
         dow = day.weekday()
-        row = np.asarray(
-            [[dow, day.day, int(dow >= 5), int(day.day in (15, 30, 31)), lag7, lag14, roll7, roll28, avg]],
-            dtype=float,
-        )
+        if use_month:
+            feats = [dow, day.day, day.month, int(dow >= 5), int(day.day in (15, 30, 31)), lag7, lag14, roll7, roll28, avg]
+        else:
+            feats = [dow, day.day, int(dow >= 5), int(day.day in (15, 30, 31)), lag7, lag14, roll7, roll28, avg]
+        row = np.asarray([feats], dtype=float)
         value = max(0.0, float(model.predict(row)[0]))
 
-        # Scale the 80% confidence band smoothly for both low-volume and high-volume products.
+        # 80% confidence interval (z = 1.28) scaled cleanly for low- and high-volume products.
         spread = max(local_std, min(sigma, max(0.25, value * 0.35)))
         band = 1.28 * spread
 
@@ -222,7 +227,6 @@ def forecast_product(series: pd.Series, horizon: int = 7):
     return predictions
 
 
-# Detect unusual daily sales spikes and drops.
 def detect_anomalies(series: pd.Series, lookback: int = 30):
     """
     IsolationForest on [daily quantity, prior 7-day rolling mean].
@@ -232,13 +236,11 @@ def detect_anomalies(series: pd.Series, lookback: int = 30):
     if nz.empty:
         return []
 
-    # Trim leading zero-padded days before the product's first recorded sale.
     active_series = series[series.index >= nz.index[0]]
     if len(active_series) < 21:
         return []
 
     frame = pd.DataFrame({"qty": active_series.astype(float)})
-    # Shift by 1 day so an anomalous spike or drop does not distort its own expected baseline.
     frame["roll7"] = frame["qty"].shift(1).rolling(7, min_periods=1).mean().fillna(frame["qty"])
 
     X = frame[["qty", "roll7"]].to_numpy(dtype=float)
@@ -259,7 +261,6 @@ def detect_anomalies(series: pd.Series, lookback: int = 30):
         gap = abs(qty - expected)
         direction = "spike" if qty > expected else "drop"
 
-        # Require a meaningful deviation beyond IsolationForest's fixed contamination rate.
         if gap < max(2.0, expected * 0.40):
             continue
 
