@@ -750,6 +750,7 @@ def compute_seasonal_store_forecast(
     fsn_data: dict,
     target_month: int | None = None,
     horizon: int = 30,
+    suggestion_limit: int = 8,
 ) -> dict:
     """
     Generate a store-wide & product-ranked forecast for next month or a
@@ -817,8 +818,9 @@ def compute_seasonal_store_forecast(
             "reason": f"{occ['occasion_name']} (+{int(lift_pct)}% {cat} demand)" if lift_pct > 0 else f"Steady {cat} demand",
         })
 
+    safe_limit = max(1, min(int(suggestion_limit or 8), 30))
     new_suggestions = recommend_seasonal_catalog_gaps(
-        products, fsn_data, target_month=m, occ=occ, horizon=horizon, limit=8
+        products, fsn_data, target_month=m, occ=occ, horizon=horizon, limit=safe_limit
     )
 
     combined = ranked + new_suggestions
