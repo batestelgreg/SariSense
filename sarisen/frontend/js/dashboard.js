@@ -336,8 +336,11 @@
       .map((i) => {
         const qty = Math.max(0, Math.round(Number(i.suggested_quantity || 0)));
         const daysText = fmtRunway(i.days_until_stockout);
+        const isPaused = Boolean(i.restock_paused) || i.restock_action === "pause_buying";
         const qtyHtml = qty === 0
-          ? `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`
+          ? (isPaused
+              ? `<span class="badge-x bg-medium" title="Reordering paused: clear slow, overstocked, or expiring stock first.">${escapeHtml(t("paused_clear"))}</span>`
+              : `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`)
           : `<strong>+${fmtWhole(qty)}</strong>${
               i.restock_action === "restock_carefully"
                 ? infoTipHtml("Restock Carefully: order slightly scaled back due to recent slower movement.")

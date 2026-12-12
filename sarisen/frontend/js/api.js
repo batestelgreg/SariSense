@@ -747,6 +747,10 @@ function initTableAutoScroll(maxRows = 10) {
     let lastCount = -1;
 
     const render = () => {
+      if (wrap.style.display === "none" || wrap.hidden) {
+        pager.hidden = true;
+        return;
+      }
       const rows = Array.from(tbody.rows).filter((r) => !r.querySelector(".empty"));
       if (lastCount !== -1 && rows.length !== lastCount) {
         page = 1;
@@ -790,6 +794,7 @@ function initTableAutoScroll(maxRows = 10) {
     }
 
     new MutationObserver(render).observe(tbody, { childList: true });
+    new MutationObserver(render).observe(wrap, { attributes: true, attributeFilter: ["style", "hidden"] });
     render();
   });
 

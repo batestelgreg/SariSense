@@ -213,6 +213,13 @@
       al_rescan: "Re-scan",
       al_detected: "Detected anomalies",
       al_hint: "Isolation Forest · last 30 days",
+      al_tab_needs: "Needs review",
+      al_tab_reviewed: "Reviewed",
+      al_tab_all: "All",
+      paused_clear: "Paused · Clear first",
+      cat_singular: "1 category",
+      cat_plural: "{n} categories",
+      inv_easy_guide: "<strong>Easy Guide:</strong> <span class=\"badge-x bg-fsn-fast\">Fast-Moving</span> sells quickly · <span class=\"badge-x bg-fsn-slow\">Slow-Moving</span> / <span class=\"badge-x bg-fsn-non_moving\">Non-Moving</span> stays long on shelf · Tap <span class=\"ss-info-tip\">i</span> beside an item to view its 2-week sales trend.",
     },
 
     tl: {
@@ -415,6 +422,13 @@
       al_rescan: "Suriin ulit",
       al_detected: "Mga nakitang kakaibang benta",
       al_hint: "Isolation Forest · nakaraang 30 araw",
+      al_tab_needs: "Kailangang suriin",
+      al_tab_reviewed: "Nasuri na",
+      al_tab_all: "Lahat",
+      paused_clear: "Huwag muna · Ibenta ang stock",
+      cat_singular: "1 kategorya",
+      cat_plural: "{n} kategorya",
+      inv_easy_guide: "<strong>Gabay:</strong> <span class=\"badge-x bg-fsn-fast\">Mabilis Mabenta</span> mabilis maubos · <span class=\"badge-x bg-fsn-slow\">Mabagal Mabenta</span> / <span class=\"badge-x bg-fsn-non_moving\">Walang Benta</span> matagal sa estante · Pindutin ang <span class=\"ss-info-tip\">i</span> para makita ang 2-week trend.",
     },
 
     ceb: {
@@ -617,6 +631,13 @@
       al_rescan: "Susiha pag-usab",
       al_detected: "Mga nakitang talagsaong halin",
       al_hint: "Isolation Forest · miaging 30 ka adlaw",
+      al_tab_needs: "Angay susihon",
+      al_tab_reviewed: "Nasusi na",
+      al_tab_all: "Tanan",
+      paused_clear: "Gipugngan · Ibaligya usa",
+      cat_singular: "1 ka kategorya",
+      cat_plural: "{n} ka kategorya",
+      inv_easy_guide: "<strong>Giya:</strong> <span class=\"badge-x bg-fsn-fast\">Kusog Mahalin</span> paspas mahurot · <span class=\"badge-x bg-fsn-slow\">Hinay Mahalin</span> / <span class=\"badge-x bg-fsn-non_moving\">Walay Halin</span> dugay sa estante · Pindota ang <span class=\"ss-info-tip\">i</span> aron makita ang 2-week trend.",
     },
   };
 
@@ -661,6 +682,10 @@
 
   window.fmtItems = function fmtItems(val) {
     return window.fmtCount(val, "item_singular", "item_plural");
+  };
+
+  window.fmtCategories = function fmtCategories(val) {
+    return window.fmtCount(val, "cat_singular", "cat_plural");
   };
 
   window.fmtRunway = function fmtRunway(val) {

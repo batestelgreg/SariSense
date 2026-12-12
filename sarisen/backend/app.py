@@ -1917,7 +1917,8 @@ def _restock_metrics(product: dict, predicted_total: float, horizon: int, fsn_me
             urgency = "low"
 
     capital = suggested * float(product["cost_price"])
-    final_action = action if action == "pause_buying" else ("enough" if suggested == 0 else action)
+    is_paused = action == "pause_buying"
+    final_action = action if is_paused else ("enough" if suggested == 0 else action)
 
     return {
         "predicted_demand": int(round(effective_total)),
@@ -1927,6 +1928,7 @@ def _restock_metrics(product: dict, predicted_total: float, horizon: int, fsn_me
         "capital_needed": round(capital, 2),
         "urgency": urgency,
         "restock_action": final_action,
+        "restock_paused": is_paused,
         "fsn": fsn_meta.get("fsn"),
         "fsn_label": fsn_meta.get("fsn_label"),
         "expiring_soon": bool(fsn_meta.get("expiring_soon")),
@@ -2266,15 +2268,24 @@ def reports():
     margin_pct = round((total_profit / total_rev) * 100, 1) if total_rev > 0 else 0.0
     products_sold_cnt = sum(1 for r in product_sales if int(r["units"] or 0) > 0)
 
-    # Compare recent half vs prior half of daily_series to mark chart decline vs growth.
-    if len(daily_series) >= 6:
+    # Use unified 7d vs prior 7d store trend when viewing the default 30d window
+    # so Reports top chart and bottom Recovery Plan stay 100% synchronized.
+    is_default_30d = (not raw_start and not raw_end and days == 30)
+    if is_default_30d:
+        span_chg = fsn_bundle["trend_state"]["rev_change_pct"]
+        span_status = fsn_bundle["trend_state"]["status"]
+        trend_window = "7d"
+    elif len(daily_series) >= 6:
         mid_pt = len(daily_series) // 2
         prior_rev_span = sum(d["revenue"] for d in daily_series[:mid_pt])
         recent_rev_span = sum(d["revenue"] for d in daily_series[mid_pt:])
         span_chg = round(((recent_rev_span - prior_rev_span) / prior_rev_span) * 100, 1) if prior_rev_span > 0 else (100.0 if recent_rev_span > 0 else 0.0)
+        span_status = "declining" if span_chg <= -5.0 else ("growing" if span_chg >= 5.0 else "stable")
+        trend_window = "half"
     else:
         span_chg = fsn_bundle["trend_state"]["rev_change_pct"]
-    span_status = "declining" if span_chg <= -5.0 else ("growing" if span_chg >= 5.0 else "stable")
+        span_status = fsn_bundle["trend_state"]["status"]
+        trend_window = "7d"
 
     # Inventory valuation and expiration summary (14-day PH window).
     cat_agg = defaultdict(lambda: {"cost_value": 0.0, "retail_value": 0.0, "units": 0, "products": 0})
@@ -2389,6 +2400,7 @@ def reports():
                 "total_active_products": len(product_sales),
                 "trend_status": span_status,
                 "trend_change_pct": span_chg,
+                "trend_window": trend_window,
             },
             "daily": daily_series,
             "by_product": product_sales,
@@ -2958,6 +2970,26 @@ def alerts():
             })
 
     found.sort(key=lambda a: (a["severity"] != "high", a["date"]), reverse=False)
+
+    # Purge stale unverified alerts from the last 30 days (e.g. pre-filter 2-sold noise
+    # or closed-day 0-sold rows) before upserting freshly validated anomalies.
+    valid_keys = {(f["product_id"], str(f["date"]), f["message"]) for f in found}
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            select id, product_id, alert_date, message
+            from alerts
+            where store_id = %s and is_verified = false and alert_date >= %s
+            """,
+            (g.store_id, day30),
+        )
+        stale_ids = [
+            r["id"] for r in cur.fetchall()
+            if (str(r["product_id"]), r["alert_date"].isoformat(), r["message"]) not in valid_keys
+        ]
+        if stale_ids:
+            cur.execute("delete from alerts where store_id = %s and id = any(%s::bigint[])", (g.store_id, stale_ids))
+
     _upsert_anomalies(g.store_id, found)
 
     with db_cursor() as cur:
@@ -2970,7 +3002,7 @@ def alerts():
             left join products p on p.id = a.product_id
             where a.store_id = %s and (a.product_id is null or p.is_active = true)
             order by a.is_verified asc, a.alert_date desc, a.id desc
-            limit 50
+            limit 100
             """,
             (g.store_id,),
         )
