@@ -65,10 +65,21 @@ sales_summary,en,how are my sales revenue gross profit and margin today
 sales_summary,en,what are my total sales in the last 90 days or all time
 sales_summary,en,show store financial summary and cogs
 expiration_discount,ceb,unsa nga produkto ang hapit na ma expire o expired na
+expiration_discount,ceb,unsa ang mga expiring products sa tindahan
 expiration_discount,ceb,discounted na ba ang product o unsay presyo gi usab
 expiration_discount,tl,alin ang malapit na mag expire o naka discount na
 expiration_discount,en,which products are almost expired or discounted
 expiration_discount,en,check expiration alerts and recent price changes
+inventory_summary,ceb,pila kabouk akong products ug unsa ang categories sa tindahan
+inventory_summary,ceb,pila tanan akong stocks ug total inventory value
+inventory_summary,tl,ilan lahat ang mga produkto at magkano ang halaga ng inventory ko
+inventory_summary,tl,ano ang mga kategorya at alin ang walang stock
+inventory_summary,en,how many products and categories are in my store inventory
+inventory_summary,en,what is my total inventory value and out of stock items
+new_suggestions,ceb,unsa ang mga suggested new products nga wala pa sa akong tindahan
+new_suggestions,ceb,unsay bag ong paninda nga maayo idugang karon
+new_suggestions,tl,ano ang mga mungkahing bagong produkto na wala pa sa tindahan ko
+new_suggestions,en,what new products are suggested that are not yet in my store inventory
 anomalies,ceb,naay unusual sales o alerts sa tindahan
 anomalies,ceb,ngano naay ni drop o ni spike nga halin
 anomalies,tl,may unusual sales o anomaly alerts ba sa store ko
