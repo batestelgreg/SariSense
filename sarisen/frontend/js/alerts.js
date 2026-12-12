@@ -188,6 +188,7 @@
       b.classList.toggle("active", b.dataset.alFilter === filterMode);
     });
     render(lastAlerts);
+    window.replayFade?.($("alertList"));
   });
 
   $("refreshBtn").addEventListener("click", load);
