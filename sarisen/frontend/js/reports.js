@@ -921,6 +921,8 @@
       activeTab = btn.dataset.repTab;
       paintControls();
       renderActiveReport();
+      [$("repKpis"), $("repChart")?.closest(".card-x"), $("repFsnLegend"), $("repTbody")?.closest(".card-x"), $("repRecoveryCard")]
+        .forEach((el) => window.replayFade?.(el));
     });
   });
 

@@ -3,6 +3,7 @@
   if (Token.get()) { location.href = "dashboard.html"; return; }
 
   const tabs = document.querySelectorAll(".auth-tab");
+  const authTabBar = document.getElementById("authTabBar");
   const loginForm = document.getElementById("loginForm");
   const registerForm = document.getElementById("registerForm");
   const forgotForm = document.getElementById("forgotForm");
@@ -17,13 +18,41 @@
     okBox.textContent = "";
   }
 
+  function animatePanel(el) {
+    if (!el) return;
+    el.classList.remove("auth-panel-enter");
+    void el.offsetWidth;
+    el.classList.add("auth-panel-enter");
+  }
+
+  function setButtonLoading(button, busy, labelText) {
+    if (!button) return;
+    if (busy) {
+      button.disabled = true;
+      button.classList.add("is-loading");
+      button.textContent = "";
+      const spin = document.createElement("span");
+      spin.className = "btn-spinner";
+      spin.setAttribute("aria-hidden", "true");
+      const lbl = document.createElement("span");
+      lbl.textContent = labelText;
+      button.append(spin, lbl);
+    } else {
+      button.disabled = false;
+      button.classList.remove("is-loading");
+      button.textContent = labelText;
+    }
+  }
+
   function showTab(name) {
     const activeTab = name === "forgot" ? "login" : name;
     tabs.forEach((t) => t.classList.toggle("active", t.dataset.tab === activeTab));
+    if (authTabBar) authTabBar.classList.toggle("is-register", name === "register");
     loginForm.style.display = name === "login" ? "block" : "none";
     registerForm.style.display = name === "register" ? "block" : "none";
     forgotForm.style.display = name === "forgot" ? "block" : "none";
     if (demoHint) demoHint.style.display = name === "login" ? "" : "none";
+    animatePanel(name === "register" ? registerForm : name === "forgot" ? forgotForm : loginForm);
     clearAlerts();
   }
   tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
@@ -42,9 +71,8 @@
 
   async function submit(payload, path, button) {
     clearAlerts();
-    button.disabled = true;
     const original = button.textContent;
-    button.textContent = "Please wait…";
+    setButtonLoading(button, true, "Please wait…");
     try {
       const res = await api(path, { method: "POST", body: payload });
       Token.set(res.token);
@@ -52,8 +80,7 @@
       location.href = "dashboard.html";
     } catch (e) {
       fail(e.message);
-      button.disabled = false;
-      button.textContent = original;
+      setButtonLoading(button, false, original);
     }
   }
 
@@ -125,9 +152,8 @@
     }
 
     const btn = forgotForm.querySelector("button[type=submit]");
-    btn.disabled = true;
     const original = btn.textContent;
-    btn.textContent = "Verifying…";
+    setButtonLoading(btn, true, "Verifying…");
     try {
       await api("/api/auth/forgot-password", {
         method: "POST",
@@ -148,8 +174,7 @@
     } catch (err) {
       fail(err.message);
     } finally {
-      btn.disabled = false;
-      btn.textContent = original;
+      setButtonLoading(btn, false, original);
     }
   });
 

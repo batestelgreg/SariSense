@@ -10,6 +10,7 @@
   let salesRows = [];
   let salesSummary = { transactions: 0, total_units: 0, total_revenue: 0 };
   const cart = new Map();
+  let prevCartIds = new Set();
   let searchTerm = "";
   let prodPage = 1;
   let histMode = "7";
@@ -95,6 +96,7 @@
     }
 
     if (!entries.length) {
+      prevCartIds = new Set();
       listEl.innerHTML = `<div class="empty" style="padding:14px 8px;font-size:13px">${escapeHtml(t("sales_sel_none"))}</div>`;
       if (totalEl) totalEl.textContent = peso(0);
       if (countEl) countEl.textContent = "";
@@ -107,13 +109,14 @@
     let totalUnits = 0;
     const rowsHtml = entries
       .map(({ prod, qty }) => {
+        const isNew = !prevCartIds.has(prod.id);
         const unitPrice = effectivePrice(prod);
         const hasPromo = unitPrice < Number(prod.sell_price || 0);
         const lineTotal = unitPrice * qty;
         grandTotal += lineTotal;
         totalUnits += qty;
         return `
-        <div class="cart-row" data-pid="${escapeHtml(prod.id)}">
+        <div class="cart-row${isNew ? " is-new" : ""}" data-pid="${escapeHtml(prod.id)}">
           <div class="cart-item-info">
             <div class="cart-item-name">${escapeHtml(prod.name)}${hasPromo ? `<span class="prod-promo-badge">${escapeHtml(t("promo_badge"))}</span>` : ""}</div>
             <div class="cart-item-sub">${hasPromo ? `<span class="prod-price-old">${peso(prod.sell_price)}</span>` : ""}${peso(unitPrice)} · Stock: ${Math.round(prod.stock)}</div>
@@ -130,6 +133,7 @@
       .join("");
 
     listEl.innerHTML = rowsHtml;
+    prevCartIds = new Set(entries.map((e) => e.prod.id));
     if (totalEl) totalEl.textContent = peso(grandTotal);
     if (countEl) countEl.textContent = `(${fmtItems(entries.length)} · ${fmtUnits(totalUnits)})`;
     if (clearBtn) clearBtn.style.display = "inline-flex";

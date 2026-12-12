@@ -629,6 +629,14 @@ function formatChatMarkdown(text) {
   return html;
 }
 
+function replayFade(el, cls = "ss-tab-enter") {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+window.replayFade = replayFade;
+
 function toast(message, type = "danger") {
   let box = document.getElementById("toastBox");
   if (!box) {
@@ -640,6 +648,7 @@ function toast(message, type = "danger") {
     document.body.appendChild(box);
   }
   const el = document.createElement("div");
+  el.className = "ss-toast";
   el.textContent = message;
   el.style.cssText =
     `background:${type === "success" ? "#15803d" : "#b91c1c"};color:#fff;` +

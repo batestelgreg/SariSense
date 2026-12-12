@@ -268,8 +268,10 @@
     }
 
     if (isLogs) {
+      window.replayFade?.($("logsPane"));
       loadLogs();
     } else {
+      window.replayFade?.($("productsPane"));
       renderInventory();
     }
   }
