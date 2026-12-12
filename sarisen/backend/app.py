@@ -3132,10 +3132,12 @@ def _assistant_extra_metrics(store_id: str) -> dict:
             price_edits = cur.fetchall()
 
     active_prods = [p for p in all_products if p["is_active"]]
-    inactive_count = len(all_products) - len(active_prods)
+    inactive_names = [p["name"] for p in all_products if not p["is_active"]]
+    inactive_count = len(inactive_names)
     expired = []
     almost_expired = []
     out_of_stock = []
+    category_counts: dict[str, int] = defaultdict(int)
     cost_value = 0.0
     retail_value = 0.0
     total_units = 0
@@ -3144,6 +3146,8 @@ def _assistant_extra_metrics(store_id: str) -> dict:
         stock = int(p["stock"] or 0)
         c_price = float(p["cost_price"] or 0)
         s_price = float(p["sell_price"] or 0)
+        cat_name = p.get("category") or "General"
+        category_counts[cat_name] += 1
         total_units += stock
         cost_value += stock * c_price
         retail_value += stock * s_price
@@ -3210,12 +3214,18 @@ def _assistant_extra_metrics(store_id: str) -> dict:
             "margin_pct": m_margin,
         },
         "inventory": {
+            "total_products": len(all_products),
             "active_count": len(active_prods),
             "inactive_count": inactive_count,
+            "inactive_names": inactive_names[:20],
             "total_units": total_units,
             "cost_value": round(cost_value, 2),
             "retail_value": round(retail_value, 2),
             "potential_profit": round(retail_value - cost_value, 2),
+            "categories": [
+                {"name": k, "count": v}
+                for k, v in sorted(category_counts.items(), key=lambda x: (-x[1], x[0]))
+            ],
             "out_of_stock": out_of_stock,
             "expired": expired,
             "almost_expired": almost_expired,
@@ -3307,9 +3317,13 @@ def _query_sales_period_summary(store_id: str, period) -> dict:
 
 
 def _assistant_data(store_id: str) -> dict:
-    """Fetch store snapshot, 7/30-day restock data, FSN, recovery, seasonal, and movement metrics."""
+    """Fetch store snapshot, 7/30-day restock data, FSN, recovery, promos, seasonal, and movement metrics."""
     fsn_bundle = _fsn_cached(store_id)
     seasonal_next = compute_seasonal_store_forecast(fsn_bundle["products"], fsn_bundle["fsn"])
+    try:
+        active_promos = _fetch_store_promotions(store_id, include_recent=False)
+    except Exception:                        # noqa: BLE001
+        active_promos = []
     return {
         "restock_7": _restock_cached(store_id, 7),
         "restock_30": _restock_cached(store_id, 30),
@@ -3318,6 +3332,7 @@ def _assistant_data(store_id: str) -> dict:
         "active_products": fsn_bundle["products"],
         "fsn": fsn_bundle["fsn"],
         "recovery": fsn_bundle["recovery"],
+        "promotions": active_promos,
         "seasonal": seasonal_next,
     }
 

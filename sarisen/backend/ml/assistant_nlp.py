@@ -57,10 +57,35 @@ _STOP_TOKENS = {
     "best", "taste", "tasting", "favorite", "popular", "product", "products", "produkto",
     "item", "items", "ipares", "pares", "pair", "bundle", "with", "para", "for", "the",
     "and", "or", "ng", "na", "ba", "ko", "mo", "ni", "kay", "ug", "og", "pila", "how",
-    "much", "show", "tell", "me", "about", "status", "stock", "price", "halin", "benta",
-    "sales", "slow", "fast", "moving", "low", "discount", "discounted", "expire", "expired",
-    "almost", "near", "presyo", "cost", "sell", "mas", "gusto", "nindot", "tagpila", "magkano",
+    "much", "many", "left", "show", "tell", "me", "about", "status", "stock", "stocks",
+    "price", "halin", "benta", "sales", "slow", "fast", "moving", "low", "discount",
+    "discounted", "expire", "expired", "expiring", "almost", "near", "presyo", "cost",
+    "sell", "mas", "gusto", "nindot", "tagpila", "magkano", "forecast", "predict",
+    "prediction", "restock", "buy", "order", "semana", "week", "next", "sunod", "susunod",
+    "palit", "paliton", "bilhin", "kabouk", "ilan", "tanan", "lahat", "total", "value",
 }
+
+_DOMAIN_TERMS = {
+    "store", "tindahan", "sari", "sarisense", "product", "products", "produkto", "paninda",
+    "item", "items", "stock", "stocks", "inventory", "imbentaryo", "price", "presyo",
+    "tagpila", "magkano", "halin", "benta", "sales", "revenue", "kita", "ginansya", "profit",
+    "margin", "puhunan", "capital", "budget", "cost", "cogs", "restock", "reorder", "order",
+    "palit", "paliton", "bilhin", "bibilhin", "forecast", "predict", "prediction", "prediksyon",
+    "suggest", "suggested", "suggestion", "suggestions", "sugyot", "mungkahi", "idea", "ideas",
+    "combo", "combos", "bundle", "bundles", "ipares", "pares", "promo", "promos", "discount",
+    "discounted", "diskwento", "expire", "expired", "expiring", "expiry", "anomaly", "anomalies",
+    "alert", "alerts", "alerto", "loss", "losses", "alkansi", "lugi", "shrinkage", "log", "logs",
+    "fast", "slow", "kusog", "hinay", "mabilis", "mabagal", "flavor", "flavors", "variant",
+    "variants", "lami", "masarap", "category", "categories", "kategorya", "nahutdan", "paubos",
+    "runway", "decline", "recover", "recovery", "bawi", "makabawi", "grow", "fsn", "sell-through",
+    "str", "doh", "christmas", "pasko", "halloween", "undas", "fiesta", "semana santa",
+    "valuation", "turnover", "top selling", "best seller", "best-seller", "out of stock",
+}
+
+_GREETING_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|yo|good\s+(?:morning|afternoon|evening)|maayong\s+(?:buntag|hapon|gabii|adlaw)|kumusta|kamusta|help|tabang|tulong)[!?. ]*$",
+    re.IGNORECASE,
+)
 
 _OCCASION_KEYWORDS = {
     12: ("christmas", "pasko", "noche buena", "december", "disyembre"),
@@ -247,23 +272,56 @@ def extract_sales_period(question: str):
     return None
 
 
-def classify_intent(question: str) -> tuple[str, float]:
-    """Classify user query into an analytics intent using TF-IDF Cosine Similarity."""
-    q = (question or "").strip().lower()
-    if not q:
-        return "help_capabilities", 0.0
+def _has_domain_signal(q: str, matched_prods: list | None = None) -> bool:
+    if matched_prods:
+        return True
+    words = set(re.findall(r"[a-z0-9-]+", q))
+    if words & _DOMAIN_TERMS:
+        return True
+    return any(term in q for term in ("out of stock", "top selling", "best seller", "new idea", "new product", "pila kabouk", "how many"))
 
-    # Fast deterministic keyword guards for unmistakable domain prompts.
+
+def classify_intent(question: str, matched_prods: list | None = None) -> tuple[str, float]:
+    """Classify user query into an analytics intent using TF-IDF + strict domain grounding."""
+    q = (question or "").strip().lower()
+    if not q or _GREETING_RE.match(q):
+        return "help_capabilities", 0.99
+
+    # 1. Explicit help requests
+    if any(k in q for k in ("what can you", "what questions", "unsa akong pwede ipangutana", "ano ang pwede kong itanong", "unsay matabang")):
+        return "help_capabilities", 0.98
+
+    # 2. Flavor / variant comparisons
     if any(k in q for k in ("flavor", "lami", "masarap", "pinakamasarap", "variant", "kalasa")):
         return "flavor_preference", 0.99
-    if any(k in q for k in ("parameter", "formula", "basehan", "basis", "fsn", "paano malalaman", "giunsa pag determine")):
+
+    # 3. FSN research parameters
+    if any(k in q for k in ("parameter", "formula", "basehan", "basis", "fsn", "paano malalaman", "giunsa pag determine", "fast vs slow")):
         return "fast_vs_slow_params", 0.98
+
+    # 4. Expiring / discount status (kept ahead of seasonal & slow_moving)
+    if any(k in q for k in ("expire", "expired", "expiring", "ma-expire", "ma expire", "expiry")):
+        if not any(loss_w in q for loss_w in ("alkansi", "lugi", "shrinkage", "stock out", "stock-out", "losses", "loss")):
+            return "expiration_discount", 0.97
+
+    # 5. Dynamic New Product Suggestions (not yet in store)
+    if any(k in q for k in (
+        "new product", "new products", "bag-ong produkto", "bag ong produkto",
+        "bag ong paninda", "bag-ong paninda", "bagong produkto", "bagong paninda",
+        "new idea", "new ideas", "wala pa sa", "not yet in", "not in inventory",
+        "idugang", "idagdag", "add product",
+    )):
+        return "new_suggestions", 0.97
+
+    # 6. Seasonal / holiday forecasts
     if any(k in q for k in ("pasko", "christmas", "halloween", "undas", "summer", "next month", "sunod buwan", "sunod na buwan", "susunod na buwan", "okasyon", "occasion")):
         return "seasonal_forecast", 0.97
-    if any(k in q for k in ("ipares", "pares", "bundle", "combo", "promo", "diskwento", "decline", "bumaba", "niubos", "grow", "recover", "bawi", "makabawi")):
-        if not any(exp in q for exp in ("expire", "expired", "expiry")):
-            return "bundle_recovery", 0.97
 
+    # 7. Active promos, combos & decline recovery
+    if any(k in q for k in ("ipares", "pares", "bundle", "combo", "promo", "promos", "diskwento", "discount", "decline", "bumaba", "niubos", "grow", "recover", "bawi", "makabawi")):
+        return "bundle_recovery", 0.97
+
+    # 8. Historical sales / revenue queries with explicit timeframe (e.g. 90 days, all time)
     req_period = extract_sales_period(q)
     if req_period is not None:
         has_sales_word = any(k in q for k in ("halin", "benta", "sales", "revenue", "profit", "ginansya", "kita", "income", "history"))
@@ -271,18 +329,38 @@ def classify_intent(question: str) -> tuple[str, float]:
         if has_sales_word and not has_restock_word:
             return "sales_summary", 0.97
 
+    # 9. Store-wide Inventory counts, categories, valuation & out-of-stock
+    is_inv_count_q = any(k in q for k in (
+        "kabouk", "pila tanan", "how many product", "how many item", "how many stock",
+        "ilan lahat", "ilang produkto", "total product", "total item", "total inventory",
+        "inventory value", "stock value", "categories", "category", "kategorya",
+        "out of stock", "nahutdan", "walay stock", "walang stock",
+    ))
+    if is_inv_count_q and not matched_prods:
+        return "inventory_summary", 0.96
+
+    # 10. Specific product lookup (price, stock, profit, 7d/30d forecast for named item)
+    if matched_prods and len(matched_prods) <= 4:
+        is_store_aggregate = any(k in q for k in ("top sell", "best sell", "pinakakusog", "pinakamabenta", "alert", "anomal", "slow moving", "slow-moving"))
+        if not is_store_aggregate:
+            return "product_lookup", 0.96
+
     m = _load_nlp()
     q_w = m["word_vec"].transform([q])
     q_c = m["char_vec"].transform([q])
     sim = 0.65 * cosine_similarity(q_w, m["X_word"]).ravel() + 0.35 * cosine_similarity(q_c, m["X_char"]).ravel()
 
     best_idx = int(np.argmax(sim))
-    best_score = float(sim[best_idx])
-    return m["intents"][best_idx], round(best_score, 3)
+    best_score = round(float(sim[best_idx]), 3)
+    in_domain = _has_domain_signal(q, matched_prods)
+    if (not in_domain and best_score < 0.42) or best_score < 0.22:
+        return "out_of_scope", best_score
+
+    return m["intents"][best_idx], best_score
 
 
 def _match_products_in_query(question: str, items: list[dict]) -> list[dict]:
-    """Find products or brand/category families mentioned in the question."""
+    """Find store products referenced by full name or exact whole-word tokens."""
     q_lower = (question or "").lower()
     q_tokens = [t for t in re.findall(r"[a-z0-9]+", q_lower) if len(t) >= 3 and t not in _STOP_TOKENS]
     if not q_tokens:
@@ -291,23 +369,26 @@ def _match_products_in_query(question: str, items: list[dict]) -> list[dict]:
     matched = []
     for item in items:
         name_l = item["name"].lower()
-        cat_l = (item.get("category") or "").lower()
+        name_words = set(re.findall(r"[a-z0-9]+", name_l))
+        cat_words = set(re.findall(r"[a-z0-9]+", (item.get("category") or "").lower()))
         score = 0
-        if name_l in q_lower:
-            score += 10
+        if re.search(rf"\b{re.escape(name_l)}\b", q_lower):
+            score += 12
         for tok in q_tokens:
-            if tok in name_l:
+            if tok in name_words:
+                score += 5
+            elif len(tok) >= 4 and tok.endswith("s") and tok[:-1] in name_words:
                 score += 4
-            elif tok in cat_l:
+            elif tok in cat_words and len(q_tokens) <= 2:
                 score += 1
-        if score >= 3:
+        if score >= 4:
             matched.append((score, item))
 
     matched.sort(key=lambda x: (x[0], x[1].get("units_30d", 0)), reverse=True)
     if not matched:
         return []
     top_score = matched[0][0]
-    return [item for sc, item in matched if sc >= min(top_score, 4)]
+    return [item for sc, item in matched if sc >= max(4, top_score - 4)]
 
 
 def _extract_target_month(question: str) -> int | None:
@@ -348,7 +429,6 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
     Every branch strictly follows the detected prompt language (`ceb`, `tl`, `en`).
     """
     lang = detect_language(question, preferred_lang)
-    intent, confidence = classify_intent(question)
 
     snap = bundle["snap"]
     extra = bundle.get("extra") or {}
@@ -359,6 +439,21 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
     items = fsn.get("items") or []
 
     matched_prods = _match_products_in_query(question, items)
+    intent, confidence = classify_intent(question, matched_prods=matched_prods)
+
+    # 0. Strict Out-of-Scope Guard (never answer beyond SariSense store data)
+    if intent == "out_of_scope":
+        msg = (
+            "Pasensya, makatubag ra ko sa mga pangutana bahin sa imong tindahan ug datos sulod sa **SariSense** "
+            "(inventory, presyo, stocks, halin, ginansya, predictions, alerts, ug recovery promos). Sulayi pangutana gamit ang mga sugyot sa ubos:"
+            if lang == "ceb" else
+            "Paumanhin, sasagot lang ako sa mga tanong tungkol sa iyong tindahan at datos sa loob ng **SariSense** "
+            "(inventory, presyo, stock, benta, kita, predictions, alerts, at recovery promos). Subukan ang mga mungkahi sa ibaba:"
+            if lang == "tl" else
+            "Sorry, I can only answer questions about your store and data inside **SariSense** "
+            "(inventory, prices, stock, sales, profit, forecasts, alerts, and recovery promos). Try asking one of the questions below:"
+        )
+        return {"answer": msg, "intent": "out_of_scope", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 1. Flavor / Variant preference comparison (purely dynamic from store items)
     if intent == "flavor_preference" or (matched_prods and any(w in question.lower() for w in ("flavor", "lami", "masarap", "pinakamasarap", "best", "prefer", "variant"))):
@@ -440,11 +535,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 )
         return {"answer": "\n".join(lines), "intent": "flavor_preference", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
-    # 2. Decline Recovery + Dynamic Combo Bundles
+    # 2. Decline Recovery + Active Promos + Dynamic Combo Bundles
     if intent == "bundle_recovery":
         trend = recovery.get("store_trend") or {}
         bundles = recovery.get("combo_bundles") or []
         promos = recovery.get("clearance_promos") or []
+        active_promos = bundle.get("promotions") or []
+        prog = recovery.get("recovery_progress") or {}
+        rec_cash = float(prog.get("recovered_cash") or 0.0)
         tied = float(recovery.get("tied_up_capital") or 0.0)
         pause_list = recovery.get("pause_items") or []
         is_fast_slow = recovery.get("combo_mode", "fast_plus_slow") == "fast_plus_slow"
@@ -452,18 +550,36 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         if lang == "ceb":
             lines = [
                 f"**Plano sa Pagbawi ug Pagpatubo sa Halin:** "
-                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, naay **PHP {tied:,.2f}** nga puhunan nga nakapundo sa stocks nga dugay mahalin)."
+                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, naay **PHP {tied:,.2f}** nga puhunan nga nakapundo sa stocks · Nabawi na: **PHP {rec_cash:,.2f}**)."
             ]
         elif lang == "tl":
             lines = [
                 f"**Plano sa Pagbawi at Pagpapalago ng Benta:** "
-                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, may **PHP {tied:,.2f}** na puhunang naka-tengga sa stocks na matagal mabenta)."
+                f"(7-day trend: **{trend.get('rev_change_pct', 0):+.0f}%**, may **PHP {tied:,.2f}** na puhunang naka-tengga sa stocks · Nabawi na: **PHP {rec_cash:,.2f}**)."
             ]
         else:
             lines = [
                 f"**Sales Decline Recovery & Growth Plan** "
-                f"(7-day store trend: **{trend.get('rev_change_pct', 0):+.0f}%**, **PHP {tied:,.2f}** tied up in slow, overstocked, or expiring stock):"
+                f"(7-day store trend: **{trend.get('rev_change_pct', 0):+.0f}%**, **PHP {tied:,.2f}** tied up · Recovered so far: **PHP {rec_cash:,.2f}**):"
             ]
+
+        if active_promos:
+            lines.append(
+                "\n**Mga Aktibong Promo / Combo Karon (Live sa Record Sales):**" if lang == "ceb" else
+                "\n**Mga Aktibong Promo / Combo Ngayon (Live sa Record Sales):**" if lang == "tl" else
+                "\n**Currently Active Promos & Combos (Live in Record Sales):**"
+            )
+            for ap in active_promos[:6]:
+                kind_lbl = "Combo" if ap.get("promo_type") == "combo" else "Discount"
+                title = (
+                    f"{ap.get('primary_name', '')} + {ap.get('secondary_name', '')}"
+                    if ap.get("promo_type") == "combo"
+                    else (ap.get("primary_name") or "Promo")
+                )
+                lines.append(
+                    f"• **[{kind_lbl}] {title}**: PHP {float(ap.get('original_price') or 0):,.2f} → **PHP {float(ap.get('promo_price') or 0):,.2f}** "
+                    f"(recovered PHP {float(ap.get('recovered_revenue') or 0):,.2f})"
+                )
 
         if bundles:
             if is_fast_slow:
@@ -535,6 +651,46 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 lines.append("\n**3. Keep Shelf Fresh:** Focus restock capital on fast-moving items running low.")
 
         return {"answer": "\n".join(lines), "intent": "bundle_recovery", "confidence": confidence, "suggestions": _default_suggestions(lang)}
+
+    # 2B. Suggested New Products (Not Yet in Store)
+    if intent == "new_suggestions":
+        target_m = _extract_target_month(question)
+        sf = bundle.get("seasonal")
+        if target_m and (not sf or sf.get("target_month") != target_m):
+            sf = compute_seasonal_store_forecast(bundle.get("active_products") or [], fsn, target_month=target_m)
+        occ = (sf or {}).get("occasion") or {}
+        new_ideas = ((sf or {}).get("new_suggestions") or [])[:6]
+        if not new_ideas:
+            msg = (
+                "Naa na sa imong tindahan ang mga nag-unang seasonal items karon!" if lang == "ceb" else
+                "Nasa tindahan mo na ang mga pangunahing seasonal items ngayon!" if lang == "tl" else
+                "Your store already carries all top suggested seasonal items!"
+            )
+            return {"answer": msg, "intent": "new_suggestions", "confidence": confidence, "suggestions": _default_suggestions(lang)}
+
+        if lang == "ceb":
+            lines = [f"**Mga Sugyot nga Bag-ong Produkto para sa {occ.get('month_name', 'Sunod Buwan')} ({occ.get('occasion_name', '')}) — Wala Pa sa Imong Store:**"]
+        elif lang == "tl":
+            lines = [f"**Mga Mungkahing Bagong Produkto para sa {occ.get('month_name', 'Susunod na Buwan')} ({occ.get('occasion_name', '')}) — Wala Pa sa Tindahan:**"]
+        else:
+            lines = [f"**Suggested New Products to Add for {occ.get('month_name', 'Next Month')} ({occ.get('occasion_name', '')}) — Not Yet in Store:**"]
+
+        for idx, n in enumerate(new_ideas, 1):
+            exp_n = int(round(float(n.get("expected_units") or 0)))
+            est_rev = float(n.get("expected_revenue") or 0)
+            if lang == "ceb":
+                lines.append(
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/buwan** (Est. Halin PHP {est_rev:,.2f}, Puhunan PHP {n['suggested_cost']:.2f} → Baligya PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                )
+            elif lang == "tl":
+                lines.append(
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/buwan** (Est. Benta PHP {est_rev:,.2f}, Puhunan PHP {n['suggested_cost']:.2f} → Benta PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                )
+            else:
+                lines.append(
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/mo** (Est. Sales PHP {est_rev:,.2f}, Buy PHP {n['suggested_cost']:.2f} → Sell PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                )
+        return {"answer": "\n".join(lines), "intent": "new_suggestions", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 3. Seasonal / Next-Month / Holiday Product Prediction
     if intent == "seasonal_forecast":
@@ -693,30 +849,99 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         )
         return {"answer": "\n".join(lines), "intent": "slow_moving", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
-    # 6. Product lookup
-    if matched_prods and intent not in ("restock_priority", "top_sellers", "anomalies", "expiration_discount"):
+    # 5B. Store-Wide Inventory Count, Categories, Valuation & Stockout Summary
+    if intent == "inventory_summary":
+        inv = extra.get("inventory") or {}
+        counts = fsn.get("counts") or {}
+        active_n = int(inv.get("active_count", len(items)))
+        inactive_n = int(inv.get("inactive_count", 0))
+        total_n = int(inv.get("total_products", active_n + inactive_n))
+        total_pcs = int(inv.get("total_units", 0))
+        cost_val = float(inv.get("cost_value", 0))
+        ret_val = float(inv.get("retail_value", 0))
+        pot_prof = float(inv.get("potential_profit", 0))
+        oos = inv.get("out_of_stock") or []
+        exp_n = len(inv.get("expired") or []) + len(inv.get("almost_expired") or [])
+        cats = inv.get("categories") or []
+        cat_txt = ", ".join(f"{c['name']} ({c['count']})" for c in cats[:8])
+
+        if lang == "ceb":
+            lines = [
+                "**Sumaryo sa Imbentaryo sa Tindahan (Live):**",
+                f"• **Kadaghanon sa Produkto:** **{total_n}** tanan (**{active_n} aktibo**, {inactive_n} gipalong/inactive) · Total Stocks: **{total_pcs:,} pcs**",
+                f"• **Balor sa Imbentaryo:** Puhunan **PHP {cost_val:,.2f}** · Baligya **PHP {ret_val:,.2f}** (Potensyal nga Ginansya: **PHP {pot_prof:,.2f}**)",
+                f"• **Bilis sa Halin (FSN):** Kusog **{counts.get('fast', 0)}**, Normal **{counts.get('normal', 0)}**, Hinay **{counts.get('slow', 0)}**, Walay Halin **{counts.get('non_moving', 0)}**",
+                f"• **Mga Kategorya ({len(cats)}):** {cat_txt or 'Wala pa'}",
+                f"• **Nahutdan / Hapit Ma-expire:** {len(oos)} walay stock" + (f" ({', '.join(oos[:4])})" if oos else "") + f" · {exp_n} expired o hapit ma-expire",
+            ]
+        elif lang == "tl":
+            lines = [
+                "**Buod ng Imbentaryo ng Tindahan (Live):**",
+                f"• **Bilang ng Produkto:** **{total_n}** lahat (**{active_n} aktibo**, {inactive_n} nakatago/inactive) · Kabuuang Stock: **{total_pcs:,} pcs**",
+                f"• **Halaga ng Imbentaryo:** Puhunan **PHP {cost_val:,.2f}** · Benta **PHP {ret_val:,.2f}** (Potensyal na Kita: **PHP {pot_prof:,.2f}**)",
+                f"• **Bilis ng Benta (FSN):** Mabilis **{counts.get('fast', 0)}**, Normal **{counts.get('normal', 0)}**, Mabagal **{counts.get('slow', 0)}**, Walang Benta **{counts.get('non_moving', 0)}**",
+                f"• **Mga Kategorya ({len(cats)}):** {cat_txt or 'Wala pa'}",
+                f"• **Walang Stock / Malapit Ma-expire:** {len(oos)} walang stock" + (f" ({', '.join(oos[:4])})" if oos else "") + f" · {exp_n} expired o malapit ma-expire",
+            ]
+        else:
+            lines = [
+                "**Live Store Inventory Summary:**",
+                f"• **Total Products:** **{total_n}** total (**{active_n} active**, {inactive_n} inactive) · Total Units on Shelf: **{total_pcs:,} pcs**",
+                f"• **Inventory Value:** Capital Cost **PHP {cost_val:,.2f}** · Retail Value **PHP {ret_val:,.2f}** (Potential Profit: **PHP {pot_prof:,.2f}**)",
+                f"• **Sales Speed (FSN):** Fast **{counts.get('fast', 0)}**, Normal **{counts.get('normal', 0)}**, Slow **{counts.get('slow', 0)}**, Non-Moving **{counts.get('non_moving', 0)}**",
+                f"• **Categories ({len(cats)}):** {cat_txt or 'None yet'}",
+                f"• **Out of Stock / Expiring:** {len(oos)} out of stock" + (f" ({', '.join(oos[:4])})" if oos else "") + f" · {exp_n} expired or expiring soon",
+            ]
+        return {"answer": "\n".join(lines), "intent": "inventory_summary", "confidence": confidence, "suggestions": _default_suggestions(lang)}
+
+    # 6. Specific Product Lookup (Price, Margin, Stock, 30d Sales, 7d/30d Forecast & Promo)
+    if intent == "product_lookup" or (matched_prods and intent not in ("restock_priority", "top_sellers", "anomalies", "expiration_discount", "flavor_preference")):
+        r7_map = {str(r["product_id"]): r for r in (restock7.get("items") or [])}
+        r30_map = {str(r["product_id"]): r for r in ((bundle.get("restock_30") or {}).get("items") or [])}
+        promo_by_pid = {
+            str(pr.get("primary_product_id")): pr
+            for pr in (bundle.get("promotions") or [])
+            if pr.get("promo_type") == "discount"
+        }
         lines = [
-            "**Detalye sa Produkto (Live Inventory & 30-Day Sales):**" if lang == "ceb" else
-            "**Detalye ng Produkto (Live Inventory & 30-Day Sales):**" if lang == "tl" else
-            "**Store Product Details (Live Inventory & 30-Day Sales):**"
+            "**Detalye sa Produkto (Presyo, Stock, Halin & Forecast):**" if lang == "ceb" else
+            "**Detalye ng Produkto (Presyo, Stock, Benta & Forecast):**" if lang == "tl" else
+            "**Store Product Details (Price, Stock, Sales & Forecast):**"
         ]
         for p in matched_prods[:5]:
+            pid = str(p["product_id"])
             fsn_lbl = _fsn_text(p["fsn"], lang)
-            exp_txt = f", exp {p['expiration_date']}" if p.get("expiration_date") else ""
+            margin_unit = max(0.0, float(p["sell_price"]) - float(p["cost_price"]))
+            r7_it = r7_map.get(pid) or {}
+            r30_it = r30_map.get(pid) or {}
+            p7_need = int(round(float(r7_it.get("predicted_demand") or 0)))
+            p30_need = int(round(float(r30_it.get("predicted_demand") or 0)))
+            buy7 = int(round(float(r7_it.get("suggested_quantity") or 0)))
+            days_left = _fmt_days(r7_it.get("days_until_stockout"), lang)
+            ap = promo_by_pid.get(pid)
+            promo_txt = f" (Active Promo: **PHP {float(ap['promo_price']):.2f}**)" if ap else ""
+            exp_txt = f" · Exp: **{p['expiration_date']}**" if p.get("expiration_date") else ""
+
             if lang == "ceb":
+                fc_part = f"Forecast sunod 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), palit: **{buy7}** · Mahurot sa: *{days_left}*" if r7_it else ""
                 lines.append(
-                    f"• **{p['name']}** [{p['category']}]: Nahibilin **{int(p['stock'])}**, Baligya **PHP {p['sell_price']:.2f}** (Puhunan PHP {p['cost_price']:.2f}), "
-                    f"Nahalin sa 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%{exp_txt})"
+                    f"• **{p['name']}** [{p['category']}]: Baligya **PHP {p['sell_price']:.2f}**{promo_txt} (Puhunan PHP {p['cost_price']:.2f}, ginansya +PHP {margin_unit:.2f}/pc) · "
+                    f"Nahibilin **{int(p['stock'])} pcs** · Nahalin 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%{exp_txt})"
+                    + (f"\n  ↳ {fc_part}" if fc_part else "")
                 )
             elif lang == "tl":
+                fc_part = f"Forecast susunod 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), bilhin: **{buy7}** · Mauubos sa: *{days_left}*" if r7_it else ""
                 lines.append(
-                    f"• **{p['name']}** [{p['category']}]: Natitira **{int(p['stock'])}**, Presyo **PHP {p['sell_price']:.2f}** (Puhunan PHP {p['cost_price']:.2f}), "
-                    f"Nabenta sa 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%{exp_txt})"
+                    f"• **{p['name']}** [{p['category']}]: Benta **PHP {p['sell_price']:.2f}**{promo_txt} (Puhunan PHP {p['cost_price']:.2f}, kita +PHP {margin_unit:.2f}/pc) · "
+                    f"Natitira **{int(p['stock'])} pcs** · Nabenta 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%{exp_txt})"
+                    + (f"\n  ↳ {fc_part}" if fc_part else "")
                 )
             else:
+                fc_part = f"Next 7d forecast: **{p7_need} pcs** (30d: **{p30_need} pcs**), order **{buy7}** · Runway: *{days_left}*" if r7_it else ""
                 lines.append(
-                    f"• **{p['name']}** [{p['category']}]: Stock **{int(p['stock'])}**, Sell **PHP {p['sell_price']:.2f}** (Cost PHP {p['cost_price']:.2f}), "
-                    f"Sold 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%{exp_txt})"
+                    f"• **{p['name']}** [{p['category']}]: Sell **PHP {p['sell_price']:.2f}**{promo_txt} (Cost PHP {p['cost_price']:.2f}, profit +PHP {margin_unit:.2f}/pc) · "
+                    f"Stock **{int(p['stock'])} pcs** · Sold 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%{exp_txt})"
+                    + (f"\n  ↳ {fc_part}" if fc_part else "")
                 )
         return {"answer": "\n".join(lines), "intent": "product_lookup", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
