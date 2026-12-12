@@ -200,8 +200,9 @@ def classify_intent(question: str) -> tuple[str, float]:
         return "fast_vs_slow_params", 0.98
     if any(k in q for k in ("pasko", "christmas", "halloween", "undas", "summer", "next month", "sunod buwan", "sunod na buwan", "susunod na buwan", "okasyon", "occasion")):
         return "seasonal_forecast", 0.97
-    if any(k in q for k in ("ipares", "pares", "bundle", "decline", "bumaba", "niubos", "grow", "recover", "bawi", "makabawi")):
-        return "bundle_recovery", 0.97
+    if any(k in q for k in ("ipares", "pares", "bundle", "combo", "promo", "diskwento", "decline", "bumaba", "niubos", "grow", "recover", "bawi", "makabawi")):
+        if not any(exp in q for exp in ("expire", "expired", "expiry")):
+            return "bundle_recovery", 0.97
 
     m = _load_nlp()
     q_w = m["word_vec"].transform([q])
@@ -600,19 +601,23 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             "**Slow-Moving, Non-Moving, and Declining Items (Last 30 Days):**"
         ]
         for i in slow_list[:8]:
+            has_doh = i.get("days_on_hand") is not None
             doh_txt = _fmt_days(i["days_on_hand"], lang)
             fsn_lbl = _fsn_text(i["fsn"], lang)
             if lang == "ceb":
+                doh_phrase = f"molungtad og {doh_txt}" if has_doh else doh_txt
                 lines.append(
-                    f"• **{i['name']}** (*{fsn_lbl}*) — {int(i['units_30d'])} nahalin (stock: {int(i['stock'])}, molungtad og {doh_txt}, trend {i['trend_pct']:+.0f}%)"
+                    f"• **{i['name']}** (*{fsn_lbl}*) — {int(i['units_30d'])} nahalin (stock: {int(i['stock'])}, {doh_phrase}, trend {i['trend_pct']:+.0f}%)"
                 )
             elif lang == "tl":
+                doh_phrase = f"tatagal ng {doh_txt}" if has_doh else doh_txt
                 lines.append(
-                    f"• **{i['name']}** (*{fsn_lbl}*) — {int(i['units_30d'])} nabenta (stock: {int(i['stock'])}, tatagal ng {doh_txt}, trend {i['trend_pct']:+.0f}%)"
+                    f"• **{i['name']}** (*{fsn_lbl}*) — {int(i['units_30d'])} nabenta (stock: {int(i['stock'])}, {doh_phrase}, trend {i['trend_pct']:+.0f}%)"
                 )
             else:
+                doh_phrase = f"{doh_txt} on hand" if has_doh else doh_txt
                 lines.append(
-                    f"• **{i['name']}** (*{fsn_lbl}*) — {int(i['units_30d'])} sold (stock: {int(i['stock'])}, {doh_txt} on hand, trend {i['trend_pct']:+.0f}%)"
+                    f"• **{i['name']}** (*{fsn_lbl}*) — {int(i['units_30d'])} sold (stock: {int(i['stock'])}, {doh_phrase}, trend {i['trend_pct']:+.0f}%)"
                 )
         lines.append(
             "\nTip: Pangutana og *'Unsay ipares sa slow-moving?'* aron makita ang combo promos!" if lang == "ceb" else

@@ -39,13 +39,15 @@ flavor_preference,en,which flavor or variant sells best in my store
 flavor_preference,en,compare flavors or variants in my store
 bundle_recovery,ceb,unsaon pag grow balik after decline o pag ubos sa halin
 bundle_recovery,ceb,unsay ipares o i bundle para sa slow moving products
+bundle_recovery,ceb,unsay nindot nga combo o promo para sa hinay nga stocks
 bundle_recovery,ceb,unsaon pagtabang sa tindahan nga mosaka balik ang benta
 bundle_recovery,tl,paano makabawi at tumaas ulit ang benta pagkatapos bumaba
 bundle_recovery,tl,ano ang magandang ipares o i-bundle sa slow moving products
+bundle_recovery,tl,anong magandang combo o promo o diskwento para sa mabagal na paninda
 bundle_recovery,tl,paano mapapabilis maubos ang mabagal na paninda
 bundle_recovery,en,how can the store recover and grow after a sales decline
 bundle_recovery,en,what products should i pair or bundle with slow moving items
-bundle_recovery,en,suggest combo bundles and recovery actions
+bundle_recovery,en,suggest combo bundles promos safe discounts and recovery actions
 seasonal_forecast,ceb,unsay need nga products para sunod buwan o pasko o halloween
 seasonal_forecast,ceb,unsay prediksyon para next month ug okasyon
 seasonal_forecast,ceb,unsay andamon para undas summer o pasukan
