@@ -302,7 +302,7 @@ a { text-decoration: none; }
 .ss-about-card a { color: var(--accent); font-weight: 600; }
 .ss-about-card a:hover { text-decoration: underline; }
 .app-footer {
-  margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line);
+  margin-top: 26px; padding: 14px 56px 0 0; border-top: 1px solid var(--line);
   display: flex; align-items: center; justify-content: space-between;
   flex-wrap: wrap; gap: 8px 16px;
   font-size: 12px; color: var(--muted);
@@ -841,8 +841,8 @@ a { text-decoration: none; }
 
 .back-to-top-btn {
   position: fixed;
-  right: 18px;
-  bottom: 20px;
+  right: 20px;
+  bottom: 64px;
   z-index: 1014;
   width: 44px;
   height: 44px;
@@ -1045,7 +1045,7 @@ a { text-decoration: none; }
   .prod-picker { width: 100%; min-width: 0; max-width: 100%; }
   .seg-group { max-width: 100%; flex-wrap: wrap; }
   .auth-hero { min-height: 200px; height: 200px; padding: 12px; }
-  .back-to-top-btn { right: 14px; bottom: 16px; width: 42px; height: 42px; }
+  .back-to-top-btn { right: 14px; bottom: 64px; width: 42px; height: 42px; }
 }
 
 /* Searchable product picker dropdown on Forecasts page. */

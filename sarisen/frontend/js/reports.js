@@ -506,6 +506,7 @@
               : "Zero expired or damaged stock losses recorded in this period.");
     }
     const noLossLbl = lang === "ceb" ? "Walay alkansi" : lang === "tl" ? "Walang lugi" : "No expired or damaged losses in period";
+    const zeroLossScale = !hasReasonData || reasons.every((r) => Number(r.est_loss || 0) <= 0);
     setChart({
       type: "bar",
       data: {
@@ -526,9 +527,16 @@
         plugins: { legend: { display: false } },
         scales: {
           x: {
+            min: 0,
             beginAtZero: true,
+            ...(zeroLossScale ? { suggestedMax: 100 } : {}),
             grid: { color: "#eef2f8" },
-            ticks: { callback: (v) => pesoShort(v) },
+            ticks: {
+              maxTicksLimit: zeroLossScale ? 5 : 6,
+              precision: 0,
+              ...(zeroLossScale ? { stepSize: 25 } : {}),
+              callback: (v) => pesoShort(v),
+            },
             title: { display: true, text: lang === "ceb" ? "Alkansi (₱)" : lang === "tl" ? "Lugi (₱)" : "Estimated Cost Lost (₱)", font: { size: 11 } },
           },
           y: { grid: { display: false } },

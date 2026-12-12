@@ -305,6 +305,7 @@
       body.innerHTML = `<div class="empty" style="padding:18px 8px">No anomalies detected.</div>`;
       return;
     }
+    const revLabel = t("al_reviewed_pill");
     body.innerHTML = alerts
       .slice(0, 4)
       .map(
@@ -316,7 +317,7 @@
             <div class="alert-title">${escapeHtml(a.message)}</div>
             <div class="alert-meta">
               ${escapeHtml(a.product_name || "Product")} · ${prettyDateFull(a.alert_date)}
-              ${a.is_verified ? ' · <span class="badge-x bg-low">verified</span>' : ""}
+              ${a.is_verified ? ` · <span class="badge-x bg-low">${escapeHtml(revLabel)}</span>` : ""}
             </div>
           </div>
         </div>`
