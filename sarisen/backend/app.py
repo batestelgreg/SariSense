@@ -58,7 +58,7 @@ from ml.analytics import (
     compute_store_trend_state,
     rolling_window_dates,
 )
-from ml.assistant_nlp import answer_question
+from ml.assistant_nlp import answer_question, extract_sales_period
 from ml.engine import (
     build_series,
     detect_anomalies,
@@ -1839,7 +1839,7 @@ def list_sales():
         except ValueError:
             days = 7
         end_date = today
-        start_date = today - timedelta(days=days)
+        start_date = rolling_window_dates(today, days)["start_date"]
 
     where = ["s.store_id = %s", "s.sold_at >= %s", "s.sold_at <= %s"]
     params = [g.store_id, start_date, end_date]
@@ -3235,6 +3235,77 @@ def _assistant_extra_metrics(store_id: str) -> dict:
     }
 
 
+def _query_sales_period_summary(store_id: str, period) -> dict:
+    """Query live store-scoped sales, cost, profit, and top items for a requested period."""
+    today = today_ph()
+    is_all = period == "all"
+    if is_all:
+        where_sql = "s.store_id = %s"
+        params = (store_id,)
+        start_date = None
+        days = None
+    else:
+        days = max(1, min(int(period), 365))
+        start_date = rolling_window_dates(today, days)["start_date"]
+        where_sql = "s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s"
+        params = (store_id, start_date, today)
+
+    with db_cursor() as cur:
+        cur.execute(
+            f"""
+            select count(*)::int as transactions,
+                   coalesce(sum(s.quantity), 0)::int as units,
+                   coalesce(sum(s.quantity * s.unit_price), 0) as revenue,
+                   coalesce(sum(s.quantity * p.cost_price), 0) as cost
+            from sales s
+            join products p on p.id = s.product_id
+            where {where_sql}
+            """,
+            params,
+        )
+        row = cur.fetchone() or {}
+        cur.execute(
+            f"""
+            select p.name,
+                   coalesce(sum(s.quantity), 0)::int as units,
+                   coalesce(sum(s.quantity * s.unit_price), 0) as revenue
+            from sales s
+            join products p on p.id = s.product_id
+            where {where_sql}
+            group by p.id, p.name
+            order by units desc, revenue desc
+            limit 3
+            """,
+            params,
+        )
+        top_products = [
+            {
+                "name": r["name"],
+                "units": int(r["units"] or 0),
+                "revenue": round(float(r["revenue"] or 0), 2),
+            }
+            for r in cur.fetchall()
+        ]
+
+    rev = round(float(row.get("revenue") or 0), 2)
+    cost = round(float(row.get("cost") or 0), 2)
+    profit = round(rev - cost, 2)
+    margin = round((profit / rev) * 100.0, 1) if rev > 0 else 0.0
+    return {
+        "is_all_time": is_all,
+        "days": days,
+        "start_date": start_date.isoformat() if start_date else None,
+        "end_date": today.isoformat(),
+        "transactions": int(row.get("transactions") or 0),
+        "units": int(row.get("units") or 0),
+        "revenue": rev,
+        "cost": cost,
+        "profit": profit,
+        "margin_pct": margin,
+        "top_products": top_products,
+    }
+
+
 def _assistant_data(store_id: str) -> dict:
     """Fetch store snapshot, 7/30-day restock data, FSN, recovery, seasonal, and movement metrics."""
     fsn_bundle = _fsn_cached(store_id)
@@ -3405,6 +3476,9 @@ def assistant():
             history = list(reversed(cur.fetchall()))
 
     bundle = _assistant_data(g.store_id)
+    req_period = extract_sales_period(question)
+    if req_period is not None:
+        bundle["custom_sales_period"] = _query_sales_period_summary(g.store_id, req_period)
     req_lang = (data.get("language") or "").strip().lower()
     preferred_lang = req_lang if req_lang in ("en", "tl", "ceb") else bundle["snap"].get("language", "en")
     nlp_res = answer_question(bundle, question=question, preferred_lang=preferred_lang)
