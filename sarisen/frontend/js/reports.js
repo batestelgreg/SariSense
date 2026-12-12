@@ -149,7 +149,12 @@
     const isDeclining = sum.trend_status === "declining" && trendPct <= -5 && absTrendPct >= 5;
     const isGrowth = sum.trend_status === "growing" && trendPct >= 5 && absTrendPct >= 5;
     const badgeEl = $("repChartBadge");
-    if (badgeEl) badgeEl.innerHTML = trendBadgeHtml(trendPct);
+    if (badgeEl) {
+      const winNote = sum.trend_window === "half"
+        ? (lang === "ceb" ? "vs. unang katunga" : lang === "tl" ? "vs. unang kalahati" : "vs. prior half")
+        : (lang === "ceb" ? "vs. miaging semana" : lang === "tl" ? "vs. nakaraang linggo" : "vs. Last 7d");
+      badgeEl.innerHTML = `${trendBadgeHtml(trendPct)} <span class="hint" style="font-size:11.5px">(${escapeHtml(winNote)})</span>`;
+    }
 
     const hlEl = $("repChartHeadline");
     if (hlEl) {
@@ -334,28 +339,31 @@
       },
       {
         label: lang === "ceb" ? "Alerto sa Stock" : lang === "tl" ? "Alerto sa Stock" : "Stock Alerts",
-        value: `${(sum.out_of_stock || 0) + (sum.low_stock || 0)} ${t("pcs")}`,
+        value: fmtItems((sum.out_of_stock || 0) + (sum.low_stock || 0)),
         foot: `${sum.out_of_stock || 0} ${t("status_out_stock")} · ${sum.low_stock || 0} ${t("status_low_stock")}`,
       },
       {
         label: lang === "ceb" ? "Alerto sa Expiration" : lang === "tl" ? "Alerto sa Expiration" : "Expiration Alerts",
-        value: `${(sum.expired || 0) + (sum.almost_expired || 0)} ${t("pcs")}`,
+        value: fmtItems((sum.expired || 0) + (sum.almost_expired || 0)),
         foot: `${sum.expired || 0} expired · ${sum.almost_expired || 0} ≤14d`,
       },
     ]);
 
     $("repChartTitle").textContent =
       lang === "ceb" ? "Balor sa Imbentaryo Matag Kategorya" : lang === "tl" ? "Halaga ng Imbentaryo Bawat Kategorya" : "Inventory Value by Category";
-    $("repChartSub").textContent = fmtItems(cats.length);
+    $("repChartSub").textContent = fmtCategories(cats.length);
     const invHead = $("repChartHeadline");
+    const expTotal = (sum.expired || 0) + (sum.almost_expired || 0);
     if (invHead) {
-      invHead.className = `chart-headline${(sum.expired || 0) + (sum.almost_expired || 0) > 0 ? " is-decline" : ""}`;
-      invHead.textContent = (sum.expired || 0) + (sum.almost_expired || 0) > 0
+      invHead.className = `chart-headline${expTotal > 0 ? " is-decline" : ""}`;
+      invHead.textContent = expTotal > 0
         ? (lang === "ceb"
-            ? `Naay ${(sum.expired || 0) + (sum.almost_expired || 0)} ka produkto nga expired o hapit ma-expire — i-discount dayon o i-bundle.`
+            ? `Naay ${fmtItems(expTotal)} nga expired o hapit ma-expire — i-discount dayon o i-bundle.`
             : lang === "tl"
-              ? `May ${(sum.expired || 0) + (sum.almost_expired || 0)} produkto na expired o malapit ma-expire — unahing ibenta o i-bundle.`
-              : `Watch out: ${(sum.expired || 0) + (sum.almost_expired || 0)} item(s) are expired or expiring within 14 days — prioritize selling them first.`)
+              ? `May ${fmtItems(expTotal)} na expired o malapit ma-expire — unahing ibenta o i-bundle.`
+              : expTotal === 1
+                ? "Watch out: 1 item is expired or expiring within 14 days — prioritize selling it first."
+                : `Watch out: ${expTotal} items are expired or expiring within 14 days — prioritize selling them first.`)
         : (lang === "ceb"
             ? `Naa kay ${peso(sum.cost_value)} nga puhunan sa estante (posibleng halin ${peso(sum.retail_value)}).`
             : lang === "tl"
@@ -678,8 +686,11 @@
       ? rows
           .map((i) => {
             const qty = Math.max(0, Math.round(Number(i.suggested_quantity || 0)));
+            const isPaused = Boolean(i.restock_paused) || i.restock_action === "pause_buying";
             const qtyHtml = qty === 0
-              ? `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`
+              ? (isPaused
+                  ? `<span class="badge-x bg-medium" title="Reordering paused: clear slow, overstocked, or expiring stock first.">${escapeHtml(t("paused_clear"))}</span>`
+                  : `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`)
               : `<strong>+${fmtWhole(qty)}</strong>`;
             return `
           <tr>

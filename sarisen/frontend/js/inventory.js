@@ -250,6 +250,14 @@
     $("productsPane").style.display = isLogs ? "none" : "block";
     if ($("prodGuideStrip")) $("prodGuideStrip").style.display = isLogs ? "none" : "block";
     $("logsPane").style.display = isLogs ? "block" : "none";
+    const prodPager = $("productsPane")?.nextElementSibling;
+    if (prodPager && prodPager.classList.contains("ss-pager")) {
+      prodPager.hidden = isLogs;
+    }
+    const logPager = $("logsPane")?.nextElementSibling;
+    if (logPager && logPager.classList.contains("ss-pager") && !isLogs) {
+      logPager.hidden = true;
+    }
     $("prodControls").style.setProperty("display", isLogs ? "none" : "flex", "important");
     $("logControls").style.setProperty("display", isLogs ? "flex" : "none", "important");
     if ($("printInvBtn")) {

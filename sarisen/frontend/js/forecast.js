@@ -242,13 +242,17 @@
       ovBadge.innerHTML = trendBadgeHtml(trend.rev_change_pct);
     }
 
+    const withSales = Math.round(sum.products_needed || 0);
+    const inStore = Math.round(sum.existing_count || withSales);
+    const newCount = Math.round(sum.new_suggestion_count || 0);
+    const invSpanTxt = withSales === inStore ? fmtItems(inStore) : `${withSales} with sales (of ${inStore} in store)`;
     $("ovUnits").textContent = fmtUnits(sum.total_expected_units || 0);
     $("ovUnitsFoot").textContent =
       lang === "ceb"
-        ? `30 ka adlaw para sa ${occ.month_name || "Sunod Buwan"} · ${fmtItems(sum.products_needed || 0)} + ${Math.round(sum.new_suggestion_count || 0)} sugyot (Chart: ${horizon}d)`
+        ? `30 ka adlaw para sa ${occ.month_name || "Sunod Buwan"} · ${withSales}/${inStore} naay halin + ${newCount} sugyot (Chart: ${horizon}d)`
         : lang === "tl"
-          ? `30 araw para sa ${occ.month_name || "Susunod na Buwan"} · ${fmtItems(sum.products_needed || 0)} + ${Math.round(sum.new_suggestion_count || 0)} mungkahi (Chart: ${horizon}d)`
-          : `${occ.month_name || "Monthly"} 30-day projection · ${fmtItems(sum.products_needed || 0)} + ${Math.round(sum.new_suggestion_count || 0)} new (Chart: ${horizon}d)`;
+          ? `30 araw para sa ${occ.month_name || "Susunod na Buwan"} · ${withSales}/${inStore} may benta + ${newCount} mungkahi (Chart: ${horizon}d)`
+          : `${occ.month_name || "Monthly"} 30d outlook · ${invSpanTxt} + ${newCount} new (Chart: ${horizon}d)`;
 
     $("ovRevenue").textContent = peso(sum.total_expected_revenue || 0);
     $("ovRevenueFoot").textContent =

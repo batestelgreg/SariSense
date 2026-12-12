@@ -6,6 +6,15 @@
   const $ = (id) => document.getElementById(id);
   let lastAlerts = [];
   let lastClosedPeriods = [];
+  let filterMode = "unverified";
+
+  function updateCounts() {
+    const needs = lastAlerts.filter((a) => !a.is_verified).length;
+    const rev = lastAlerts.length - needs;
+    if ($("alCountNeeds")) $("alCountNeeds").textContent = String(needs);
+    if ($("alCountReviewed")) $("alCountReviewed").textContent = String(rev);
+    if ($("alCountAll")) $("alCountAll").textContent = String(lastAlerts.length);
+  }
 
   async function load() {
     $("alertList").innerHTML = `<div class="empty">${escapeHtml(t("loading"))}</div>`;
@@ -15,6 +24,7 @@
       setAlertBadgeCount(unverified);
       lastAlerts = res.alerts || [];
       lastClosedPeriods = res.closed_periods || [];
+      updateCounts();
       updateMarkAllBtn(unverified);
       const hintWrap = $("alHintWrap");
       if (hintWrap && !hintWrap.querySelector(".ss-info-tip")) {
@@ -67,14 +77,27 @@
   function render(alerts) {
     const list = $("alertList");
     const lang = storeLang();
-    if (!alerts.length) {
-      list.innerHTML = `<div class="empty">${
-        lang === "ceb"
-          ? "Walay nakitang talagsaong halin. Normal ra ang dagan sa imong tindahan."
-          : lang === "tl"
-            ? "Walang nakitang kakaibang benta. Normal ang takbo ng tindahan."
-            : "No anomalies detected. Your sales look normal."
-      }</div>`;
+    const visible = filterMode === "unverified"
+      ? alerts.filter((a) => !a.is_verified)
+      : filterMode === "verified"
+        ? alerts.filter((a) => a.is_verified)
+        : alerts;
+
+    if (!visible.length) {
+      const emptyMsg = filterMode === "unverified"
+        ? (lang === "ceb"
+            ? "Limpyo na tanan — walay alerto nga angay susihon karon."
+            : lang === "tl"
+              ? "Ayos na lahat — walang alertong kailangang suriin ngayon."
+              : "All caught up — no unreviewed anomalies right now.")
+        : filterMode === "verified"
+          ? (lang === "ceb" ? "Wala pay nasusi nga alerto." : lang === "tl" ? "Wala pang nasuring alerto." : "No reviewed alerts yet.")
+          : (lang === "ceb"
+              ? "Walay nakitang talagsaong halin. Normal ra ang dagan sa imong tindahan."
+              : lang === "tl"
+                ? "Walang nakitang kakaibang benta. Normal ang takbo ng tindahan."
+                : "No anomalies detected. Your sales look normal.");
+      list.innerHTML = `<div class="empty">${escapeHtml(emptyMsg)}</div>`;
       return;
     }
 
@@ -82,7 +105,7 @@
     const viewLabel = lang === "ceb" ? "Tan-awa sa chart &rarr;" : lang === "tl" ? "Tingnan sa chart &rarr;" : "View on chart &rarr;";
     const verLabel = lang === "ceb" ? "nasusi" : lang === "tl" ? "nasuri" : "reviewed";
 
-    list.innerHTML = alerts
+    list.innerHTML = visible
       .map(
         (a) => `
         <div class="alert-item sev-${escapeHtml(a.severity || "medium")}${a.product_id ? " alert-link" : ""}"
@@ -113,6 +136,7 @@
       await api("/api/alerts/verify-all", { method: "POST" });
       setAlertBadgeCount(0);
       lastAlerts = lastAlerts.map((a) => ({ ...a, is_verified: true }));
+      updateCounts();
       updateMarkAllBtn(0);
       render(lastAlerts);
       toast(storeLang() === "ceb" ? "Nasusi na tanan nga alerto." : storeLang() === "tl" ? "Minarkahan na lahat ng alerto." : "All alerts marked as reviewed.", "success");
@@ -135,6 +159,7 @@
         updateMarkAllBtn(unverified);
         const aid = Number(btn.dataset.verify);
         lastAlerts = lastAlerts.map((a) => (Number(a.id) === aid ? { ...a, is_verified: true } : a));
+        updateCounts();
         render(lastAlerts);
       } catch (err) {
         toast(err.message);
@@ -153,6 +178,16 @@
       sev: card.dataset.sev || "high",
     });
     location.href = `forecast.html?${qs.toString()}`;
+  });
+
+  $("alertFilterGroup")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-al-filter]");
+    if (!btn) return;
+    filterMode = btn.dataset.alFilter || "unverified";
+    document.querySelectorAll("[data-al-filter]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.alFilter === filterMode);
+    });
+    render(lastAlerts);
   });
 
   $("refreshBtn").addEventListener("click", load);

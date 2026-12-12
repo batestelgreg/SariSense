@@ -52,7 +52,14 @@
     <div id="closedPeriodsBox" class="mb-3" style="display:none"></div>
 
     <div class="card-x">
-      <h2><span data-i18n="al_detected">Detected anomalies</span> <span class="hint" id="alHintWrap" data-i18n="al_hint">last 30 days</span></h2>
+      <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+        <h2 class="mb-0"><span data-i18n="al_detected">Detected anomalies</span> <span class="hint" id="alHintWrap" data-i18n="al_hint">last 30 days</span></h2>
+        <div class="seg-group" id="alertFilterGroup" role="group" aria-label="Filter alerts">
+          <button type="button" class="seg-btn active" data-al-filter="unverified"><span data-i18n="al_tab_needs">Needs review</span> (<span id="alCountNeeds">0</span>)</button>
+          <button type="button" class="seg-btn" data-al-filter="verified"><span data-i18n="al_tab_reviewed">Reviewed</span> (<span id="alCountReviewed">0</span>)</button>
+          <button type="button" class="seg-btn" data-al-filter="all"><span data-i18n="al_tab_all">All</span> (<span id="alCountAll">0</span>)</button>
+        </div>
+      </div>
       <div id="alertList" class="list-scroll" data-auto-scroll="10">
         <div class="empty">Loading…</div>
       </div>
