@@ -533,32 +533,69 @@ a { text-decoration: none; }
 .auth-footer a { color: var(--navy); font-weight: 600; }
 .auth-footer a:hover { color: var(--accent); text-decoration: underline; }
 .auth-card {
-  width: 100%; max-width: 940px; background: #fff; border-radius: 20px;
+  width: 100%; max-width: 960px; background: #fff; border-radius: 20px;
   border: 1px solid var(--line);
-  overflow: hidden; display: grid; grid-template-columns: 1fr 1fr;
-  box-shadow: 0 24px 60px -24px rgba(16,24,40,.22);
+  overflow: hidden; display: grid; grid-template-columns: 1.04fr 1fr;
+  box-shadow: 0 24px 60px -24px rgba(16,24,40,.24);
 }
 .auth-hero {
-  background: linear-gradient(160deg, #ffffff 0%, #eef6f7 60%, #e1f3f2 100%);
+  position: relative;
+  min-height: 540px;
+  background: #1a2d50;
   border-right: 1px solid var(--line);
-  color: var(--ink);
-  padding: 40px 36px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 24px;
+  justify-content: flex-end;
+  overflow: hidden;
 }
-.auth-brand-top {
+.auth-hero-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+}
+.auth-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 28, 54, 0.02) 0%,
+    rgba(15, 28, 54, 0.08) 44%,
+    rgba(18, 36, 68, 0.72) 72%,
+    rgba(15, 29, 58, 0.94) 100%
+  );
+  pointer-events: none;
+}
+.auth-glass-card {
+  position: relative;
+  z-index: 2;
+  background: rgba(20, 38, 72, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  padding: 18px 20px;
+  color: #fff;
+  box-shadow: 0 12px 30px rgba(10, 20, 40, 0.28);
+}
+.auth-glass-head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 .auth-logo-lg {
-  width: 60px;
-  height: 60px;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
   border-radius: 50%;
   overflow: hidden;
-  margin-bottom: 14px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 .auth-logo-lg img {
   width: 100%;
@@ -567,63 +604,45 @@ a { text-decoration: none; }
   display: block;
 }
 .auth-brand-title {
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 800;
-  letter-spacing: -.4px;
-  color: var(--navy);
+  letter-spacing: -.3px;
+  color: #fff;
   margin: 0;
   line-height: 1.15;
 }
 .auth-brand-sub {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--accent);
-  margin: 3px 0 12px;
+  color: #5eead4;
+  margin: 2px 0 0;
 }
 .auth-brand-desc {
-  color: #475467;
-  font-size: 13.8px;
-  line-height: 1.55;
-  margin: 0;
+  color: rgba(241, 245, 249, 0.92);
+  font-size: 13px;
+  line-height: 1.48;
+  margin: 0 0 12px;
 }
-.auth-tiles {
+.auth-pills {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 7px;
 }
-.auth-tile {
-  display: flex;
+.auth-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  font-size: 11.8px;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.auth-tile-ico {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  display: grid;
-  place-items: center;
-  font-size: 16px;
-}
-.auth-tile-title {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--navy);
-  line-height: 1.25;
-}
-.auth-tile-desc {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 2px;
-  line-height: 1.35;
-}
-.auth-body { padding: 38px 36px; }
+.auth-pill i { color: #5eead4; font-size: 12.5px; }
+.auth-body { padding: 38px 36px; background: #fff; }
 .auth-tabs { display: flex; gap: 6px; background: #f1f4f9; padding: 5px; border-radius: 11px; margin-bottom: 22px; }
 .auth-tab {
   flex: 1; text-align: center; padding: 9px; border-radius: 8px;
