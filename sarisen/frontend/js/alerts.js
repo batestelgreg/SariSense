@@ -103,7 +103,7 @@
 
     const markLabel = lang === "ceb" ? "Nasusi na" : lang === "tl" ? "Nasuri na" : "Mark reviewed";
     const viewLabel = lang === "ceb" ? "Tan-awa sa chart &rarr;" : lang === "tl" ? "Tingnan sa chart &rarr;" : "View on chart &rarr;";
-    const verLabel = lang === "ceb" ? "nasusi" : lang === "tl" ? "nasuri" : "reviewed";
+    const verLabel = t("al_reviewed_pill");
 
     list.innerHTML = visible
       .map(
