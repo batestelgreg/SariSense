@@ -3137,7 +3137,8 @@ def _assistant_extra_metrics(store_id: str) -> dict:
     expired = []
     almost_expired = []
     out_of_stock = []
-    category_counts: dict[str, int] = defaultdict(int)
+    low_stock = []
+    category_stats: dict[str, dict] = {}
     cost_value = 0.0
     retail_value = 0.0
     total_units = 0
@@ -3147,12 +3148,21 @@ def _assistant_extra_metrics(store_id: str) -> dict:
         c_price = float(p["cost_price"] or 0)
         s_price = float(p["sell_price"] or 0)
         cat_name = p.get("category") or "General"
-        category_counts[cat_name] += 1
+        cs = category_stats.setdefault(cat_name, {
+            "count": 0, "units": 0, "cost_value": 0.0, "retail_value": 0.0, "items": []
+        })
+        cs["count"] += 1
+        cs["units"] += stock
+        cs["cost_value"] += stock * c_price
+        cs["retail_value"] += stock * s_price
+        cs["items"].append(p["name"])
         total_units += stock
         cost_value += stock * c_price
         retail_value += stock * s_price
         if stock == 0:
             out_of_stock.append(p["name"])
+        elif stock <= 5:
+            low_stock.append({"name": p["name"], "stock": stock})
 
         exp = p.get("expiration_date")
         if exp is not None:
@@ -3223,10 +3233,18 @@ def _assistant_extra_metrics(store_id: str) -> dict:
             "retail_value": round(retail_value, 2),
             "potential_profit": round(retail_value - cost_value, 2),
             "categories": [
-                {"name": k, "count": v}
-                for k, v in sorted(category_counts.items(), key=lambda x: (-x[1], x[0]))
+                {
+                    "name": k,
+                    "count": v["count"],
+                    "units": v["units"],
+                    "cost_value": round(v["cost_value"], 2),
+                    "retail_value": round(v["retail_value"], 2),
+                    "items": v["items"][:8],
+                }
+                for k, v in sorted(category_stats.items(), key=lambda x: (-x[1]["count"], -x[1]["retail_value"], x[0]))
             ],
             "out_of_stock": out_of_stock,
+            "low_stock": low_stock,
             "expired": expired,
             "almost_expired": almost_expired,
             "catalog": active_prods[:60],
