@@ -187,6 +187,66 @@ def _load_nlp():
     return _nlp_model
 
 
+_FUTURE_PERIOD_RE = re.compile(
+    r"\b(?:next|sunod|susunod|upcoming|forecast|restock\s+for)\s+\d+\s*(?:d|day|days|adlaw|araw|week|weeks|semana|linggo|month|months|buwan)\b",
+    re.IGNORECASE,
+)
+_DAYS_PERIOD_RE = re.compile(
+    r"\b(\d{1,3})\s*(?:d\b|days?\b|ka\s+adlaw\b|adlaw\b|araw\b)",
+    re.IGNORECASE,
+)
+_WEEKS_PERIOD_RE = re.compile(
+    r"\b(\d{1,2})\s*(?:weeks?\b|ka\s+semana\b|semana\b|linggo\b)",
+    re.IGNORECASE,
+)
+_MONTHS_PERIOD_RE = re.compile(
+    r"\b(\d{1,2})\s*(?:months?\b|ka\s+buwan\b|buwan\b)",
+    re.IGNORECASE,
+)
+_YEARS_PERIOD_RE = re.compile(
+    r"\b(\d)\s*(?:years?\b|ka\s+tuig\b|tuig\b|taon\b)",
+    re.IGNORECASE,
+)
+
+
+def extract_sales_period(question: str):
+    """
+    Extract an explicit historical sales period from a user question.
+    Returns an int in [1, 365] for N days, 'all' for all-time, or None if unspecified.
+    Ignores forward-looking forecast/restock windows (e.g. 'next 7 days').
+    """
+    q = (question or "").strip().lower()
+    if not q or _FUTURE_PERIOD_RE.search(q):
+        return None
+
+    if any(k in q for k in ("all time", "all-time", "overall sales", "total sales ever", "tanan nga halin", "lahat ng benta")):
+        return "all"
+
+    m = _DAYS_PERIOD_RE.search(q)
+    if m:
+        n = int(m.group(1))
+        if 1 <= n <= 365:
+            return n
+
+    m = _WEEKS_PERIOD_RE.search(q)
+    if m:
+        n = int(m.group(1)) * 7
+        if 1 <= n <= 365:
+            return n
+
+    m = _MONTHS_PERIOD_RE.search(q)
+    if m:
+        n = min(365, int(m.group(1)) * 30)
+        if 1 <= n <= 365:
+            return n
+
+    m = _YEARS_PERIOD_RE.search(q)
+    if m:
+        return 365
+
+    return None
+
+
 def classify_intent(question: str) -> tuple[str, float]:
     """Classify user query into an analytics intent using TF-IDF Cosine Similarity."""
     q = (question or "").strip().lower()
@@ -203,6 +263,13 @@ def classify_intent(question: str) -> tuple[str, float]:
     if any(k in q for k in ("ipares", "pares", "bundle", "combo", "promo", "diskwento", "decline", "bumaba", "niubos", "grow", "recover", "bawi", "makabawi")):
         if not any(exp in q for exp in ("expire", "expired", "expiry")):
             return "bundle_recovery", 0.97
+
+    req_period = extract_sales_period(q)
+    if req_period is not None:
+        has_sales_word = any(k in q for k in ("halin", "benta", "sales", "revenue", "profit", "ginansya", "kita", "income", "history"))
+        has_restock_word = any(k in q for k in ("restock", "paliton", "bilhin", "bibilhin", "order", "forecast", "predict"))
+        if has_sales_word and not has_restock_word:
+            return "sales_summary", 0.97
 
     m = _load_nlp()
     q_w = m["word_vec"].transform([q])
@@ -760,8 +827,61 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             lines.append(f"  - {r['reason']}: {int(r['units'])} pcs (PHP {r['est_loss']:,.2f})")
         return {"answer": "\n".join(lines), "intent": "stock_losses", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
-    # 11. Sales & Profit Summary
+    # 11. Sales & Profit Summary (supports dynamic requested period e.g. 90d, 60d, 14d, all-time)
     if intent == "sales_summary":
+        custom_p = bundle.get("custom_sales_period")
+        if custom_p:
+            is_all = bool(custom_p.get("is_all_time"))
+            days_n = int(custom_p.get("days") or 30)
+            tx = int(custom_p.get("transactions") or 0)
+            units = int(custom_p.get("units") or 0)
+            rev = float(custom_p.get("revenue") or 0.0)
+            cost = float(custom_p.get("cost") or 0.0)
+            profit = float(custom_p.get("profit") or 0.0)
+            margin = float(custom_p.get("margin_pct") or 0.0)
+            sdate = custom_p.get("start_date") or ""
+            edate = custom_p.get("end_date") or ""
+            date_span = f" ({sdate} – {edate})" if (sdate and edate and not is_all) else ""
+            top_items = custom_p.get("top_products") or []
+
+            if lang == "ceb":
+                p_lbl = "Tanan nga Na-record (All Time)" if is_all else f"Miaging {days_n} ka adlaw{date_span}"
+                lines = [
+                    f"**Sumaryo sa Halin — {p_lbl}:**",
+                    f"• **Kinatibuk-ang Halin:** **PHP {rev:,.2f}** (**{units:,} pcs**, **{tx:,} ka halin**)",
+                    f"• **Puhunan (Item Cost):** PHP {cost:,.2f}",
+                    f"• **Gibanabana nga Ginansya:** **PHP {profit:,.2f}** (**{margin:.1f}%** margin)",
+                ]
+                if top_items:
+                    lines.append("\n**Pinakakusog Nahalin Niining Panahona:**")
+                    for idx, tp in enumerate(top_items[:3], 1):
+                        lines.append(f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
+            elif lang == "tl":
+                p_lbl = "Lahat ng Naitalang Benta (All Time)" if is_all else f"Nakaraang {days_n} araw{date_span}"
+                lines = [
+                    f"**Buod ng Benta — {p_lbl}:**",
+                    f"• **Kabuuang Benta:** **PHP {rev:,.2f}** (**{units:,} pcs**, **{tx:,} transaksyon**)",
+                    f"• **Puhunan (Item Cost):** PHP {cost:,.2f}",
+                    f"• **Tinatayang Kita:** **PHP {profit:,.2f}** (**{margin:.1f}%** margin)",
+                ]
+                if top_items:
+                    lines.append("\n**Pinakamabenta sa Panahong Ito:**")
+                    for idx, tp in enumerate(top_items[:3], 1):
+                        lines.append(f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
+            else:
+                p_lbl = "All-Time Recorded Sales" if is_all else f"Last {days_n} Days{date_span}"
+                lines = [
+                    f"**Sales & Profit Summary — {p_lbl}:**",
+                    f"• **Total Sales:** **PHP {rev:,.2f}** (**{units:,} pcs**, **{tx:,} transactions**)",
+                    f"• **Item Cost (Capital):** PHP {cost:,.2f}",
+                    f"• **Est. Take-Home Profit:** **PHP {profit:,.2f}** (**{margin:.1f}%** margin)",
+                ]
+                if top_items:
+                    lines.append("\n**Top-Selling Items in This Period:**")
+                    for idx, tp in enumerate(top_items[:3], 1):
+                        lines.append(f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
+            return {"answer": "\n".join(lines), "intent": "sales_summary", "confidence": confidence, "suggestions": _default_suggestions(lang)}
+
         prof = extra.get("profit") or {}
         t = snap["today"]
         w = snap["week"]

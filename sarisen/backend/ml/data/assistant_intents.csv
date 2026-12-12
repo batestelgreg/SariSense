@@ -56,10 +56,13 @@ seasonal_forecast,tl,anong mga produkto ang malakas sa darating na okasyon
 seasonal_forecast,en,what products are needed next month for christmas halloween or upcoming occasion
 seasonal_forecast,en,predict next month seasonal demand and product list
 sales_summary,ceb,pila ang halin karon ug kita karong buwana
+sales_summary,ceb,pila akong halin sa tindahan ug sa miaging 90 ka adlaw
 sales_summary,ceb,pila ang revenue cost cogs gross profit ug margin
 sales_summary,tl,magkano ang benta ngayon kita at profit margin
+sales_summary,tl,magkano ang benta ko sa nakaraang 90 araw o lahat ng benta
 sales_summary,tl,kumusta ang takbo ng kita at benta sa tindahan
 sales_summary,en,how are my sales revenue gross profit and margin today
+sales_summary,en,what are my total sales in the last 90 days or all time
 sales_summary,en,show store financial summary and cogs
 expiration_discount,ceb,unsa nga produkto ang hapit na ma expire o expired na
 expiration_discount,ceb,discounted na ba ang product o unsay presyo gi usab
