@@ -1433,6 +1433,40 @@ function paintChrome() {
     });
   }
 
+  let backTopBtn = document.getElementById("backToTopBtn");
+  if (main && !backTopBtn) {
+    const lang = typeof window.storeLang === "function" ? window.storeLang() : "en";
+    const topLabel = lang === "ceb"
+      ? "Balik sa ibabaw"
+      : lang === "tl"
+        ? "Bumalik sa itaas"
+        : "Back to top";
+    backTopBtn = document.createElement("button");
+    backTopBtn.type = "button";
+    backTopBtn.id = "backToTopBtn";
+    backTopBtn.className = "back-to-top-btn";
+    backTopBtn.setAttribute("aria-label", topLabel);
+    backTopBtn.title = topLabel;
+    backTopBtn.innerHTML = `<i class="bi bi-arrow-up"></i>`;
+    document.body.appendChild(backTopBtn);
+    backTopBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  if (main && !window.__sarisenScrollUiBound) {
+    window.__sarisenScrollUiBound = true;
+    const syncScrollUi = () => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const topbar = document.querySelector(".mobile-topbar");
+      if (topbar) topbar.classList.toggle("is-scrolled", y > 8);
+      const topBtn = document.getElementById("backToTopBtn");
+      if (topBtn) topBtn.classList.toggle("show", y > 280);
+    };
+    window.addEventListener("scroll", syncScrollUi, { passive: true });
+    syncScrollUi();
+  }
+
   if (main && !main.querySelector(".app-footer")) {
     const devNames = APP_CREDITS.developers.map((d) => escapeHtml(d.name)).join(" &amp; ");
     const footer = document.createElement("footer");

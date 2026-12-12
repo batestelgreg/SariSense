@@ -8,6 +8,7 @@
   const forgotForm = document.getElementById("forgotForm");
   const errBox = document.getElementById("authError");
   const okBox = document.getElementById("authSuccess");
+  const demoHint = document.getElementById("authDemoHint");
 
   function clearAlerts() {
     errBox.style.display = "none";
@@ -22,6 +23,7 @@
     loginForm.style.display = name === "login" ? "block" : "none";
     registerForm.style.display = name === "register" ? "block" : "none";
     forgotForm.style.display = name === "forgot" ? "block" : "none";
+    if (demoHint) demoHint.style.display = name === "login" ? "" : "none";
     clearAlerts();
   }
   tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
