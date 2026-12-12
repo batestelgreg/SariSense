@@ -592,44 +592,61 @@
     $("kpiStockFoot").textContent = `${product.category || "General"} · ${fmtDaysWhole(product.lead_time_days)} lead`;
 
     const buyQty = Math.max(0, Math.round(Number(restock.suggested_quantity || 0)));
+    const isPaused = Boolean(restock.restock_paused) || restock.restock_action === "pause_buying";
     $("kpiSuggested").innerHTML = buyQty === 0
-      ? `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`
+      ? (isPaused
+          ? `<span class="badge-x bg-medium" title="Reordering paused: clear slow, overstocked, or expiring stock first.">${escapeHtml(t("paused_clear"))}</span>`
+          : `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`)
       : fmtUnits(buyQty);
-    $("kpiSuggestedFoot").textContent =
-      `${lang === "ceb" ? "Puhunan:" : lang === "tl" ? "Puhunan:" : "Capital needed:"} ${peso(restock.capital_needed)}`;
+    $("kpiSuggestedFoot").textContent = isPaused && buyQty === 0
+      ? (lang === "ceb"
+          ? "Ibaligya una pinaagi sa promo o combo"
+          : lang === "tl"
+            ? "Ibenta muna gamit ang promo o combo"
+            : "Clear current stock via promo or combo first")
+      : `${lang === "ceb" ? "Puhunan:" : lang === "tl" ? "Puhunan:" : "Capital needed:"} ${peso(restock.capital_needed)}`;
 
     const runway = restock.days_until_stockout;
     $("kpiRunway").textContent = fmtRunway(runway);
-    const statusTxt =
-      restock.urgency === "critical"
+    const statusTxt = isPaused
+      ? (restock.expiring_soon
+          ? (lang === "ceb" ? "Hapit ma-expire · Ibaligya una" : lang === "tl" ? "Malapit ma-expire · Ibenta muna" : "Expiring soon · Clear first")
+          : (lang === "ceb" ? "Gipugngan una ang pagpalit" : lang === "tl" ? "Pansamantalang itinigil ang pagbili" : "Reordering paused"))
+      : restock.urgency === "critical"
         ? (lang === "ceb" ? "Palit dayon" : lang === "tl" ? "Bilhin agad" : "Order immediately")
         : restock.urgency === "high"
           ? (lang === "ceb" ? "Restock sa dili madugay" : lang === "tl" ? "Mag-restock na malapit" : "Restock soon")
           : (lang === "ceb" ? "Sakto pa ang stock" : lang === "tl" ? "Maayos pa ang stock" : "Stock looks healthy");
     $("kpiRunwayFoot").innerHTML =
-      `<span class="badge-x bg-${escapeHtml(restock.urgency)}">${escapeHtml(urgencyLocalized(restock.urgency))}</span> ${escapeHtml(statusTxt)}`;
+      `<span class="badge-x bg-${escapeHtml(isPaused ? "medium" : restock.urgency)}">${escapeHtml(isPaused ? t("paused_clear") : urgencyLocalized(restock.urgency))}</span> ${escapeHtml(statusTxt)}`;
 
     const prodHead = $("prodHeadline");
     if (prodHead) {
       const pDecline = Boolean(product.is_declining) || Number(product.trend_pct || 0) <= -5;
-      prodHead.className = `chart-headline${pDecline ? " is-decline" : ""}`;
-      prodHead.textContent = pDecline
+      prodHead.className = `chart-headline${(pDecline || isPaused) ? " is-decline" : ""}`;
+      prodHead.textContent = isPaused
         ? (lang === "ceb"
-            ? `Hinay ang halin sa ${product.name} karon — bantayi ang stock ug ayaw palabig order sa sunod ${horizon} ka adlaw.`
+            ? `Gipugngan una ang pag-order sa ${product.name} — ibaligya o i-promo una ang nahibilin nga stock.`
             : lang === "tl"
-              ? `Humina ang benta ng ${product.name} kamakailan — mag-ingat sa pag-order sa susunod na ${horizon} araw.`
-              : `${product.name} slowed down recently — order only what you need for the next ${horizon} days.`)
-        : buyQty > 0
+              ? `Pansamantalang itinigil ang pag-order ng ${product.name} — ubusin muna gamit ang promo o combo.`
+              : `Hold reordering ${product.name} for now — focus on clearing current stock via promo or combo first.`)
+        : pDecline
           ? (lang === "ceb"
-              ? `Gilauman nga mahalin ang ${fmtUnits(total_predicted)} sa sunod ${horizon} ka adlaw — palit og +${buyQty} aron dili mahutdan.`
+              ? `Hinay ang halin sa ${product.name} karon — bantayi ang stock ug ayaw palabig order sa sunod ${horizon} ka adlaw.`
               : lang === "tl"
-                ? `Inaasahang mabebenta ang ${fmtUnits(total_predicted)} sa susunod na ${horizon} araw — magdagdag ng +${buyQty}.`
-                : `Expect about ${fmtUnits(total_predicted)} to sell over the next ${horizon} days — plan to buy +${buyQty}.`)
-          : (lang === "ceb"
-              ? `Sakto ang imong stock sa ${product.name} para sa sunod ${horizon} ka adlaw.`
-              : lang === "tl"
-                ? `Sapat pa ang stock ng ${product.name} para sa susunod na ${horizon} araw.`
-                : `Your current stock covers expected ${product.name} sales for the next ${horizon} days.`);
+                ? `Humina ang benta ng ${product.name} kamakailan — mag-ingat sa pag-order sa susunod na ${horizon} araw.`
+                : `${product.name} slowed down recently — order only what you need for the next ${horizon} days.`)
+          : buyQty > 0
+            ? (lang === "ceb"
+                ? `Gilauman nga mahalin ang ${fmtUnits(total_predicted)} sa sunod ${horizon} ka adlaw — palit og +${buyQty} aron dili mahutdan.`
+                : lang === "tl"
+                  ? `Inaasahang mabebenta ang ${fmtUnits(total_predicted)} sa susunod na ${horizon} araw — magdagdag ng +${buyQty}.`
+                  : `Expect about ${fmtUnits(total_predicted)} to sell over the next ${horizon} days — plan to buy +${buyQty}.`)
+            : (lang === "ceb"
+                ? `Sakto ang imong stock sa ${product.name} para sa sunod ${horizon} ka adlaw.`
+                : lang === "tl"
+                  ? `Sapat pa ang stock ng ${product.name} para sa susunod na ${horizon} araw.`
+                  : `Your current stock covers expected ${product.name} sales for the next ${horizon} days.`);
     }
 
     renderChart(history, forecast, product, restock);
