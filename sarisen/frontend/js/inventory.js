@@ -160,6 +160,7 @@
       if (filterMode === "active" && !p.is_active) return false;
       if (filterMode === "inactive" && p.is_active) return false;
       if (filterMode === "low" && (!p.is_active || p.stock > 5)) return false;
+      if (filterMode === "fast" && (!p.is_active || p.fsn !== "fast")) return false;
       if (filterMode === "slow" && (!p.is_active || (p.fsn !== "slow" && p.fsn !== "non_moving"))) return false;
       if (filterMode === "expiring") {
         const exp = getExpirationStatus(p.expiration_date);
