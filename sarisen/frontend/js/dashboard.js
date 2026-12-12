@@ -20,14 +20,15 @@
     if (force) restockCache.clear();
     paintHorizonButtons();
     const seq = ++restockSeq;
+    const reqHorizon = horizon;
     try {
       const [dash, restock] = await Promise.all([
         api("/api/dashboard"),
-        restockCache.has(horizon)
-          ? Promise.resolve(restockCache.get(horizon))
-          : api(`/api/restock?days=${horizon}`),
+        restockCache.has(reqHorizon)
+          ? Promise.resolve(restockCache.get(reqHorizon))
+          : api(`/api/restock?days=${reqHorizon}`),
       ]);
-      restockCache.set(horizon, restock);
+      restockCache.set(Number(restock?.horizon_days || reqHorizon), restock);
       if (seq !== restockSeq) return;
       renderKpis(dash, restock.summary);
       renderTrend(dash.trend, dash.trend_state);
@@ -50,16 +51,17 @@
   }
 
   async function loadRestock() {
-    if (restockCache.has(horizon)) {
-      const cached = restockCache.get(horizon);
+    const reqHorizon = horizon;
+    if (restockCache.has(reqHorizon)) {
+      const cached = restockCache.get(reqHorizon);
       renderRestock(cached);
       renderRestockKpi(cached.summary);
       return;
     }
     const seq = ++restockSeq;
     try {
-      const restock = await api(`/api/restock?days=${horizon}`);
-      restockCache.set(horizon, restock);
+      const restock = await api(`/api/restock?days=${reqHorizon}`);
+      restockCache.set(Number(restock?.horizon_days || reqHorizon), restock);
       if (seq !== restockSeq) return;
       renderRestock(restock);
       renderRestockKpi(restock.summary);
