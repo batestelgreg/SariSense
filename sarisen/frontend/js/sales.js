@@ -23,6 +23,19 @@
     return hasPromo ? Number(p.promo_price) : Number(p.sell_price || 0);
   }
 
+  function stockOf(p) {
+    return Math.max(0, Math.round(Number(p?.stock || 0)));
+  }
+
+  function notifyStockLimit(p) {
+    const avail = stockOf(p);
+    if (avail <= 0) {
+      toast(`${p?.name || "Item"} ${t("sales_no_stock_msg")}`);
+      return;
+    }
+    toast(t("sales_max_stock_msg").replace("{stock}", String(avail)).replace("{name}", p?.name || "Item"));
+  }
+
   async function loadProducts() {
     try {
       const [prodRes, promoRes] = await Promise.all([
@@ -31,9 +44,12 @@
       ]);
       products = prodRes.products || [];
       activeCombos = promoRes.active_combos || [];
-      const activeIds = new Set(products.map((p) => p.id));
-      for (const pid of cart.keys()) {
-        if (!activeIds.has(pid)) cart.delete(pid);
+      const byId = new Map(products.map((p) => [p.id, p]));
+      for (const [pid, qty] of Array.from(cart.entries())) {
+        const prod = byId.get(pid);
+        const avail = stockOf(prod);
+        if (!prod || avail <= 0) cart.delete(pid);
+        else if (qty > avail) cart.set(pid, avail);
       }
       renderActiveCombos();
       renderGrid();
@@ -112,19 +128,21 @@
         const isNew = !prevCartIds.has(prod.id);
         const unitPrice = effectivePrice(prod);
         const hasPromo = unitPrice < Number(prod.sell_price || 0);
-        const lineTotal = unitPrice * qty;
+        const avail = stockOf(prod);
+        const cappedQty = Math.min(qty, avail);
+        const lineTotal = unitPrice * cappedQty;
         grandTotal += lineTotal;
-        totalUnits += qty;
+        totalUnits += cappedQty;
         return `
         <div class="cart-row${isNew ? " is-new" : ""}" data-pid="${escapeHtml(prod.id)}">
           <div class="cart-item-info">
             <div class="cart-item-name">${escapeHtml(prod.name)}${hasPromo ? `<span class="prod-promo-badge">${escapeHtml(t("promo_badge"))}</span>` : ""}</div>
-            <div class="cart-item-sub">${hasPromo ? `<span class="prod-price-old">${peso(prod.sell_price)}</span>` : ""}${peso(unitPrice)} · Stock: ${Math.round(prod.stock)}</div>
+            <div class="cart-item-sub">${hasPromo ? `<span class="prod-price-old">${peso(prod.sell_price)}</span>` : ""}${peso(unitPrice)} · Stock: ${avail}</div>
           </div>
           <div class="cart-stepper">
             <button type="button" class="cart-step-btn" data-cart-dec="${escapeHtml(prod.id)}" aria-label="Decrease quantity">&minus;</button>
-            <input type="number" class="cart-qty-input" data-cart-qty="${escapeHtml(prod.id)}" value="${qty}" min="1" max="100000" step="1" aria-label="Quantity" />
-            <button type="button" class="cart-step-btn" data-cart-inc="${escapeHtml(prod.id)}" aria-label="Increase quantity">+</button>
+            <input type="number" class="cart-qty-input" data-cart-qty="${escapeHtml(prod.id)}" value="${cappedQty}" min="1" max="${Math.max(1, avail)}" step="1" aria-label="Quantity" />
+            <button type="button" class="cart-step-btn" data-cart-inc="${escapeHtml(prod.id)}" aria-label="Increase quantity" ${cappedQty >= avail ? "disabled" : ""}>+</button>
           </div>
           <div class="cart-line-total">${peso(lineTotal)}</div>
           <button type="button" class="cart-rm-btn" data-cart-rm="${escapeHtml(prod.id)}" title="Remove" aria-label="Remove">&times;</button>
@@ -170,9 +188,12 @@
 
     grid.innerHTML = pageItems
       .map((p) => {
+        const avail = stockOf(p);
+        const isOut = avail <= 0;
         const exp = getExpirationStatus(p.expiration_date);
         const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
         const inCartQty = cart.get(p.id) || 0;
+        const outTag = isOut ? `<span class="prod-exp-tag is-out">${escapeHtml(t("status_out_stock"))}</span>` : "";
         const expTag =
           exp.state === "expired"
             ? `<span class="prod-exp-tag is-expired">Expired</span>`
@@ -183,11 +204,11 @@
           ? `<span class="prod-price-old">${peso(p.sell_price)}</span>${peso(p.promo_price)}`
           : peso(p.sell_price);
         return `
-        <button type="button" class="prod-btn ${inCartQty > 0 ? "selected" : ""} ${hasPromo ? "is-promo" : ""}"
-                data-id="${escapeHtml(p.id)}">
+        <button type="button" class="prod-btn ${inCartQty > 0 ? "selected" : ""} ${hasPromo ? "is-promo" : ""} ${isOut ? "is-out" : ""}"
+                data-id="${escapeHtml(p.id)}" ${isOut ? 'disabled aria-disabled="true"' : ""}>
           ${inCartQty > 0 ? `<span class="prod-qty-pill">&times;${inCartQty}</span>` : ""}
           <div class="prod-name">${escapeHtml(p.name)}${hasPromo ? `<span class="prod-promo-badge">${escapeHtml(t("promo_badge"))}</span>` : ""}</div>
-          <div class="prod-meta">Stock: ${p.stock}${expTag ? " " + expTag : ""}</div>
+          <div class="prod-meta">Stock: ${avail}${outTag ? " " + outTag : ""}${expTag ? " " + expTag : ""}</div>
           <div class="prod-price">${priceHtml}</div>
         </button>`;
       })
@@ -216,10 +237,20 @@
 
   $("prodGrid").addEventListener("click", (e) => {
     const btn = e.target.closest(".prod-btn[data-id]");
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     const pid = btn.dataset.id;
-    const nextQty = Math.min(100000, (cart.get(pid) || 0) + 1);
-    cart.set(pid, nextQty);
+    const prod = products.find((p) => p.id === pid);
+    const avail = stockOf(prod);
+    if (!prod || avail <= 0) {
+      notifyStockLimit(prod);
+      return;
+    }
+    const cur = cart.get(pid) || 0;
+    if (cur >= avail) {
+      notifyStockLimit(prod);
+      return;
+    }
+    cart.set(pid, cur + 1);
     renderGrid();
     renderCart();
   });
@@ -237,7 +268,14 @@
       renderCart();
     } else if (inc) {
       const pid = inc.dataset.cartInc;
-      cart.set(pid, Math.min(100000, (cart.get(pid) || 0) + 1));
+      const prod = products.find((p) => p.id === pid);
+      const avail = stockOf(prod);
+      const cur = cart.get(pid) || 0;
+      if (cur >= avail) {
+        notifyStockLimit(prod);
+        return;
+      }
+      cart.set(pid, cur + 1);
       renderGrid();
       renderCart();
     } else if (rm) {
@@ -251,9 +289,18 @@
     const inp = e.target.closest("[data-cart-qty]");
     if (!inp) return;
     const pid = inp.dataset.cartQty;
+    const prod = products.find((p) => p.id === pid);
+    const avail = stockOf(prod);
     const val = parseInt(inp.value || "0", 10);
-    if (!val || val <= 0) cart.delete(pid);
-    else cart.set(pid, Math.min(100000, val));
+    if (!val || val <= 0 || avail <= 0) {
+      if (avail <= 0) notifyStockLimit(prod);
+      cart.delete(pid);
+    } else if (val > avail) {
+      notifyStockLimit(prod);
+      cart.set(pid, avail);
+    } else {
+      cart.set(pid, val);
+    }
     renderGrid();
     renderCart();
   });
@@ -274,6 +321,16 @@
     e.preventDefault();
     const items = [];
     for (const [pid, qty] of cart.entries()) {
+      const prod = products.find((p) => p.id === pid);
+      const avail = stockOf(prod);
+      if (!prod || avail <= 0 || qty > avail) {
+        notifyStockLimit(prod);
+        if (!prod || avail <= 0) cart.delete(pid);
+        else cart.set(pid, avail);
+        renderGrid();
+        renderCart();
+        return;
+      }
       if (qty > 0) items.push({ product_id: pid, quantity: qty });
     }
     if (!items.length) {

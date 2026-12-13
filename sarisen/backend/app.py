@@ -1174,6 +1174,15 @@ def list_inventory_logs():
 
 
 # Sales recording and listing endpoints.
+def _stock_shortage_note(name: str, available: int, requested: int) -> str | None:
+    """Return a plain-language shortage note when available stock cannot cover requested units."""
+    if available <= 0:
+        return f"{name} (out of stock)"
+    if requested > available:
+        return f"{name} (only {available} left)"
+    return None
+
+
 @app.post("/api/sales")
 @require_auth
 def create_sale():
@@ -1215,6 +1224,10 @@ def create_sale():
         if not product:
             return bad("Product not found.", 404)
 
+        shortage = _stock_shortage_note(product["name"], int(product["stock"] or 0), quantity)
+        if shortage:
+            return bad(f"Cannot record sale — {shortage}. Restock it in Inventory first.", 400)
+
         unit_price = float(product["sell_price"])
         if has_promos:
             cur.execute(
@@ -1244,7 +1257,7 @@ def create_sale():
                 unit_price = float(active_promo["promo_price"])
                 applied_promo = {"id": str(active_promo["id"]), "promo_price": unit_price}
 
-        oversold = quantity > int(product["stock"])
+        oversold = False
 
         cur.execute(
             """
@@ -1498,6 +1511,14 @@ def create_batch_sale():
             if not prod or not prod["is_active"]:
                 return bad("One or more selected products were not found or are inactive.", 404)
 
+        shortages = [
+            note
+            for pid in order
+            if (note := _stock_shortage_note(locked[pid]["name"], int(locked[pid]["stock"] or 0), merged[pid]))
+        ]
+        if shortages:
+            return bad(f"Cannot record sale — {', '.join(shortages)}.", 400)
+
         promo_by_prod = {}
         if has_promos:
             cur.execute(
@@ -1541,9 +1562,6 @@ def create_batch_sale():
                     """,
                     (qty, round(qty * unit_price, 2), pr["id"], g.store_id),
                 )
-
-            if qty > int(prod["stock"]):
-                oversold_items.append(prod["name"])
 
             cur.execute(
                 """
