@@ -190,7 +190,7 @@
       .map((p) => {
         const avail = stockOf(p);
         const isOut = avail <= 0;
-        const exp = getExpirationStatus(p.expiration_date);
+        const exp = effectiveExpirationStatus(p);
         const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
         const inCartQty = cart.get(p.id) || 0;
         const outTag = isOut ? `<span class="prod-exp-tag is-out">${escapeHtml(t("status_out_stock"))}</span>` : "";

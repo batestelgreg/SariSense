@@ -1026,6 +1026,17 @@ def update_product(product_id):
         if remove_delta is not None and remove_delta > int(prev["stock"]):
             return bad(f"Cannot stock out {remove_delta} unit(s); only {prev['stock']} in stock.")
 
+        # Restocking a zero-stock shelf starts fresh unless a new expiry date is provided.
+        if (
+            add_delta is not None
+            and int(prev["stock"] or 0) <= 0
+            and not exp_touched
+            and has_exp
+            and prev.get("expiration_date") is not None
+        ):
+            fields.append("expiration_date = %s")
+            values.append(None)
+
         values.extend([product_id, g.store_id])
         cur.execute(
             f"update products set {', '.join(fields)} "
@@ -1041,7 +1052,11 @@ def update_product(product_id):
         new_exp = product.get("expiration_date")
 
         if add_delta is not None:
-            exp_note = f"Exp -> {new_exp.isoformat()}" if (exp_touched and prev_exp != new_exp and new_exp) else ""
+            exp_note = (
+                f"Exp -> {new_exp.isoformat()}"
+                if (exp_touched and prev_exp != new_exp and new_exp)
+                else ("Stale exp cleared on fresh restock" if (prev_exp is not None and new_exp is None) else "")
+            )
             full_note = "; ".join(p for p in (note, exp_note) if p) or None
             _record_inventory_log(
                 cur, g.store_id, product["id"], product["name"], "stock_in",
@@ -2338,7 +2353,7 @@ def reports():
             low_stock += 1
 
         exp = p.get("expiration_date")
-        if exp is not None:
+        if exp is not None and stock > 0:
             days_left = (exp - today).days
             if days_left <= 0:
                 expired_count += 1
@@ -2361,7 +2376,7 @@ def reports():
             "cost_value": c_val,
             "retail_value": r_val,
             "potential_profit": round(r_val - c_val, 2),
-            "expiration_date": exp,
+            "expiration_date": exp if stock > 0 else None,
         })
 
     by_category = sorted(
@@ -3195,7 +3210,7 @@ def _assistant_extra_metrics(store_id: str) -> dict:
             low_stock.append({"name": p["name"], "stock": stock})
 
         exp = p.get("expiration_date")
-        if exp is not None:
+        if exp is not None and stock > 0:
             days_left = (exp - today).days
             entry = {
                 "name": p["name"],
