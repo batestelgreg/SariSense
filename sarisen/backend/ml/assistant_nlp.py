@@ -1130,7 +1130,11 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             days_left = _fmt_days(r7_it.get("days_until_stockout"), lang, stock=p.get("stock"))
             ap = promo_by_pid.get(pid)
             promo_txt = f" (Active Promo: **PHP {float(ap['promo_price']):.2f}**)" if ap else ""
-            exp_txt = f" · Exp: **{p['expiration_date']}**" if p.get("expiration_date") else ""
+            exp_txt = (
+                f" · Exp: **{p['expiration_date']}**"
+                if p.get("expiration_date") and int(p.get("stock") or 0) > 0
+                else ""
+            )
 
             parts = []
             if show_all or asks_price:

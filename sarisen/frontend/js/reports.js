@@ -438,7 +438,7 @@
     $("repTbody").innerHTML = rows.length
       ? rows
           .map((p) => {
-            const exp = getExpirationStatus(p.expiration_date);
+            const exp = effectiveExpirationStatus(p);
             const expHtml =
               exp.state === "none"
                 ? `<span style="color:var(--muted)">—</span>`
@@ -817,7 +817,7 @@
             { label: "Expiration" },
           ],
           rows: list.map((p) => {
-            const exp = getExpirationStatus(p.expiration_date);
+            const exp = effectiveExpirationStatus(p);
             return [
               p.name, p.category || "General", p.stock, peso(p.cost_value),
               peso(p.retail_value), exp.state === "none" ? "—" : `${exp.dateText} (${exp.label})`,
@@ -830,7 +830,7 @@
         `sarisense-valuation-report-${phIsoToday()}.csv`,
         ["Product", "Category", "Stock", "Cost Value (PHP)", "Retail Value (PHP)", "Potential Profit (PHP)", "Expiration Date", "Expiration Status"],
         list.map((p) => {
-          const exp = getExpirationStatus(p.expiration_date);
+          const exp = effectiveExpirationStatus(p);
           return [
             p.name, p.category || "General", p.stock,
             Number(p.cost_value || 0).toFixed(2), Number(p.retail_value || 0).toFixed(2),

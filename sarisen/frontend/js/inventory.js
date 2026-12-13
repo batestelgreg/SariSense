@@ -111,8 +111,7 @@
   function productPriority(p) {
     if (!p.is_active) return 99;
     const stock = Number(p.stock || 0);
-    const exp = getExpirationStatus(p.expiration_date);
-    if (stock === 0 && exp.state === "expired") return 0;
+    const exp = effectiveExpirationStatus(p);
     if (stock === 0) return 1;
     if (exp.state === "expired") return 2;
     if (stock <= 5 && exp.state === "soon") return 3;
@@ -124,8 +123,8 @@
   function sortProducts() {
     products.sort((a, b) => {
       if (filterMode === "expiring") {
-        const da = getExpirationStatus(a.expiration_date).daysLeft ?? 999999;
-        const db = getExpirationStatus(b.expiration_date).daysLeft ?? 999999;
+        const da = effectiveExpirationStatus(a).daysLeft ?? 999999;
+        const db = effectiveExpirationStatus(b).daysLeft ?? 999999;
         if (da !== db) return da - db;
         return a.name.localeCompare(b.name);
       }
@@ -133,8 +132,8 @@
       const pb = productPriority(b);
       if (pa !== pb) return pa - pb;
       if (pa === 2 || pa === 5) {
-        const da = getExpirationStatus(a.expiration_date).daysLeft ?? 999999;
-        const db = getExpirationStatus(b.expiration_date).daysLeft ?? 999999;
+        const da = effectiveExpirationStatus(a).daysLeft ?? 999999;
+        const db = effectiveExpirationStatus(b).daysLeft ?? 999999;
         if (da !== db) return da - db;
       }
       if (pa === 4 && Number(a.stock || 0) !== Number(b.stock || 0)) {
@@ -163,7 +162,7 @@
       if (filterMode === "fast" && (!p.is_active || p.fsn !== "fast")) return false;
       if (filterMode === "slow" && (!p.is_active || (p.fsn !== "slow" && p.fsn !== "non_moving"))) return false;
       if (filterMode === "expiring") {
-        const exp = getExpirationStatus(p.expiration_date);
+        const exp = effectiveExpirationStatus(p);
         if (!p.is_active || (exp.state !== "expired" && exp.state !== "soon")) return false;
       }
       if (!q) return true;
@@ -179,7 +178,7 @@
   }
 
   function expirationCell(p) {
-    const exp = getExpirationStatus(p.expiration_date);
+    const exp = effectiveExpirationStatus(p);
     if (exp.state === "none") return `<span style="color:var(--muted)">—</span>`;
     const sub = exp.state === "soon" ? `${exp.dateText} · ${exp.sub}` : exp.dateText;
     return `<span class="badge-x ${exp.cls}">${escapeHtml(exp.label)}</span>` +
@@ -194,7 +193,7 @@
       const inactiveCount = products.length - activeCount;
       const expAlertCount = products.filter((p) => {
         if (!p.is_active) return false;
-        const st = getExpirationStatus(p.expiration_date).state;
+        const st = effectiveExpirationStatus(p).state;
         return st === "expired" || st === "soon";
       }).length;
       const parts = [inactiveCount ? `${fmtItems(activeCount)} · ${inactiveCount} inactive` : `${fmtItems(activeCount)} active`];
@@ -359,7 +358,8 @@
     baseSellPrice = priceVal;
     $("pPrice").value = priceVal;
     $("pLead").value = product ? product.lead_time_days : 3;
-    $("pExpiration").value = product?.expiration_date ? String(product.expiration_date).slice(0, 10) : "";
+    const hasStockForExp = product && Math.round(Number(product.stock || 0)) > 0;
+    $("pExpiration").value = (hasStockForExp && product.expiration_date) ? String(product.expiration_date).slice(0, 10) : "";
 
     productModal().show();
   }
@@ -503,7 +503,8 @@
     $("rCurrentStock").textContent = `Current stock: ${product.stock} unit(s)`;
     $("rNote").value = "";
     if ($("rExpiration")) {
-      $("rExpiration").value = product.expiration_date ? String(product.expiration_date).slice(0, 10) : "";
+      const hasStockForExp = Math.round(Number(product.stock || 0)) > 0;
+      $("rExpiration").value = (hasStockForExp && product.expiration_date) ? String(product.expiration_date).slice(0, 10) : "";
     }
     applyStockMode("in");
     restockModal().show();
@@ -546,8 +547,12 @@
 
     if (stockMode === "in" && $("rExpiration")) {
       const nextExp = $("rExpiration").value || "";
-      const prevExp = restockingProduct.expiration_date ? String(restockingProduct.expiration_date).slice(0, 10) : "";
-      if (nextExp !== prevExp) body.expiration_date = nextExp;
+      const hadStock = Math.round(Number(restockingProduct.stock || 0)) > 0;
+      const prevExp = (hadStock && restockingProduct.expiration_date) ? String(restockingProduct.expiration_date).slice(0, 10) : "";
+      const rawPrevExp = restockingProduct.expiration_date ? String(restockingProduct.expiration_date).slice(0, 10) : "";
+      if (nextExp !== prevExp || (!hadStock && rawPrevExp && !nextExp)) {
+        body.expiration_date = nextExp;
+      }
     }
 
     const btn = $("restockSubmitBtn");
@@ -665,7 +670,7 @@
     const statusLabel = (p) =>
       !p.is_active ? "Inactive" : p.stock === 0 ? "Out of stock" : p.stock <= 5 ? "Low stock" : "In stock";
     const expLabel = (p) => {
-      const exp = getExpirationStatus(p.expiration_date);
+      const exp = effectiveExpirationStatus(p);
       return exp.state === "none" ? "—" : `${exp.dateText} (${exp.label})`;
     };
 
@@ -675,7 +680,7 @@
       const needRestock = list.filter((p) => p.is_active && Number(p.stock || 0) <= 5).length;
       const expAlerts = list.filter((p) => {
         if (!p.is_active) return false;
-        const st = getExpirationStatus(p.expiration_date).state;
+        const st = effectiveExpirationStatus(p).state;
         return st === "expired" || st === "soon";
       }).length;
       const q = searchTerm.trim();
@@ -722,7 +727,7 @@
       "Lead Time (days)", "Expiration Date", "Expiration Status", "Status",
     ];
     const rows = list.map((p) => {
-      const exp = getExpirationStatus(p.expiration_date);
+      const exp = effectiveExpirationStatus(p);
       return [
         p.name,
         p.category || "General",

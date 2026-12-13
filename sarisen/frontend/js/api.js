@@ -201,6 +201,14 @@ function getExpirationStatus(isoDate, warnDays = 14) {
   };
 }
 
+/* Treat out-of-stock products (stock <= 0) as having no active batch expiration. */
+function effectiveExpirationStatus(product, warnDays = 14) {
+  if (!product || Math.round(Number(product.stock || 0)) <= 0) {
+    return { state: "none", label: "—", sub: "", cls: "", daysLeft: null, dateText: "—" };
+  }
+  return getExpirationStatus(product.expiration_date, warnDays);
+}
+
 const escapeHtml = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
