@@ -128,22 +128,29 @@
     const isGrowth = status === "growing" && pct >= 5 && absPct >= 5;
     const primaryColor = isDecline ? "#dc2626" : "#0e9f9f";
     const primaryFill = isDecline ? "rgba(220,38,38,.14)" : "rgba(14,159,159,.12)";
+    const recRevTxt = peso(trendState?.recent_rev ?? 0);
+    const priRevTxt = peso(trendState?.prior_rev ?? 0);
+    const storeTip = trendReasonText(pct, false, {
+      recentRev: trendState?.recent_rev ?? 0,
+      priorRev: trendState?.prior_rev ?? 0,
+      mode: "store",
+    });
 
     const headEl = $("trendHeadline");
     if (headEl) {
       headEl.className = `chart-headline${isDecline ? " is-decline" : isGrowth ? " is-growth" : ""}`;
       headEl.textContent = isDecline
         ? (lang === "ceb"
-            ? `Niubos og ${absPct}% ang halin ning semanaha — tan-awa ang Plano sa Pagbawi ug i-combo ang hinay mahalin.`
+            ? `Niubos og ${absPct}% ang halin ning semanaha (${recRevTxt} vs. ${priRevTxt} sa miaging semana) — i-combo ang hinay mahalin sa ubos.`
             : lang === "tl"
-              ? `Bumaba ng ${absPct}% ang benta ngayong linggo — tingnan ang Plano sa Pagbawi at i-combo ang mabagal na stock.`
-              : `Sales dipped ${absPct}% this week — focus budget on fast-movers and bundle slow or expiring stock below.`)
+              ? `Bumaba ng ${absPct}% ang benta ngayong linggo (${recRevTxt} vs. ${priRevTxt} noong nakaraang linggo) — i-combo ang mabagal na stock sa ibaba.`
+              : `Sales dipped ${absPct}% this week (${recRevTxt} vs. ${priRevTxt} last week) — bundle slow or expiring stock below.`)
         : isGrowth
           ? (lang === "ceb"
-              ? `Maayong balita: Nisaka og +${absPct}% ang imong halin — siguroha nga puno ang kusog mahalin.`
+              ? `Nisaka og +${absPct}% ang halin ning semanaha (${recRevTxt} vs. ${priRevTxt} sa miaging semana) — siguroha nga puno ang kusog mahalin.`
               : lang === "tl"
-                ? `Magandang balita: Tumaas ng +${absPct}% ang benta — siguraduhing may stock ang mabilis mabenta.`
-                : `Great job: Sales grew +${absPct}% this week — keep your top daily staples well stocked.`)
+                ? `Tumaas ng +${absPct}% ang benta ngayong linggo (${recRevTxt} vs. ${priRevTxt} noong nakaraang linggo) — siguraduhing may stock ang mabilis mabenta.`
+                : `Great job: Sales grew +${absPct}% this week (${recRevTxt} vs. ${priRevTxt} last week) — keep your top daily staples well stocked.`)
           : (lang === "ceb"
               ? "Pareho ra ang halin matag adlaw — i-check lang ang hapit mahurot sa listahan."
               : lang === "tl"
@@ -155,6 +162,7 @@
     if (badge) {
       badge.style.display = "inline-block";
       badge.className = `badge-x ms-auto ${isDecline ? "bg-critical" : isGrowth ? "bg-low" : "bg-info-x"}`;
+      badge.title = storeTip;
       badge.textContent = isDecline
         ? (lang === "ceb" ? `Niubos ${absPct}% vs. Miaging Semana` : lang === "tl" ? `Bumaba ${absPct}% vs. Nakaraang Linggo` : `Sales Dropped ${absPct}% vs. Last Week`)
         : isGrowth
@@ -168,21 +176,21 @@
       noteEl.className = `chart-note-strip${isDecline ? " is-decline" : isGrowth ? " is-growth" : ""}`;
       if (lang === "ceb") {
         noteEl.innerHTML = isDecline
-          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Puwa nga pasidaan: Niubos og ${absPct}% ang halin karon vs. miaging semana.</strong> Solid line = kadaghanon sa nahalin; putol-putol = halin sa peso (₱). Tan-awa ang <em>Plano sa Pagbawi</em> sa ubos.</span>`
+          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Nganong niubos (-${absPct}%):</strong> Mas gamay ang halin karong semana (<strong>${recRevTxt}</strong>) kumpara sa miaging semana (<strong>${priRevTxt}</strong>). Solid line = piraso; putol-putol = peso (₱).</span>`
           : isGrowth
-            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Maayong balita: Nisaka og +${absPct}% ang halin!</strong> Solid line = nahalin kada adlaw; putol-putol = kwarta sa peso (₱).</span>`
-            : `<i class="bi bi-info-circle"></i><span><strong>Giya:</strong> Solid line = piraso nga nahalin kada adlaw; putol-putol = halin sa peso (₱). Kung mopuwa, tan-awa ang Plano sa Pagbawi sa ubos.</span>`;
+            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Nganong nisaka (+${absPct}%):</strong> Mas dako ang halin karong semana (<strong>${recRevTxt}</strong>) kumpara sa miaging semana (<strong>${priRevTxt}</strong>). Solid line = piraso; putol-putol = peso (₱).</span>`
+            : `<i class="bi bi-info-circle"></i><span><strong>Giya:</strong> Solid line = piraso nga nahalin kada adlaw; putol-putol = halin sa peso (₱).</span>`;
       } else if (lang === "tl") {
         noteEl.innerHTML = isDecline
-          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Pulang babala: Bumaba ng ${absPct}% ang benta vs. nakaraang linggo.</strong> Solid line = dami ng nabenta; putol-putol = kita sa peso (₱). Tingnan ang <em>Plano sa Pagbawi</em> sa ibaba.</span>`
+          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Bakit bumaba (-${absPct}%):</strong> Mas mababa ang benta ngayong linggo (<strong>${recRevTxt}</strong>) kumpara noong nakaraang linggo (<strong>${priRevTxt}</strong>). Solid line = piraso; putol-putol = peso (₱).</span>`
           : isGrowth
-            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Magandang balita: Tumaas ng +${absPct}% ang benta!</strong> Solid line = nabenta araw-araw; putol-putol = benta sa peso (₱).</span>`
-            : `<i class="bi bi-info-circle"></i><span><strong>Gabay:</strong> Solid line = pirasong nabenta araw-araw; putol-putol = kabuuang benta (₱). Kapag naging pula, tingnan ang Plano sa Pagbawi sa ibaba.</span>`;
+            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Bakit tumaas (+${absPct}%):</strong> Mas malaki ang benta ngayong linggo (<strong>${recRevTxt}</strong>) kumpara noong nakaraang linggo (<strong>${priRevTxt}</strong>). Solid line = piraso; putol-putol = peso (₱).</span>`
+            : `<i class="bi bi-info-circle"></i><span><strong>Gabay:</strong> Solid line = pirasong nabenta araw-araw; putol-putol = kabuuang benta (₱).</span>`;
       } else {
         noteEl.innerHTML = isDecline
-          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Red warning: Sales dropped ${absPct}% compared to the week before.</strong> Solid line = items sold; dashed line = cash sales (₱). Check the <em>Recovery Plan</em> below for combo promo ideas.</span>`
+          ? `<i class="bi bi-exclamation-circle-fill"></i><span><strong>Why it dropped (-${absPct}%):</strong> This week's sales (<strong>${recRevTxt}</strong>) were lower than last week (<strong>${priRevTxt}</strong>). Solid line = items sold; dashed line = cash sales (₱).</span>`
           : isGrowth
-            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Good news: Sales went up +${absPct}% vs. last week!</strong> Solid teal line = items sold each day; dashed navy line = cash sales (₱).</span>`
+            ? `<i class="bi bi-graph-up-arrow"></i><span><strong>Why it went up (+${absPct}%):</strong> This week's sales (<strong>${recRevTxt}</strong>) were higher than last week (<strong>${priRevTxt}</strong>). Solid line = items sold; dashed line = cash sales (₱).</span>`
             : `<i class="bi bi-info-circle"></i><span><strong>Easy Guide:</strong> Solid line shows how many items sold each day; dashed line shows total cash sales (₱). If the line turns red, check the Recovery Plan below.</span>`;
       }
     }

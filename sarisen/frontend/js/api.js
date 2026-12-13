@@ -244,28 +244,102 @@ function fsnBadgeHtml(fsn, label) {
   return `<span class="badge-x bg-fsn-${escapeHtml(key)}" title="${escapeHtml(tip)}">${escapeHtml(text)}</span>`;
 }
 
-function trendBadgeHtml(pct, isNewSales = false) {
+function trendReasonText(pct, isNewSales = false, ctx = null) {
   const val = Number(pct || 0);
   const abs = Math.round(Math.abs(val));
   const lang = typeof window.storeLang === "function" ? window.storeLang() : "en";
-  const _tl = typeof window.t === "function" ? window.t : ((k, v) => `${k} ${v?.n ?? ""}%`);
+  const hasStoreRev = ctx && ctx.recentRev !== undefined && ctx.priorRev !== undefined;
+  const hasProdUnits = ctx && ctx.recentUnits !== undefined && ctx.priorUnits !== undefined;
+
+  if (hasStoreRev) {
+    const rTxt = peso(ctx.recentRev);
+    const pTxt = peso(ctx.priorRev);
+    const isHalf = ctx.window === "half";
+    if (val <= -5 && abs >= 5) {
+      return lang === "ceb"
+        ? `Niubos og ${abs}% kay ${rTxt} ra ang halin ${isHalf ? "sa ulahing katunga" : "karong semana"} kumpara sa ${pTxt} ${isHalf ? "sa unang katunga" : "sa miaging semana"}.`
+        : lang === "tl"
+          ? `Bumaba ng ${abs}% dahil ${rTxt} lang ang benta ${isHalf ? "sa huling kalahati" : "ngayong linggo"} kumpara sa ${pTxt} ${isHalf ? "sa unang kalahati" : "noong nakaraang linggo"}.`
+          : `Sales dropped ${abs}% because ${isHalf ? "recent" : "this week's"} sales (${rTxt}) were lower than ${isHalf ? "earlier" : "last week"} (${pTxt}).`;
+    }
+    if (val >= 5 && abs >= 5) {
+      return lang === "ceb"
+        ? `Nisaka og +${abs}% kay mas dako ang halin ${isHalf ? "sa ulahing katunga" : "karong semana"} (${rTxt}) kumpara sa ${pTxt} ${isHalf ? "sa unang katunga" : "sa miaging semana"}.`
+        : lang === "tl"
+          ? `Tumaas ng +${abs}% dahil mas malaki ang benta ${isHalf ? "sa huling kalahati" : "ngayong linggo"} (${rTxt}) kumpara sa ${pTxt} ${isHalf ? "sa unang kalahati" : "noong nakaraang linggo"}.`
+          : `Sales grew +${abs}% because ${isHalf ? "recent" : "this week's"} sales (${rTxt}) were higher than ${isHalf ? "earlier" : "last week"} (${pTxt}).`;
+    }
+    return lang === "ceb"
+      ? `Halos pareho ra ang halin (${rTxt} vs. ${pTxt}).`
+      : lang === "tl"
+        ? `Halos pareho lang ang benta (${rTxt} vs. ${pTxt}).`
+        : `Sales stayed steady (${rTxt} vs. ${pTxt}).`;
+  }
+
   if (isNewSales && val > 0) {
-    const tip = lang === "ceb"
+    const uRec = hasProdUnits ? Math.round(Number(ctx.recentUnits || 0)) : null;
+    if (uRec !== null) {
+      return lang === "ceb"
+        ? `Bag-ong halin — ${uRec} pcs nahalin sa miaging 2 ka semana (gikan 0 sa una).`
+        : lang === "tl"
+          ? `Bagong benta — ${uRec} pcs nabenta sa nakaraang 2 linggo (mula 0 dati).`
+          : `New recent sales — sold ${uRec} pcs in the last 2 weeks (up from 0 earlier).`;
+    }
+    return lang === "ceb"
       ? "Bag-ong halin — walay halin sa naunang 2 ka semana, unya nahalin sa miaging 2 ka semana."
       : lang === "tl"
         ? "Bagong benta — walang benta sa naunang 2 linggo, tapos nakabenta sa nakaraang 2 linggo."
         : "New recent sales — had 0 sales in the earlier 2 weeks and started selling in the last 2 weeks.";
+  }
+
+  if (hasProdUnits) {
+    const uRec = Math.round(Number(ctx.recentUnits || 0));
+    const uPri = Math.round(Number(ctx.priorUnits || 0));
+    if (val <= -5 && abs >= 5) {
+      return lang === "ceb"
+        ? `Niubos og ${abs}% kay ${uRec} pcs na lang ang nahalin sa miaging 2 ka semana kumpara sa ${uPri} pcs sa naunang 2 ka semana.`
+        : lang === "tl"
+          ? `Bumaba ng ${abs}% dahil ${uRec} pcs na lang ang nabenta sa nakaraang 2 linggo kumpara sa ${uPri} pcs sa naunang 2 linggo.`
+          : `Dropped ${abs}% because only ${uRec} pcs sold in the last 2 weeks vs. ${uPri} pcs in the prior 2 weeks.`;
+    }
+    if (val >= 5 && abs >= 5) {
+      return lang === "ceb"
+        ? `Nisaka og +${abs}% kay ${uRec} pcs ang nahalin sa miaging 2 ka semana kumpara sa ${uPri} pcs sa naunang 2 ka semana.`
+        : lang === "tl"
+          ? `Tumaas ng +${abs}% dahil ${uRec} pcs ang nabenta sa nakaraang 2 linggo kumpara sa ${uPri} pcs sa naunang 2 linggo.`
+          : `Grew +${abs}% because ${uRec} pcs sold in the last 2 weeks vs. ${uPri} pcs in the prior 2 weeks.`;
+    }
+    return lang === "ceb"
+      ? `Halos pareho ra ang halin (${uRec} pcs vs. ${uPri} pcs sa miaging 2 ka semana).`
+      : lang === "tl"
+        ? `Matatag ang benta (${uRec} pcs vs. ${uPri} pcs sa nakaraang 2 linggo).`
+        : `Steady sales (${uRec} pcs vs. ${uPri} pcs in the prior 2 weeks).`;
+  }
+
+  if (val <= -5 && abs >= 5) {
+    return lang === "ceb" ? `Niubos og ${abs}% ang halin sa miaging 2 ka semana kumpara sa naunang 2 ka semana.` : lang === "tl" ? `Bumaba ng ${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales dropped ${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
+  }
+  if (val >= 5 && abs >= 5) {
+    return lang === "ceb" ? `Nisaka og +${abs}% ang halin sa miaging 2 ka semana kumpara sa naunang 2 ka semana.` : lang === "tl" ? `Tumaas ng +${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales went up +${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
+  }
+  return lang === "ceb" ? "Pareho ra ang dagan sa halin sa miaging 2 ka semana." : lang === "tl" ? "Matatag ang benta sa nakaraang 2 linggo." : "Sales stayed almost the same over the last 2 weeks.";
+}
+window.trendReasonText = trendReasonText;
+
+function trendBadgeHtml(pct, isNewSales = false, ctx = null) {
+  const val = Number(pct || 0);
+  const abs = Math.round(Math.abs(val));
+  const _tl = typeof window.t === "function" ? window.t : ((k, v) => `${k} ${v?.n ?? ""}%`);
+  const tip = trendReasonText(pct, isNewSales, ctx);
+  if (isNewSales && val > 0) {
     return `<span class="trend-up" title="${escapeHtml(tip)}">&#9733; ${escapeHtml(_tl("new_sales"))}</span>`;
   }
   if (val <= -5 && abs >= 5) {
-    const tip = lang === "ceb" ? `Niubos og ${abs}% ang halin sa miaging 2 ka semana.` : lang === "tl" ? `Bumaba ng ${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales dropped ${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
     return `<span class="trend-down" title="${escapeHtml(tip)}">&#9660; ${escapeHtml(_tl("trend_down", { n: abs }))}</span>`;
   }
   if (val >= 5 && abs >= 5) {
-    const tip = lang === "ceb" ? `Nisaka og ${abs}% ang halin sa miaging 2 ka semana.` : lang === "tl" ? `Tumaas ng ${abs}% ang benta kumpara sa nakaraang 2 linggo.` : `Sales went up ${abs}% in the last 2 weeks compared to the previous 2 weeks.`;
     return `<span class="trend-up" title="${escapeHtml(tip)}">&#9650; ${escapeHtml(_tl("trend_up", { n: abs }))}</span>`;
   }
-  const tip = lang === "ceb" ? "Pareho ra ang dagan sa halin sa miaging 2 ka semana." : lang === "tl" ? "Matatag ang benta sa nakaraang 2 linggo." : "Sales stayed almost the same over the last 2 weeks.";
   return `<span class="trend-flat" title="${escapeHtml(tip)}">${escapeHtml(_tl("trend_steady"))}</span>`;
 }
 
@@ -340,11 +414,16 @@ function buildRecoveryHtml(recovery) {
   const progPct = Math.max(0, Math.min(100, Math.round(Number(prog.progress_pct || 0))));
   const pctAbs = Math.round(Math.abs(Number(trend.rev_change_pct || 0)));
 
+  const storeTrendTip = trendReasonText(trend.rev_change_pct, false, {
+    recentRev: trend.recent_rev,
+    priorRev: trend.prior_rev,
+    mode: "store",
+  });
   const statusHtml = isDecline && pctAbs >= 5
-    ? `<span class="badge-x bg-critical">${lang === "ceb" ? `Niubos ${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Bumaba ${pctAbs}% vs. Nakaraang Linggo` : `Sales Dropped ${pctAbs}% vs. Last Week`}</span>`
+    ? `<span class="badge-x bg-critical" title="${escapeHtml(storeTrendTip)}">${lang === "ceb" ? `Niubos ${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Bumaba ${pctAbs}% vs. Nakaraang Linggo` : `Sales Dropped ${pctAbs}% vs. Last Week`}</span>`
     : trend.status === "growing" && pctAbs >= 5
-      ? `<span class="badge-x bg-low">${lang === "ceb" ? `Nisaka +${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Tumaas +${pctAbs}% vs. Nakaraang Linggo` : `Sales Up +${pctAbs}% vs. Last Week`}</span>`
-      : `<span class="badge-x bg-info-x">${lang === "ceb" ? "Pareho ra ang Halin Matag Semana" : lang === "tl" ? "Matatag ang Benta Linggo-linggo" : "Steady Weekly Sales"}</span>`;
+      ? `<span class="badge-x bg-low" title="${escapeHtml(storeTrendTip)}">${lang === "ceb" ? `Nisaka +${pctAbs}% vs. Miaging Semana` : lang === "tl" ? `Tumaas +${pctAbs}% vs. Nakaraang Linggo` : `Sales Up +${pctAbs}% vs. Last Week`}</span>`
+      : `<span class="badge-x bg-info-x" title="${escapeHtml(storeTrendTip)}">${lang === "ceb" ? "Pareho ra ang Halin Matag Semana" : lang === "tl" ? "Matatag ang Benta Linggo-linggo" : "Steady Weekly Sales"}</span>`;
 
   const localizeReason = (d) => {
     const rk = d.reason_key;
@@ -395,8 +474,10 @@ function buildRecoveryHtml(recovery) {
   const declineList = declining.length
     ? declining.slice(0, 4).map((d) => {
         const rText = localizeReason(d);
-        const dropPart = Number(d.trend_pct || 0) <= -10 && !d.is_new_sales
-          ? ` ${trendBadgeHtml(d.trend_pct, false)}`
+        const hasDrop = Number(d.trend_pct || 0) <= -10 && !d.is_new_sales;
+        const dropPart = hasDrop
+          ? ` ${trendBadgeHtml(d.trend_pct, false, { recentUnits: d.recent_14d, priorUnits: d.prior_14d, mode: "product" })}` +
+            ` <span style="font-size:11.5px;color:#b91c1c">(${Math.round(Number(d.recent_14d || 0))} vs ${Math.round(Number(d.prior_14d || 0))} pcs)</span>`
           : "";
         return `<li><strong>${escapeHtml(d.name)}</strong> · <span class="badge-x bg-medium">${escapeHtml(rText)}</span>${dropPart}</li>`;
       }).join("")

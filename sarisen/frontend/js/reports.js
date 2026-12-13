@@ -148,12 +148,16 @@
     const absTrendPct = Math.round(Math.abs(trendPct));
     const isDeclining = sum.trend_status === "declining" && trendPct <= -5 && absTrendPct >= 5;
     const isGrowth = sum.trend_status === "growing" && trendPct >= 5 && absTrendPct >= 5;
+    const recRevVal = Number(sum.recent_rev ?? 0);
+    const priRevVal = Number(sum.prior_rev ?? 0);
+    const recRevTxt = peso(recRevVal);
+    const priRevTxt = peso(priRevVal);
     const badgeEl = $("repChartBadge");
     if (badgeEl) {
       const winNote = sum.trend_window === "half"
         ? (lang === "ceb" ? "vs. unang katunga" : lang === "tl" ? "vs. unang kalahati" : "vs. prior half")
         : (lang === "ceb" ? "vs. miaging semana" : lang === "tl" ? "vs. nakaraang linggo" : "vs. Last 7d");
-      badgeEl.innerHTML = `${trendBadgeHtml(trendPct)} <span class="hint" style="font-size:11.5px">(${escapeHtml(winNote)})</span>`;
+      badgeEl.innerHTML = `${trendBadgeHtml(trendPct, false, { recentRev: recRevVal, priorRev: priRevVal, window: sum.trend_window })} <span class="hint" style="font-size:11.5px">(${escapeHtml(winNote)})</span>`;
     }
 
     const hlEl = $("repChartHeadline");
@@ -161,16 +165,16 @@
       hlEl.className = `chart-headline${isDeclining ? " is-decline" : isGrowth ? " is-growth" : ""}`;
       hlEl.textContent = isDeclining
         ? (lang === "ceb"
-            ? `Niubos og ${absTrendPct}% ang halin ning panahona — i-check ang Plano sa Pagbawi sa ubos aron mapaspasan ang hinay mahalin.`
+            ? `Niubos og ${absTrendPct}% ang halin (${recRevTxt} vs. ${priRevTxt}) — i-check ang Plano sa Pagbawi sa ubos.`
             : lang === "tl"
-              ? `Bumaba ng ${absTrendPct}% ang benta — tingnan ang Plano sa Pagbawi sa ibaba para mabawi ang benta.`
-              : `Sales dropped ${absTrendPct}% during this period — check the Recovery Plan below for bundles and safe promos.`)
+              ? `Bumaba ng ${absTrendPct}% ang benta (${recRevTxt} vs. ${priRevTxt}) — tingnan ang Plano sa Pagbawi sa ibaba.`
+              : `Sales dropped ${absTrendPct}% (${recRevTxt} vs. ${priRevTxt}) — check the Recovery Plan below for bundles and safe promos.`)
         : isGrowth
           ? (lang === "ceb"
-              ? `Nisaka og +${absTrendPct}% ang imong halin — padayona ang pagpuno sa kusog mahalin.`
+              ? `Nisaka og +${absTrendPct}% ang halin (${recRevTxt} vs. ${priRevTxt}) — padayona ang pagpuno sa kusog mahalin.`
               : lang === "tl"
-                ? `Tumaas ng +${absTrendPct}% ang benta — panatilihing may stock ang mabilis mabenta.`
-                : `Sales rose +${absTrendPct}% compared to earlier days — keep best-sellers well stocked.`)
+                ? `Tumaas ng +${absTrendPct}% ang benta (${recRevTxt} vs. ${priRevTxt}) — panatilihing may stock ang mabilis mabenta.`
+                : `Sales rose +${absTrendPct}% (${recRevTxt} vs. ${priRevTxt}) — keep best-sellers well stocked.`)
           : (lang === "ceb"
               ? `Stable ang imong halin (${peso(sum.total_profit)} ang ginansya) — tan-awa sa ubos kung unsay pinakahalinon.`
               : lang === "tl"
@@ -240,11 +244,20 @@
     if (isDeclining) {
       setChartNote(
         lang === "ceb"
-          ? `<strong>Puwa nga pasidaan (Niubos ${absTrendPct}% vs. miaging 2 ka semana):</strong> Hinay ang sulod sa kwarta. Tan-awa ang <strong>Plano sa Pagbawi</strong> sa ubos.`
+          ? `<strong>Nganong niubos (-${absTrendPct}%):</strong> Mas gamay ang halin (<strong>${recRevTxt}</strong>) kumpara sa naunang panahon (<strong>${priRevTxt}</strong>). Tan-awa ang <strong>Plano sa Pagbawi</strong> sa ubos.`
           : lang === "tl"
-            ? `<strong>Pulang babala (Bumaba ${absTrendPct}% vs. nakaraang 2 linggo):</strong> Bumagal ang pasok ng benta. Tingnan ang <strong>Plano sa Pagbawi</strong> sa ibaba.`
-            : `<strong>Red warning (Sales dropped ${absTrendPct}% vs. prior 2 weeks):</strong> Daily cash sales slowed down. Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
+            ? `<strong>Bakit bumaba (-${absTrendPct}%):</strong> Mas mababa ang benta (<strong>${recRevTxt}</strong>) kumpara sa naunang panahon (<strong>${priRevTxt}</strong>). Tingnan ang <strong>Plano sa Pagbawi</strong> sa ibaba.`
+            : `<strong>Why it dropped (-${absTrendPct}%):</strong> Cash sales were lower (<strong>${recRevTxt}</strong> vs. <strong>${priRevTxt}</strong> earlier). Scroll down to <strong>Decline Recovery &amp; Growth Plan</strong> for combo promo ideas.`,
         "is-decline"
+      );
+    } else if (isGrowth) {
+      setChartNote(
+        lang === "ceb"
+          ? `<strong>Nganong nisaka (+${absTrendPct}%):</strong> Mas dako ang halin (<strong>${recRevTxt}</strong>) kumpara sa naunang panahon (<strong>${priRevTxt}</strong>) · avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} ginansya matag ₱100</strong>.`
+          : lang === "tl"
+            ? `<strong>Bakit tumaas (+${absTrendPct}%):</strong> Mas malaki ang benta (<strong>${recRevTxt}</strong>) kumpara sa naunang panahon (<strong>${priRevTxt}</strong>) · avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} kita bawat ₱100</strong>.`
+            : `<strong>Why it went up (+${absTrendPct}%):</strong> Cash sales grew (<strong>${recRevTxt}</strong> vs. <strong>${priRevTxt}</strong> earlier) · avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} profit per ₱100</strong>.`,
+        "is-growth"
       );
     } else {
       setChartNote(
@@ -253,7 +266,7 @@
           : lang === "tl"
             ? `<strong>Gabay:</strong> Itaas na linya = kabuuang benta araw-araw; lilim sa ibaba = tinatayang kita (average <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} bawat ₱100</strong>).`
             : `<strong>Easy Guide:</strong> Top line = total cash coming in each day; bottom shaded area = your estimated profit after wholesale cost (avg <strong>₱${Number(sum.margin_pct || 0).toFixed(0)} profit per ₱100</strong>).`,
-        sum.trend_status === "growing" ? "is-growth" : ""
+        ""
       );
     }
 
@@ -298,7 +311,7 @@
             <tr${zeroStyle}>
               <td><strong>${escapeHtml(r.name)}</strong><div class="prod-meta">${escapeHtml(r.category || "General")}</div></td>
               <td style="white-space:nowrap">${fsnBadgeHtml(r.fsn, r.fsn_label)}</td>
-              <td class="text-end" style="white-space:nowrap">${trendBadgeHtml(r.trend_pct, r.is_new_sales)}</td>
+              <td class="text-end" style="white-space:nowrap">${trendBadgeHtml(r.trend_pct, r.is_new_sales, { recentUnits: r.recent_14d_units, priorUnits: r.prior_14d_units, mode: "product" })}</td>
               <td class="num text-end">${r.units}</td>
               <td class="num text-end">${peso(r.revenue)}</td>
               <td class="num text-end">${peso(r.cost)}</td>

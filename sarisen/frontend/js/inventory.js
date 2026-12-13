@@ -228,7 +228,7 @@
           <td class="num text-end">${peso(p.cost_price)}</td>
           <td class="num text-end">${peso(p.sell_price)}</td>
           <td class="num text-end"><strong>${Math.round(p.stock)}</strong><div class="prod-meta">${escapeHtml(fmtDaysWhole(p.lead_time_days))} lead</div></td>
-          <td class="text-center" style="white-space:nowrap">${p.is_active ? `${fsnBadgeHtml(p.fsn, p.fsn_label)}<div class="prod-meta">${Math.round(Number(p.units_30d || 0))} ${storeLang() === "ceb" ? "nahalin (30d)" : storeLang() === "tl" ? "nabenta (30d)" : "sold (30d)"}${infoTipHtml(p.is_new_sales ? "New sales in last 14 days (0 in prior 14 days)." : `2-week trend: ${Number(p.trend_pct || 0) >= 0 ? "+" : ""}${Math.round(Number(p.trend_pct || 0))}% vs prior 2 weeks.`)}</div>` : '<span style="color:var(--muted)">—</span>'}</td>
+          <td class="text-center" style="white-space:nowrap">${p.is_active ? `${fsnBadgeHtml(p.fsn, p.fsn_label)}<div class="prod-meta">${Math.round(Number(p.units_30d || 0))} ${storeLang() === "ceb" ? "nahalin (30d)" : storeLang() === "tl" ? "nabenta (30d)" : "sold (30d)"}${infoTipHtml(trendReasonText(p.trend_pct, p.is_new_sales, { recentUnits: p.recent_14d_units, priorUnits: p.prior_14d_units, mode: "product" }))}</div>` : '<span style="color:var(--muted)">—</span>'}</td>
           <td class="text-center" style="white-space:nowrap">${expirationCell(p)}</td>
           <td class="text-center" style="white-space:nowrap;padding-left:20px;padding-right:20px">${statusBadge(p)}</td>
           <td class="text-end" style="white-space:nowrap">
