@@ -395,13 +395,23 @@
     btn.disabled = true;
     try {
       const res = await api(`/api/sales/${encodeURIComponent(btn.dataset.undoSale)}`, { method: "DELETE" });
-      const item = products.find((p) => p.id === res.product_id);
-      if (item && typeof res.new_stock === "number") {
-        item.stock = res.new_stock;
+      if (typeof res?.new_stock === "number" && res?.product_id) {
+        const item = products.find((p) => p.id === res.product_id);
+        if (item) {
+          item.stock = res.new_stock;
+        }
+        activeCombos.forEach((c) => {
+          if (c.primary_product_id === res.product_id) c.primary_stock = res.new_stock;
+          if (c.secondary_product_id === res.product_id) c.secondary_stock = res.new_stock;
+        });
+        renderActiveCombos();
         renderGrid();
-        syncSelectedLabel();
+        renderCart();
       }
-      toast(`Undid sale and restored ${res.restored_quantity} unit(s) to stock.`, "success");
+      if (typeof res?.unverified_alerts === "number") {
+        setAlertBadgeCount(res.unverified_alerts);
+      }
+      toast(`Undid sale and restored ${fmtUnits(res?.restored_quantity || 0)} to stock.`, "success");
       await loadRecent();
     } catch (err) {
       toast(err.message);
