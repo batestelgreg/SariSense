@@ -2258,6 +2258,8 @@ def reports():
         row["sell_through_pct"] = meta.get("sell_through_pct", 0.0)
         row["days_on_hand"] = meta.get("days_on_hand")
         row["trend_pct"] = meta.get("trend_pct", 0.0)
+        row["recent_14d_units"] = int(meta.get("recent_14d_units") or 0)
+        row["prior_14d_units"] = int(meta.get("prior_14d_units") or 0)
         row["is_new_sales"] = bool(meta.get("is_new_sales"))
         row["is_declining"] = meta.get("is_declining", False)
 
@@ -2274,6 +2276,8 @@ def reports():
     if is_default_30d:
         span_chg = fsn_bundle["trend_state"]["rev_change_pct"]
         span_status = fsn_bundle["trend_state"]["status"]
+        span_recent_rev = float(fsn_bundle["trend_state"].get("recent_rev") or 0.0)
+        span_prior_rev = float(fsn_bundle["trend_state"].get("prior_rev") or 0.0)
         trend_window = "7d"
     elif len(daily_series) >= 6:
         mid_pt = len(daily_series) // 2
@@ -2281,10 +2285,14 @@ def reports():
         recent_rev_span = sum(d["revenue"] for d in daily_series[mid_pt:])
         span_chg = round(((recent_rev_span - prior_rev_span) / prior_rev_span) * 100, 1) if prior_rev_span > 0 else (100.0 if recent_rev_span > 0 else 0.0)
         span_status = "declining" if span_chg <= -5.0 else ("growing" if span_chg >= 5.0 else "stable")
+        span_recent_rev = round(float(recent_rev_span), 2)
+        span_prior_rev = round(float(prior_rev_span), 2)
         trend_window = "half"
     else:
         span_chg = fsn_bundle["trend_state"]["rev_change_pct"]
         span_status = fsn_bundle["trend_state"]["status"]
+        span_recent_rev = float(fsn_bundle["trend_state"].get("recent_rev") or 0.0)
+        span_prior_rev = float(fsn_bundle["trend_state"].get("prior_rev") or 0.0)
         trend_window = "7d"
 
     # Inventory valuation and expiration summary (14-day PH window).
@@ -2400,6 +2408,8 @@ def reports():
                 "total_active_products": len(product_sales),
                 "trend_status": span_status,
                 "trend_change_pct": span_chg,
+                "recent_rev": span_recent_rev,
+                "prior_rev": span_prior_rev,
                 "trend_window": trend_window,
             },
             "daily": daily_series,
@@ -2597,6 +2607,8 @@ def forecast(product_id):
         "sell_through_pct": fsn_meta.get("sell_through_pct", 0.0),
         "days_on_hand": fsn_meta.get("days_on_hand"),
         "trend_pct": fsn_meta.get("trend_pct", 0.0),
+        "recent_14d_units": int(fsn_meta.get("recent_14d_units") or 0),
+        "prior_14d_units": int(fsn_meta.get("prior_14d_units") or 0),
         "is_new_sales": bool(fsn_meta.get("is_new_sales")),
         "is_declining": bool(fsn_meta.get("is_declining")),
         "restock_action": fsn_meta.get("restock_action", "restock"),

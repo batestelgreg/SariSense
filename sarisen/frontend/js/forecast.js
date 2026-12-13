@@ -239,7 +239,11 @@
 
     const ovBadge = $("ovTrendBadge");
     if (ovBadge) {
-      ovBadge.innerHTML = trendBadgeHtml(trend.rev_change_pct);
+      ovBadge.innerHTML = trendBadgeHtml(trend.rev_change_pct, false, {
+        recentRev: trend.recent_rev ?? 0,
+        priorRev: trend.prior_rev ?? 0,
+        mode: "store",
+      });
     }
 
     const withSales = Math.round(sum.products_needed || 0);
@@ -421,14 +425,24 @@
     const noteEl = $("overviewNote");
     if (noteEl) {
       const pct = Number(trend.rev_change_pct || 0);
+      const isGrow = trend.status === "growing" && pct >= 5;
+      const recRevTxt = peso(trend.recent_rev ?? 0);
+      const priRevTxt = peso(trend.prior_rev ?? 0);
+      const absOv = Math.round(Math.abs(pct));
       noteEl.style.display = "block";
-      noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trend.status === "growing" ? "is-growth" : ""}`;
+      noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : isGrow ? "is-growth" : ""}`;
       if (isDeclining) {
         noteEl.innerHTML = lang === "ceb"
-          ? `<strong>Puwa nga linya (Niubos ${Math.abs(pct).toFixed(0)}% vs. miaging semana):</strong> Hinay ang halin bag-ohay lang. Unaha ang kusog mahalin ug pag-combo para sa <strong>${escapeHtml(occ.occasion_name || "sunod buwan")}</strong>.`
+          ? `<strong>Nganong niubos (-${absOv}% vs. miaging semana):</strong> ${recRevTxt} ra ang halin karong semana kumpara sa ${priRevTxt} sa miaging semana. Unaha ang kusog mahalin ug pag-combo para sa <strong>${escapeHtml(occ.occasion_name || "sunod buwan")}</strong>.`
           : lang === "tl"
-            ? `<strong>Pulang linya (Bumaba ${Math.abs(pct).toFixed(0)}% vs. nakaraang linggo):</strong> Humina ang benta kamakailan. Unahin ang mabilis mabenta at mag-combo para sa <strong>${escapeHtml(occ.occasion_name || "susunod na buwan")}</strong>.`
-            : `<strong>Red forecast line (Sales dropped ${Math.abs(pct).toFixed(0)}% vs. last week):</strong> Store demand slowed down recently. Focus budget on fast-selling items and use combo promos as you prepare for <strong>${escapeHtml(occ.occasion_name || "next month")}</strong>.`;
+            ? `<strong>Bakit bumaba (-${absOv}% vs. nakaraang linggo):</strong> ${recRevTxt} lang ang benta ngayong linggo kumpara sa ${priRevTxt} noong nakaraang linggo. Unahin ang mabilis mabenta para sa <strong>${escapeHtml(occ.occasion_name || "susunod na buwan")}</strong>.`
+            : `<strong>Why sales dropped (-${absOv}% vs. last week):</strong> This week's sales (${recRevTxt}) were lower than last week (${priRevTxt}). Focus budget on fast-movers as you prepare for <strong>${escapeHtml(occ.occasion_name || "next month")}</strong>.`;
+      } else if (isGrow) {
+        noteEl.innerHTML = lang === "ceb"
+          ? `<strong>Nganong nisaka (+${absOv}% vs. miaging semana):</strong> Mas dako ang halin karong semana (<strong>${recRevTxt}</strong>) kumpara sa miaging semana (<strong>${priRevTxt}</strong>). Asul = miaging 30d; teal = gilauman sa sunod ${horizon} ka adlaw.`
+          : lang === "tl"
+            ? `<strong>Bakit tumaas (+${absOv}% vs. nakaraang linggo):</strong> Mas malaki ang benta ngayong linggo (<strong>${recRevTxt}</strong>) kumpara noong nakaraang linggo (<strong>${priRevTxt}</strong>). Asul = nakaraang 30d; teal = inaasahan sa susunod na ${horizon} araw.`
+            : `<strong>Why sales went up (+${absOv}% vs. last week):</strong> This week's sales (<strong>${recRevTxt}</strong>) beat last week (<strong>${priRevTxt}</strong>). Navy = last 30d; teal = next ${horizon}d forecast.`;
       } else {
         noteEl.innerHTML = lang === "ceb"
           ? `<strong>Giya:</strong> Asul nga linya = tinuod nga halin sa miaging 30 ka adlaw; berde/teal = gilauman nga halin sa sunod ${horizon} ka adlaw.`
@@ -568,7 +582,17 @@
     const fsnEl = $("prodFsnBadge");
     if (fsnEl) fsnEl.innerHTML = fsnBadgeHtml(fsnKey, fsnLbl);
     const trEl = $("prodTrendBadge");
-    if (trEl) trEl.innerHTML = trendBadgeHtml(data.fsn?.trend_pct ?? product.trend_pct, data.fsn?.is_new_sales ?? product.is_new_sales);
+    if (trEl) {
+      trEl.innerHTML = trendBadgeHtml(
+        data.fsn?.trend_pct ?? product.trend_pct,
+        data.fsn?.is_new_sales ?? product.is_new_sales,
+        {
+          recentUnits: data.fsn?.recent_14d_units ?? product.recent_14d_units,
+          priorUnits: data.fsn?.prior_14d_units ?? product.prior_14d_units,
+          mode: "product",
+        }
+      );
+    }
 
     if (model?.loaded) {
       const acc = Math.max(0, Math.min(99, 100 - Number(model.mape || 0))).toFixed(0);
@@ -827,20 +851,40 @@
       const avgR = Math.round(Number(restock.avg_daily || 0));
       const isPaused = Boolean(restock.restock_paused) || restock.restock_action === "pause_buying";
       const dropPct = Math.abs(trendPct).toFixed(0);
+      const uRec = Math.round(Number(product.recent_14d_units ?? 0));
+      const uPri = Math.round(Number(product.prior_14d_units ?? 0));
+      const isGrowProd = !isDeclining && trendPct >= 5;
       noteEl.style.display = "block";
-      noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trendPct >= 5 ? "is-growth" : ""}`;
+      noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : isGrowProd ? "is-growth" : ""}`;
       if (isDeclining && isPaused) {
         noteEl.innerHTML = l === "ceb"
-          ? `<strong>Puwa nga pasidaan (Niubos ${dropPct}% sa miaging 2 ka semana — asul nga linya):</strong> Hinay ang halin sa <strong>${escapeHtml(product.name || "kini nga item")}</strong>. Ayaw una pag-order og dugang — ibaligya una pinaagi sa promo o combo sa Dashboard.`
+          ? `<strong>Nganong niubos (-${dropPct}% sa miaging 2 ka semana):</strong> <strong>${uRec} pcs</strong> na lang ang nahalin kumpara sa <strong>${uPri} pcs</strong> sa naunang 2 ka semana (asul nga linya). Ayaw una pag-order — ibaligya una pinaagi sa promo o combo sa Dashboard.`
           : l === "tl"
-            ? `<strong>Pulang babala (Bumaba ${dropPct}% sa nakaraang 2 linggo — asul na linya):</strong> Humina ang benta ng <strong>${escapeHtml(product.name || "produktong ito")}</strong>. Huwag munang mag-order — ibenta muna gamit ang promo o combo sa Dashboard.`
-            : `<strong>Red warning (Past 2 weeks dropped ${dropPct}% — navy line):</strong> ${escapeHtml(product.name || "This item")} is selling slower than before. Wait before ordering more — clear current stock with a promo or combo on the Dashboard first.`;
+            ? `<strong>Bakit bumaba (-${dropPct}% sa nakaraang 2 linggo):</strong> <strong>${uRec} pcs</strong> na lang ang nabenta kumpara sa <strong>${uPri} pcs</strong> sa naunang 2 linggo (asul na linya). Huwag munang mag-order — ibenta muna gamit ang promo o combo sa Dashboard.`
+            : `<strong>Why it dropped (-${dropPct}% in past 2 weeks):</strong> Only <strong>${uRec} pcs</strong> sold vs. <strong>${uPri} pcs</strong> in the prior 2 weeks (navy line). Wait before ordering more — clear stock with a promo or combo on the Dashboard first.`;
       } else if (isDeclining) {
         noteEl.innerHTML = l === "ceb"
-          ? `<strong>Hinay ang miaging 2 ka semana (-${dropPct}% sa asul nga linya):</strong> Ang puwa nga linya mao ang gilauman nga halin sa sunod ${horizon} ka adlaw (~${avgR} pcs/adlaw). Pag-order lang og sakto sa gikinahanglan.`
+          ? `<strong>Nganong niubos (-${dropPct}% sa asul nga linya):</strong> <strong>${uRec} pcs</strong> ra ang nahalin sa miaging 2 ka semana vs. <strong>${uPri} pcs</strong> sa una. Ang puwa nga linya mao ang tagna sa sunod ${horizon} ka adlaw (~${avgR} pcs/adlaw) — pag-order lang og sakto.`
           : l === "tl"
-            ? `<strong>Humina ang nakaraang 2 linggo (-${dropPct}% sa asul na linya):</strong> Ang pulang linya ay inaasahang benta sa susunod na ${horizon} araw (~${avgR} pcs/araw). Mag-order lang ng saktong kailangan.`
-            : `<strong>Past 2 weeks slowed down (-${dropPct}% on navy line):</strong> The red line shows expected demand for the next ${horizon} days (~${avgR} pcs/day). Order carefully — buy only what you need.`;
+            ? `<strong>Bakit bumaba (-${dropPct}% sa asul na linya):</strong> <strong>${uRec} pcs</strong> lang ang nabenta sa nakaraang 2 linggo vs. <strong>${uPri} pcs</strong> dati. Ang pulang linya ay hula para sa susunod na ${horizon} araw (~${avgR} pcs/araw) — mag-order lang ng saktong kailangan.`
+            : `<strong>Why it dropped (-${dropPct}% on navy line):</strong> Only <strong>${uRec} pcs</strong> sold in the past 2 weeks vs. <strong>${uPri} pcs</strong> earlier. The red line shows expected demand for the next ${horizon} days (~${avgR} pcs/day) — order only what you need.`;
+      } else if (isGrowProd) {
+        const upReason = Boolean(product.is_new_sales)
+          ? (l === "ceb"
+              ? `<strong>Nganong nisaka:</strong> Bag-ong halin — <strong>${uRec} pcs</strong> ang nahalin sa miaging 2 ka semana (gikan 0 sa una).`
+              : l === "tl"
+                ? `<strong>Bakit tumaas:</strong> Bagong benta — <strong>${uRec} pcs</strong> ang nabenta sa nakaraang 2 linggo (mula 0 dati).`
+                : `<strong>Why it went up:</strong> New recent sales — <strong>${uRec} pcs</strong> sold in the past 2 weeks (up from 0 earlier).`)
+          : (l === "ceb"
+              ? `<strong>Nganong nisaka (+${dropPct}%):</strong> Mas daghan ang nahalin sa miaging 2 ka semana (<strong>${uRec} pcs</strong>) kumpara sa naunang 2 ka semana (<strong>${uPri} pcs</strong>).`
+              : l === "tl"
+                ? `<strong>Bakit tumaas (+${dropPct}%):</strong> Mas marami ang nabenta sa nakaraang 2 linggo (<strong>${uRec} pcs</strong>) kumpara sa naunang 2 linggo (<strong>${uPri} pcs</strong>).`
+                : `<strong>Why it went up (+${dropPct}%):</strong> More pieces sold in the past 2 weeks (<strong>${uRec} pcs</strong>) vs. the prior 2 weeks (<strong>${uPri} pcs</strong>).`);
+        noteEl.innerHTML = l === "ceb"
+          ? `${upReason} Teal = gilauman (~${avgR} pcs/adlaw).`
+          : l === "tl"
+            ? `${upReason} Teal = inaasahan (~${avgR} pcs/araw).`
+            : `${upReason} Teal line = expected demand (~${avgR} pcs/day).`;
       } else {
         noteEl.innerHTML = l === "ceb"
           ? `<strong>Giya:</strong> Asul = tinuod nga nahalin kada adlaw; teal = gilauman (~${avgR} pcs/adlaw); landong = posibleng kusog nga adlaw.`
