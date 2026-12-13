@@ -825,14 +825,22 @@
     if (noteEl) {
       const l = storeLang();
       const avgR = Math.round(Number(restock.avg_daily || 0));
+      const isPaused = Boolean(restock.restock_paused) || restock.restock_action === "pause_buying";
+      const dropPct = Math.abs(trendPct).toFixed(0);
       noteEl.style.display = "block";
       noteEl.className = `chart-note-strip ${isDeclining ? "is-decline" : trendPct >= 5 ? "is-growth" : ""}`;
-      if (isDeclining) {
+      if (isDeclining && isPaused) {
         noteEl.innerHTML = l === "ceb"
-          ? `<strong>Puwa nga pasidaan (Niubos ${Math.abs(trendPct).toFixed(0)}% vs. miaging 2 ka semana):</strong> Hinay ang halin sa <strong>${escapeHtml(product.name || "kini nga item")}</strong>. Ayaw una pag-order og dako, tan-awa ang expiration, o i-combo.`
+          ? `<strong>Puwa nga pasidaan (Niubos ${dropPct}% sa miaging 2 ka semana — asul nga linya):</strong> Hinay ang halin sa <strong>${escapeHtml(product.name || "kini nga item")}</strong>. Ayaw una pag-order og dugang — ibaligya una pinaagi sa promo o combo sa Dashboard.`
           : l === "tl"
-            ? `<strong>Pulang babala (Bumaba ${Math.abs(trendPct).toFixed(0)}% vs. nakaraang 2 linggo):</strong> Humina ang benta ng <strong>${escapeHtml(product.name || "produktong ito")}</strong>. Huwag munang bumili nang marami o i-combo muna.`
-            : `<strong>Red warning (Sales dropped ${Math.abs(trendPct).toFixed(0)}% vs. prior 2 weeks):</strong> ${escapeHtml(product.name || "This item")} is selling slower than before. Wait before ordering more, check its expiry date, or pair it with a best-seller on the Dashboard.`;
+            ? `<strong>Pulang babala (Bumaba ${dropPct}% sa nakaraang 2 linggo — asul na linya):</strong> Humina ang benta ng <strong>${escapeHtml(product.name || "produktong ito")}</strong>. Huwag munang mag-order — ibenta muna gamit ang promo o combo sa Dashboard.`
+            : `<strong>Red warning (Past 2 weeks dropped ${dropPct}% — navy line):</strong> ${escapeHtml(product.name || "This item")} is selling slower than before. Wait before ordering more — clear current stock with a promo or combo on the Dashboard first.`;
+      } else if (isDeclining) {
+        noteEl.innerHTML = l === "ceb"
+          ? `<strong>Hinay ang miaging 2 ka semana (-${dropPct}% sa asul nga linya):</strong> Ang puwa nga linya mao ang gilauman nga halin sa sunod ${horizon} ka adlaw (~${avgR} pcs/adlaw). Pag-order lang og sakto sa gikinahanglan.`
+          : l === "tl"
+            ? `<strong>Humina ang nakaraang 2 linggo (-${dropPct}% sa asul na linya):</strong> Ang pulang linya ay inaasahang benta sa susunod na ${horizon} araw (~${avgR} pcs/araw). Mag-order lang ng saktong kailangan.`
+            : `<strong>Past 2 weeks slowed down (-${dropPct}% on navy line):</strong> The red line shows expected demand for the next ${horizon} days (~${avgR} pcs/day). Order carefully — buy only what you need.`;
       } else {
         noteEl.innerHTML = l === "ceb"
           ? `<strong>Giya:</strong> Asul = tinuod nga nahalin kada adlaw; teal = gilauman (~${avgR} pcs/adlaw); landong = posibleng kusog nga adlaw.`
