@@ -63,14 +63,17 @@
     const wrap = $("activeCombosWrap");
     const grid = $("comboGrid");
     if (!wrap || !grid) return;
-    if (!activeCombos.length) {
+    const liveCombos = activeCombos.filter(
+      (c) => Number(c.primary_stock || 0) > 0 && Number(c.secondary_stock || 0) > 0
+    );
+    if (!liveCombos.length) {
       wrap.style.display = "none";
       grid.innerHTML = "";
       return;
     }
     wrap.style.display = "block";
     const lang = storeLang();
-    grid.innerHTML = activeCombos
+    grid.innerHTML = liveCombos
       .map((c) => {
         const s1 = Number(c.primary_stock || 0);
         const s2 = Number(c.secondary_stock || 0);
@@ -191,7 +194,7 @@
         const avail = stockOf(p);
         const isOut = avail <= 0;
         const exp = effectiveExpirationStatus(p);
-        const hasPromo = p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
+        const hasPromo = !isOut && p.promo_price !== null && p.promo_price !== undefined && Number(p.promo_price) < Number(p.sell_price);
         const inCartQty = cart.get(p.id) || 0;
         const outTag = isOut ? `<span class="prod-exp-tag is-out">${escapeHtml(t("status_out_stock"))}</span>` : "";
         const expTag =
