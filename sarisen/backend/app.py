@@ -250,32 +250,37 @@ def _ensure_promotions_table() -> bool:
         return False
 
 
+def _end_stale_promotions(cur, store_id: str) -> None:
+    """End expired promotions and any active discount/combo tied to inactive or zero-stock items."""
+    cur.execute(
+        """
+        update store_promotions
+        set status = 'ended'
+        where store_id = %s and status = 'active' and expires_at <= now()
+        """,
+        (store_id,),
+    )
+    cur.execute(
+        """
+        update store_promotions sp
+        set status = 'ended'
+        from products p
+        where sp.store_id = %s and sp.status = 'active'
+          and (
+            (sp.primary_product_id = p.id and (p.is_active = false or p.stock <= 0))
+            or (sp.secondary_product_id = p.id and (p.is_active = false or p.stock <= 0))
+          )
+        """,
+        (store_id,),
+    )
+
+
 def _fetch_store_promotions(store_id: str, include_recent: bool = True) -> list[dict]:
     """Auto-expire lapsed promotions on read, then return store promotions with product metadata."""
     if not _ensure_promotions_table():
         return []
     with db_cursor(commit=True) as cur:
-        cur.execute(
-            """
-            update store_promotions
-            set status = 'ended'
-            where store_id = %s and status = 'active' and expires_at <= now()
-            """,
-            (store_id,),
-        )
-        cur.execute(
-            """
-            update store_promotions sp
-            set status = 'ended'
-            from products p
-            where sp.store_id = %s and sp.status = 'active'
-              and (
-                (sp.primary_product_id = p.id and p.is_active = false)
-                or (sp.secondary_product_id = p.id and p.is_active = false)
-              )
-            """,
-            (store_id,),
-        )
+        _end_stale_promotions(cur, store_id)
         status_clause = (
             "(sp.status = 'active' or sp.created_at >= now() - interval '30 days')"
             if include_recent
@@ -1105,6 +1110,10 @@ def update_product(product_id):
                     note="; ".join(changes),
                 )
 
+        if new_stock <= 0 or not product["is_active"]:
+            if _ensure_promotions_table():
+                _end_stale_promotions(cur, g.store_id)
+
     _invalidate_store_caches(g.store_id)
     _decorate_products_metadata(g.store_id, [product])
     return ok({"updated": True, "product": product})
@@ -1245,14 +1254,7 @@ def create_sale():
 
         unit_price = float(product["sell_price"])
         if has_promos:
-            cur.execute(
-                """
-                update store_promotions
-                set status = 'ended'
-                where store_id = %s and status = 'active' and expires_at <= now()
-                """,
-                (g.store_id,),
-            )
+            _end_stale_promotions(cur, g.store_id)
             cur.execute(
                 """
                 select id, promo_price
@@ -1301,6 +1303,8 @@ def create_sale():
             (quantity, product_id, g.store_id),
         )
         new_stock = int(cur.fetchone()["stock"])
+        if new_stock <= 0 and has_promos:
+            _end_stale_promotions(cur, g.store_id)
 
     _invalidate_store_caches(g.store_id)
 
@@ -1344,14 +1348,7 @@ def create_combo_sale():
         return bad("Promotions table is not available.", 503)
 
     with db_cursor(commit=True) as cur:
-        cur.execute(
-            """
-            update store_promotions
-            set status = 'ended'
-            where store_id = %s and status = 'active' and expires_at <= now()
-            """,
-            (g.store_id,),
-        )
+        _end_stale_promotions(cur, g.store_id)
         cur.execute(
             """
             select id, primary_product_id, secondary_product_id, title, promo_price
@@ -1433,6 +1430,8 @@ def create_combo_sale():
             (quantity, total_rev, promo_id, g.store_id),
         )
         promo_stats = cur.fetchone()
+        if any(st <= 0 for st in updated_stocks.values()):
+            _end_stale_promotions(cur, g.store_id)
 
     _invalidate_store_caches(g.store_id)
     for pid_scan in (id1, id2):
@@ -1536,14 +1535,7 @@ def create_batch_sale():
 
         promo_by_prod = {}
         if has_promos:
-            cur.execute(
-                """
-                update store_promotions
-                set status = 'ended'
-                where store_id = %s and status = 'active' and expires_at <= now()
-                """,
-                (g.store_id,),
-            )
+            _end_stale_promotions(cur, g.store_id)
             cur.execute(
                 """
                 select id, primary_product_id, promo_price
@@ -1596,6 +1588,9 @@ def create_batch_sale():
             updated_stocks[pid] = int(cur.fetchone()["stock"])
             total_units += qty
             total_amount += qty * unit_price
+
+        if has_promos and any(st <= 0 for st in updated_stocks.values()):
+            _end_stale_promotions(cur, g.store_id)
 
     _invalidate_store_caches(g.store_id)
     new_alerts = 0
@@ -1660,6 +1655,8 @@ def activate_promotion():
         p1 = cur.fetchone()
         if not p1 or not p1["is_active"]:
             return bad("Primary product not found or inactive.", 404)
+        if int(p1["stock"] or 0) <= 0:
+            return bad(f"Cannot activate promo — {p1['name']} is out of stock.", 400)
 
         p2 = None
         if promo_type == "combo":
@@ -1670,11 +1667,10 @@ def activate_promotion():
             p2 = cur.fetchone()
             if not p2 or not p2["is_active"]:
                 return bad("Paired product not found or inactive.", 404)
+            if int(p2["stock"] or 0) <= 0:
+                return bad(f"Cannot activate combo — {p2['name']} is out of stock.", 400)
 
-        cur.execute(
-            "update store_promotions set status = 'ended' where store_id = %s and status = 'active' and expires_at <= now()",
-            (g.store_id,),
-        )
+        _end_stale_promotions(cur, g.store_id)
 
         if promo_type == "discount":
             cur.execute(
