@@ -710,7 +710,7 @@
             const isPaused = Boolean(i.restock_paused) || i.restock_action === "pause_buying";
             const qtyHtml = qty === 0
               ? (isPaused
-                  ? `<span class="badge-x bg-medium" title="Reordering paused: clear slow, overstocked, or expiring stock first.">${escapeHtml(t("paused_clear"))}</span>`
+                  ? pausedBadgeHtml(i.stock)
                   : `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`)
               : `<strong>+${fmtWhole(qty)}</strong>`;
             return `
@@ -718,7 +718,7 @@
             <td><strong>${escapeHtml(i.name)}</strong><div class="prod-meta">${escapeHtml(i.category || "General")}</div></td>
             <td class="num text-end">${fmtWhole(i.stock)}</td>
             <td class="num text-end">${fmtWhole(i.predicted_demand)}</td>
-            <td class="num text-end">${escapeHtml(fmtRunway(i.days_until_stockout))}</td>
+            <td class="num text-end">${escapeHtml(fmtRunway(i.days_until_stockout, i.stock))}</td>
             <td class="text-center"><span class="badge-x bg-${escapeHtml(i.urgency)}">${escapeHtml(urgencyLocalized(i.urgency))}</span></td>
             <td class="num text-end">${qtyHtml}</td>
             <td class="num text-end">${peso(i.capital_needed)}</td>
@@ -919,7 +919,7 @@
         ],
         rows: list.map((i) => [
           i.name, Math.round(i.stock), Math.round(i.predicted_demand),
-          fmtDaysWhole(i.days_until_stockout),
+          fmtRunway(i.days_until_stockout, i.stock),
           urgencyLocalized(i.urgency), Math.round(i.suggested_quantity), peso(i.capital_needed),
         ]),
       });

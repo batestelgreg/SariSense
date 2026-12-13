@@ -138,7 +138,9 @@ def _urg_text(urg: str, lang: str) -> str:
     return (_URGENCY_LOCAL.get(lang) or _URGENCY_LOCAL["en"]).get(urg, urg or "")
 
 
-def _fmt_days(val, lang: str) -> str:
+def _fmt_days(val, lang: str, stock: int | float | None = None) -> str:
+    if stock is not None and int(round(float(stock))) <= 0:
+        return "hurot na" if lang == "ceb" else ("ubos na" if lang == "tl" else "out of stock")
     if val is None:
         return "walay bag-ong halin" if lang == "ceb" else ("walang kamakailang benta" if lang == "tl" else "no recent sales")
     d = max(0, int(round(float(val))))
@@ -1125,7 +1127,7 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             p30_need = int(round(float(r30_it.get("predicted_demand") or 0)))
             buy7 = int(round(float(r7_it.get("suggested_quantity") or 0)))
             cap7 = float(r7_it.get("capital_needed") or 0)
-            days_left = _fmt_days(r7_it.get("days_until_stockout"), lang)
+            days_left = _fmt_days(r7_it.get("days_until_stockout"), lang, stock=p.get("stock"))
             ap = promo_by_pid.get(pid)
             promo_txt = f" (Active Promo: **PHP {float(ap['promo_price']):.2f}**)" if ap else ""
             exp_txt = f" · Exp: **{p['expiration_date']}**" if p.get("expiration_date") else ""
@@ -1139,12 +1141,20 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 else:
                     parts.append(f"Sell **PHP {p['sell_price']:.2f}**{promo_txt} (Cost PHP {p['cost_price']:.2f}, profit **+PHP {margin_unit:.2f}/pc**)")
             if show_all or asks_stock:
-                if lang == "ceb":
-                    parts.append(f"Nahibilin **{int(p['stock'])} pcs** (mahurot sa *{days_left}*{exp_txt})")
+                st_qty = int(p['stock'])
+                if st_qty <= 0:
+                    if lang == "ceb":
+                        parts.append(f"Nahibilin **0 pcs** (*hurot na*{exp_txt})")
+                    elif lang == "tl":
+                        parts.append(f"Natitira **0 pcs** (*ubos na*{exp_txt})")
+                    else:
+                        parts.append(f"On hand **0 pcs** (*out of stock*{exp_txt})")
+                elif lang == "ceb":
+                    parts.append(f"Nahibilin **{st_qty} pcs** (mahurot sa *{days_left}*{exp_txt})")
                 elif lang == "tl":
-                    parts.append(f"Natitira **{int(p['stock'])} pcs** (mauubos sa *{days_left}*{exp_txt})")
+                    parts.append(f"Natitira **{st_qty} pcs** (mauubos sa *{days_left}*{exp_txt})")
                 else:
-                    parts.append(f"On hand **{int(p['stock'])} pcs** (*{days_left}* left{exp_txt})")
+                    parts.append(f"On hand **{st_qty} pcs** (*{days_left}* left{exp_txt})")
             if show_all or asks_sales:
                 if lang == "ceb":
                     parts.append(f"Nahalin 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
@@ -1416,19 +1426,23 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         lines = [f"**Priority Restock List ({crit_n} critical, {high_n} high priority):**"]
 
     for it in urgent:
-        days_t = _fmt_days(it["days_until_stockout"], lang)
+        days_t = _fmt_days(it["days_until_stockout"], lang, stock=it.get("stock"))
         urg_t = _urg_text(it["urgency"], lang)
+        st_qty = int(it["stock"])
         if lang == "ceb":
+            run_txt = f"(*{days_t}*)" if st_qty <= 0 else f"({days_t} na lang)"
             lines.append(
-                f"• **{it['name']}** (*{urg_t}*): nahibilin {int(it['stock'])} ({days_t} na lang) → palita **{int(it['suggested_quantity'])}** (PHP {it['capital_needed']:,.2f})"
+                f"• **{it['name']}** (*{urg_t}*): nahibilin {st_qty} {run_txt} → palita **{int(it['suggested_quantity'])}** (PHP {it['capital_needed']:,.2f})"
             )
         elif lang == "tl":
+            run_txt = f"(*{days_t}*)" if st_qty <= 0 else f"({days_t} na lang)"
             lines.append(
-                f"• **{it['name']}** (*{urg_t}*): natitira {int(it['stock'])} ({days_t} na lang) → bilhin **{int(it['suggested_quantity'])}** (PHP {it['capital_needed']:,.2f})"
+                f"• **{it['name']}** (*{urg_t}*): natitira {st_qty} {run_txt} → bilhin **{int(it['suggested_quantity'])}** (PHP {it['capital_needed']:,.2f})"
             )
         else:
+            run_txt = f"(*{days_t}*)" if st_qty <= 0 else f"({days_t} left)"
             lines.append(
-                f"• **{it['name']}** (*{urg_t}*): stock {int(it['stock'])} ({days_t} left) → order **{int(it['suggested_quantity'])}** (PHP {it['capital_needed']:,.2f})"
+                f"• **{it['name']}** (*{urg_t}*): stock {st_qty} {run_txt} → order **{int(it['suggested_quantity'])}** (PHP {it['capital_needed']:,.2f})"
             )
 
     if lang == "ceb":

@@ -221,6 +221,7 @@
       al_tab_all: "All",
       al_reviewed_pill: "reviewed",
       paused_clear: "Paused · Clear first",
+      paused_low_demand: "Paused · Low demand",
       cat_singular: "1 category",
       cat_plural: "{n} categories",
       inv_easy_guide: "<strong>Easy Guide:</strong> <span class=\"badge-x bg-fsn-fast\">Fast-Moving</span> sells quickly · <span class=\"badge-x bg-fsn-slow\">Slow-Moving</span> / <span class=\"badge-x bg-fsn-non_moving\">Non-Moving</span> stays long on shelf · Tap <span class=\"ss-info-tip\">i</span> beside an item to view its 2-week sales trend.",
@@ -434,6 +435,7 @@
       al_tab_all: "Lahat",
       al_reviewed_pill: "nasuri",
       paused_clear: "Huwag muna · Ibenta ang stock",
+      paused_low_demand: "Huwag muna · Mahina ang benta",
       cat_singular: "1 kategorya",
       cat_plural: "{n} kategorya",
       inv_easy_guide: "<strong>Gabay:</strong> <span class=\"badge-x bg-fsn-fast\">Mabilis Mabenta</span> mabilis maubos · <span class=\"badge-x bg-fsn-slow\">Mabagal Mabenta</span> / <span class=\"badge-x bg-fsn-non_moving\">Walang Benta</span> matagal sa estante · Pindutin ang <span class=\"ss-info-tip\">i</span> para makita ang 2-week trend.",
@@ -647,6 +649,7 @@
       al_tab_all: "Tanan",
       al_reviewed_pill: "nasusi",
       paused_clear: "Gipugngan · Ibaligya usa",
+      paused_low_demand: "Undangi usa · Hinay ang halin",
       cat_singular: "1 ka kategorya",
       cat_plural: "{n} ka kategorya",
       inv_easy_guide: "<strong>Giya:</strong> <span class=\"badge-x bg-fsn-fast\">Kusog Mahalin</span> paspas mahurot · <span class=\"badge-x bg-fsn-slow\">Hinay Mahalin</span> / <span class=\"badge-x bg-fsn-non_moving\">Walay Halin</span> dugay sa estante · Pindota ang <span class=\"ss-info-tip\">i</span> aron makita ang 2-week trend.",
@@ -700,12 +703,25 @@
     return window.fmtCount(val, "cat_singular", "cat_plural");
   };
 
-  window.fmtRunway = function fmtRunway(val) {
+  window.fmtRunway = function fmtRunway(val, stock) {
+    if (stock !== undefined && stock !== null && Math.round(Number(stock)) <= 0) {
+      return window.t("status_out_stock");
+    }
     if (val === null || val === undefined || val === "") return "—";
     const n = Math.max(0, Math.round(Number(val)));
     if (n <= 0) return window.t("runway_today");
     if (n === 1) return window.t("runway_one");
     return window.t("runway_days", { n: n.toLocaleString("en-PH") });
+  };
+
+  window.pausedBadgeHtml = function pausedBadgeHtml(stock) {
+    const hasStock = stock === undefined || stock === null || Math.round(Number(stock)) > 0;
+    const label = hasStock ? window.t("paused_clear") : window.t("paused_low_demand");
+    const tip = hasStock
+      ? "Reordering paused: clear slow, overstocked, or expiring stock first."
+      : "Reordering paused: low or zero recent demand.";
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return `<span class="badge-x bg-medium" title="${esc(tip)}">${esc(label)}</span>`;
   };
 
   window.fsnLocalizedLabel = function fsnLocalizedLabel(key) {
