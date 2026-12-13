@@ -401,8 +401,8 @@ def classify_catalog_fsn(
                 days_until_expiry = (exp_dt - today_ph()).days
             except ValueError:
                 days_until_expiry = None
-        expiring_soon = days_until_expiry is not None and days_until_expiry <= 14
-        overstocked = doh is not None and doh > 30
+        expiring_soon = stock > 0 and days_until_expiry is not None and days_until_expiry <= 14
+        overstocked = stock > 0 and doh is not None and doh > 30
 
         u_rec = int(recent_14d.get(pid, 0) or 0)
         u_pri = int(prior_14d.get(pid, 0) or 0)
