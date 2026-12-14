@@ -38,7 +38,7 @@ async function api(path, { method = "GET", body = null } = {}) {
 
   if (res.status === 401) {
     Token.clear();
-    if (!document.getElementById("loginForm")) location.href = "index.html";
+    if (!document.getElementById("loginForm")) location.href = "login.html";
     throw new Error("Session expired. Please log in again.");
   }
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -48,7 +48,7 @@ async function api(path, { method = "GET", body = null } = {}) {
 /** Redirect to the login page when there is no token. */
 function requireLogin() {
   if (!Token.get()) {
-    location.href = "index.html";
+    location.href = "login.html";
     return false;
   }
   return true;
