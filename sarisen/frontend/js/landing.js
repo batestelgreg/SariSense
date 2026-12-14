@@ -296,7 +296,9 @@
       if (key && dict[key] !== undefined) el.textContent = dict[key];
     });
     document.querySelectorAll("[data-landing-lang]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.landingLang === lang);
+      const isAct = btn.dataset.landingLang === lang;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-pressed", String(isAct));
     });
   }
 

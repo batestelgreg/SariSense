@@ -1506,6 +1506,10 @@ a { text-decoration: none; }
   transition: background .15s, color .15s, box-shadow .15s;
 }
 .ss-lang-pill:hover { color: var(--navy); }
+.ss-lang-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .ss-lang-pill.active {
   background: #fff;
   color: var(--navy);
