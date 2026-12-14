@@ -5,174 +5,310 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="author" content="Greg Anderson M. Batestel, Blands Germin R. Obeso" />
   <meta name="copyright" content="© 2026 SariSense. All rights reserved." />
-  <title>SariSense — Sign in</title>
+  <title>SariSense — Smart Restock &amp; Sales Assistant for Sari-Sari Stores</title>
   <link rel="icon" type="image/png" href="img/SariSense-Transparent-Background.png" />
   <link rel="preload" as="image" href="img/login_image.jpg" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="css/style.css" rel="stylesheet" />
 </head>
-<body>
+<body class="landing-body">
 
-<div class="auth-wrap">
-  <div class="auth-card">
-
-    <!-- Store photo hero + bottom frosted glass card -->
-    <div class="auth-hero">
-      <img class="auth-hero-photo" src="img/login_image.jpg" alt="Smiling sari-sari store owner handing an order across the counter" />
-      <div class="auth-hero-scrim" aria-hidden="true"></div>
-      <div class="auth-glass-card">
-        <div class="auth-glass-head">
-          <div class="auth-logo-lg">
-            <img src="img/SariSense-Circle.png" alt="SariSense logo" />
-          </div>
-          <div>
-            <h1 class="auth-brand-title">SariSense</h1>
-            <p class="auth-brand-sub">Sari-Sari Store Restock &amp; Sales Helper</p>
-          </div>
-        </div>
-        <p class="auth-brand-desc">
-          Track daily sales, manage shelf stock, and see what to reorder next in simple English, Tagalog, or Cebuano.
-        </p>
-        <div class="auth-pills">
-          <span class="auth-pill"><i class="bi bi-cart-check"></i> Daily Sales</span>
-          <span class="auth-pill"><i class="bi bi-box-seam"></i> Smart Restock</span>
-          <span class="auth-pill"><i class="bi bi-chat-dots"></i> Cebuano / Tagalog AI</span>
-        </div>
+<header class="landing-nav">
+  <div class="landing-nav-inner">
+    <a href="#top" class="landing-brand">
+      <img src="img/SariSense-Circle.png" alt="SariSense logo" />
+      <div>
+        <div class="landing-brand-title">SariSense</div>
+        <div class="landing-brand-sub">AI Restock &amp; Sales Helper</div>
       </div>
-    </div>
+    </a>
 
-    <!-- Forms -->
-    <div class="auth-body">
-      <div class="auth-tabs auth-tabs-sliding" id="authTabBar">
-        <div class="auth-tab active" data-tab="login">Log in</div>
-        <div class="auth-tab" data-tab="register">Create store</div>
+    <nav class="landing-links" aria-label="Landing sections">
+      <a href="#features" data-l18n="nav_features">Features</a>
+      <a href="#how-to-use" data-l18n="nav_howto">How to Use</a>
+      <a href="#why-sarisense" data-l18n="nav_why">Why SariSense</a>
+    </nav>
+
+    <div class="landing-nav-actions">
+      <div class="lang-switch" role="group" aria-label="Landing language">
+        <button type="button" class="lang-pill active" data-landing-lang="en">EN</button>
+        <button type="button" class="lang-pill" data-landing-lang="tl">TL</button>
+        <button type="button" class="lang-pill" data-landing-lang="ceb">CEB</button>
       </div>
-
-      <div id="authError" class="alert alert-danger py-2 px-3" style="display:none;font-size:13.5px"></div>
-      <div id="authSuccess" class="alert alert-success py-2 px-3" style="display:none;font-size:13.5px"></div>
-
-      <!-- Login -->
-      <form id="loginForm">
-        <div class="mb-3">
-          <label class="label-x" for="loginEmail">Email</label>
-          <input type="email" class="input-x" id="loginEmail" placeholder="you@email.com" required />
-        </div>
-        <div class="mb-3">
-          <div class="d-flex align-items-center justify-content-between">
-            <label class="label-x" for="loginPassword">Password</label>
-            <button type="button" class="auth-link-btn" id="forgotLink">Forgot password?</button>
-          </div>
-          <input type="password" class="input-x" id="loginPassword" placeholder="••••••••" required />
-        </div>
-        <button type="submit" class="btn-x btn-primary-x w-100">Log in</button>
-        <button type="button" id="useDemo" class="btn-x btn-ghost-x w-100 mt-2">
-          <i class="bi bi-play-circle"></i> Use demo account
-        </button>
-      </form>
-
-      <!-- Register -->
-      <form id="registerForm" style="display:none">
-        <div class="mb-3">
-          <label class="label-x" for="regStore">Store name</label>
-          <input type="text" class="input-x" id="regStore" placeholder="Sari-Sari ni Aling Nena" required />
-        </div>
-        <div class="row g-2 mb-3">
-          <div class="col-sm-6">
-            <label class="label-x" for="regLastName">Last name</label>
-            <input type="text" class="input-x" id="regLastName" placeholder="Dela Cruz" required />
-          </div>
-          <div class="col-sm-6">
-            <label class="label-x" for="regFirstName">First name</label>
-            <input type="text" class="input-x" id="regFirstName" placeholder="Juan" required />
-          </div>
-          <div class="col-12">
-            <label class="label-x" for="regMiddleName">Middle name <span style="color:#98a2b3;font-weight:400">(optional)</span></label>
-            <input type="text" class="input-x" id="regMiddleName" placeholder="Optional" />
-          </div>
-        </div>
-        <div class="mb-3">
-          <label class="label-x" for="regEmail">Email</label>
-          <input type="email" class="input-x" id="regEmail" placeholder="you@email.com" required />
-        </div>
-        <div class="mb-3">
-          <label class="label-x" for="regPassword">Password <span style="color:#98a2b3;font-weight:400">(min 6 characters)</span></label>
-          <input type="password" class="input-x" id="regPassword" placeholder="••••••••" required />
-        </div>
-        <div class="mb-3">
-          <label class="label-x" for="regLanguage">Store language</label>
-          <select class="input-x" id="regLanguage">
-            <option value="en">English</option>
-            <option value="tl">Tagalog</option>
-            <option value="ceb">Cebuano / Bisaya</option>
-          </select>
-        </div>
-        <button type="submit" class="btn-x btn-primary-x w-100">Create my store</button>
-      </form>
-
-      <!-- Forgot Password -->
-      <form id="forgotForm" style="display:none">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <strong style="font-size:15px;color:var(--navy)">Reset forgotten password</strong>
-          <button type="button" class="auth-link-btn" id="backToLoginLink">&larr; Back to log in</button>
-        </div>
-        <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px">
-          Confirm your store email, store name, and owner name to set a new password.
-        </p>
-        <div class="mb-2">
-          <label class="label-x" for="fpEmail">Email</label>
-          <input type="email" class="input-x" id="fpEmail" placeholder="you@email.com" required />
-        </div>
-        <div class="mb-2">
-          <label class="label-x" for="fpStore">Store name</label>
-          <input type="text" class="input-x" id="fpStore" placeholder="Sari-Sari ni Aling Nena" required />
-        </div>
-        <div class="row g-2 mb-2">
-          <div class="col-sm-6">
-            <label class="label-x" for="fpLastName">Last name</label>
-            <input type="text" class="input-x" id="fpLastName" placeholder="Dela Cruz" required />
-          </div>
-          <div class="col-sm-6">
-            <label class="label-x" for="fpFirstName">First name</label>
-            <input type="text" class="input-x" id="fpFirstName" placeholder="Juan" required />
-          </div>
-          <div class="col-12">
-            <label class="label-x" for="fpMiddleName">Middle name <span style="color:#98a2b3;font-weight:400">(optional)</span></label>
-            <input type="text" class="input-x" id="fpMiddleName" placeholder="Leave blank if none" />
-          </div>
-        </div>
-        <div class="row g-2 mb-3">
-          <div class="col-sm-6">
-            <label class="label-x" for="fpNewPassword">New password</label>
-            <input type="password" class="input-x" id="fpNewPassword" placeholder="Min 6 chars" minlength="6" required />
-          </div>
-          <div class="col-sm-6">
-            <label class="label-x" for="fpConfPassword">Confirm password</label>
-            <input type="password" class="input-x" id="fpConfPassword" placeholder="Repeat password" minlength="6" required />
-          </div>
-        </div>
-        <button type="submit" class="btn-x btn-primary-x w-100">Reset password</button>
-      </form>
-
-      <p id="authDemoHint" style="font-size:11.5px;color:#98a2b3;margin:18px 0 0;text-align:center">
-        Demo: <strong>demo@sarisen.app</strong> / <strong>demo1234</strong>
-      </p>
+      <a id="navLoginBtn" href="login.html" class="btn-x btn-ghost-x btn-sm-x" data-l18n="nav_login">Log in</a>
+      <a id="navStartBtn" href="login.html?tab=register" class="btn-x btn-primary-x btn-sm-x" data-l18n="nav_start">Create store</a>
     </div>
   </div>
+</header>
 
-  <footer class="auth-footer">
+<main id="top" class="landing-container">
+  <!-- Hero Welcome Card -->
+  <section class="landing-hero">
+    <div>
+      <span class="landing-eyebrow">
+        <i class="bi bi-shop"></i>
+        <span data-l18n="hero_eyebrow">Built for Philippine Sari-Sari Stores</span>
+      </span>
+      <h1 class="landing-h1" data-l18n="hero_title">
+        Know what to restock, sell before it expires, and grow your sari-sari store.
+      </h1>
+      <p class="landing-lead" data-l18n="hero_lead">
+        SariSense replaces guesswork and paper notebooks with daily sales tracking, Philippine seasonal demand forecasts, one-click profitable promos, and a store-aware AI Assistant in English, Tagalog, or Cebuano.
+      </p>
+
+      <div class="landing-cta-row">
+        <a id="heroCreateBtn" href="login.html?tab=register" class="btn-x btn-primary-x">
+          <i class="bi bi-plus-circle"></i> <span data-l18n="btn_create">Create Free Store</span>
+        </a>
+        <a id="heroLoginBtn" href="login.html" class="btn-x btn-ghost-x">
+          <i class="bi bi-box-arrow-in-right"></i> <span data-l18n="btn_login">Log in</span>
+        </a>
+        <a href="login.html?demo=1" class="btn-x btn-accent-x">
+          <i class="bi bi-play-circle"></i> <span data-l18n="btn_demo">Try Demo Store</span>
+        </a>
+      </div>
+
+      <div class="landing-trust-pills">
+        <span class="landing-trust-pill"><i class="bi bi-translate"></i> <span data-l18n="pill_lang">English · Tagalog · Cebuano</span></span>
+        <span class="landing-trust-pill"><i class="bi bi-cpu"></i> <span data-l18n="pill_no_api">Self-Hosted ML (No Paid LLM API)</span></span>
+        <span class="landing-trust-pill"><i class="bi bi-phone"></i> <span data-l18n="pill_mobile">Mobile &amp; Desktop POS Ready</span></span>
+      </div>
+    </div>
+
+    <div class="landing-hero-media">
+      <img class="landing-hero-img" src="img/login_image.jpg" alt="Smiling Philippine sari-sari store owner serving a customer" />
+      <div class="landing-hero-scrim" aria-hidden="true"></div>
+      <div class="landing-hero-float">
+        <div class="landing-mini-stats">
+          <div class="landing-mini-card">
+            <div class="landing-mini-k" data-l18n="mini_1_k">Smart Restock</div>
+            <div class="landing-mini-v" data-l18n="mini_1_v">Exact Qty &amp; Budget</div>
+          </div>
+          <div class="landing-mini-card">
+            <div class="landing-mini-k" data-l18n="mini_2_k">Closed-Loop Promos</div>
+            <div class="landing-mini-v teal" data-l18n="mini_2_v">Live Cash Recovery</div>
+          </div>
+          <div class="landing-mini-card">
+            <div class="landing-mini-k" data-l18n="mini_3_k">PH Seasons</div>
+            <div class="landing-mini-v" data-l18n="mini_3_v">12 Local Occasions</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- All About SariSense (Photo Showcase + Feature Cards) -->
+  <section id="features" class="landing-section">
+    <div class="landing-sec-head">
+      <div>
+        <h2 class="landing-sec-title" data-l18n="sec_about_title">All About SariSense</h2>
+        <p class="landing-sec-sub" data-l18n="sec_about_sub">
+          Everything a sari-sari store owner needs in one simple screen — no confusing retail jargon.
+        </p>
+      </div>
+    </div>
+
+    <div class="landing-photo-grid">
+      <article class="landing-photo-card">
+        <div class="landing-photo-wrap">
+          <img src="img/feature_pos.jpg" alt="Sari-sari store owner checking POS sales on smartphone at counter" loading="lazy" />
+          <span class="landing-photo-tag" data-l18n="photo_1_tag">Fast Tap-to-Sell POS</span>
+        </div>
+        <div class="landing-photo-body">
+          <h3 class="landing-photo-title" data-l18n="photo_1_title">Record multi-item sales in seconds</h3>
+          <p class="landing-photo-desc" data-l18n="photo_1_desc">
+            Tap products or active combo bundles, adjust quantities, and save in one checkout. Stock updates automatically, out-of-stock items lock cleanly, and mistakes can be undone in one tap.
+          </p>
+        </div>
+      </article>
+
+      <article class="landing-photo-card">
+        <div class="landing-photo-wrap">
+          <img src="img/feature_inventory.jpg" alt="Organized shelves inside a Filipino sari-sari store" loading="lazy" />
+          <span class="landing-photo-tag" data-l18n="photo_2_tag">Inventory &amp; Expiry Control</span>
+        </div>
+        <div class="landing-photo-body">
+          <h3 class="landing-photo-title" data-l18n="photo_2_title">Spot fast movers, slow items, and expiry dates</h3>
+          <p class="landing-photo-desc" data-l18n="photo_2_desc">
+            Track cost price, selling price, shelf stock, Fast/Slow speed tags, and expiration alerts. Full Stock-In, Stock-Out, and edit history logs keep every unit accounted for.
+          </p>
+        </div>
+      </article>
+
+      <article class="landing-photo-card">
+        <div class="landing-photo-wrap">
+          <img src="img/feature_community.jpg" alt="Sari-sari store owner serving cold drinks and snacks to a customer" loading="lazy" />
+          <span class="landing-photo-tag" data-l18n="photo_3_tag">Growth &amp; Philippine Seasons</span>
+        </div>
+        <div class="landing-photo-body">
+          <h3 class="landing-photo-title" data-l18n="photo_3_title">Prepare early for fiestas, rainy days, and payday spikes</h3>
+          <p class="landing-photo-desc" data-l18n="photo_3_desc">
+            Built around 12 Philippine seasonal occasions and local buying patterns, plus a Store Growth &amp; Recovery Plan that turns slow or expiring goods back into cash.
+          </p>
+        </div>
+      </article>
+    </div>
+
+    <div class="landing-feat-grid">
+      <div class="landing-feat-card">
+        <div class="landing-feat-ico"><i class="bi bi-list-check"></i></div>
+        <h3 class="landing-feat-title" data-l18n="f1_title">Smart Restock List</h3>
+        <p class="landing-feat-desc" data-l18n="f1_desc">
+          Shows what is running out first, how many days of stock remain, exact units to buy, and the peso capital budget you need — never negative numbers.
+        </p>
+      </div>
+
+      <div class="landing-feat-card">
+        <div class="landing-feat-ico navy"><i class="bi bi-graph-up-arrow"></i></div>
+        <h3 class="landing-feat-title" data-l18n="f2_title">Seasonal &amp; Product Forecasts</h3>
+        <p class="landing-feat-desc" data-l18n="f2_desc">
+          Gradient Boosting ML predicts 7d, 14d, and 30d demand per item and recommends profitable new sari-sari products you do not sell yet.
+        </p>
+      </div>
+
+      <div class="landing-feat-card">
+        <div class="landing-feat-ico"><i class="bi bi-box2-heart"></i></div>
+        <h3 class="landing-feat-title" data-l18n="f3_title">1-Click Safe Promos &amp; Combos</h3>
+        <p class="landing-feat-desc" data-l18n="f3_desc">
+          Pairs slow or expiring items with best-sellers at whole-peso bundle prices that stay profitable, activates live in POS, and auto-ends once stock sells out.
+        </p>
+      </div>
+
+      <div class="landing-feat-card">
+        <div class="landing-feat-ico navy"><i class="bi bi-bag-check"></i></div>
+        <h3 class="landing-feat-title" data-l18n="f4_title">Multi-Item POS &amp; Undo Guard</h3>
+        <p class="landing-feat-desc" data-l18n="f4_desc">
+          Customers buying several items? Add them all into one basket, apply active promo prices automatically, prevent zero-stock sales, or undo any entry safely.
+        </p>
+      </div>
+
+      <div class="landing-feat-card">
+        <div class="landing-feat-ico"><i class="bi bi-shield-exclamation"></i></div>
+        <h3 class="landing-feat-title" data-l18n="f5_title">Clean Reports &amp; Quiet-Day Alerts</h3>
+        <p class="landing-feat-desc" data-l18n="f5_desc">
+          View profit summaries, expired/damaged losses, and Print/PDF or CSV exports. Anomaly alerts group closed days calmly instead of spamming.
+        </p>
+      </div>
+
+      <div class="landing-feat-card">
+        <div class="landing-feat-ico navy"><i class="bi bi-stars"></i></div>
+        <h3 class="landing-feat-title" data-l18n="f6_title">Trilingual AI Store Assistant</h3>
+        <p class="landing-feat-desc" data-l18n="f6_desc">
+          Ask about restock budgets, top flavors, seasonal prep, or alerts in Bisaya, Tagalog, or English. Every answer matches your live store database.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- How to Use SariSense (4-Step Guide) -->
+  <section id="how-to-use" class="landing-section">
+    <div class="landing-sec-head">
+      <div>
+        <h2 class="landing-sec-title" data-l18n="sec_how_title">How to Use SariSense</h2>
+        <p class="landing-sec-sub" data-l18n="sec_how_sub">
+          Four easy daily steps designed for non-technical sari-sari store owners.
+        </p>
+      </div>
+    </div>
+
+    <div class="landing-steps-grid">
+      <div class="landing-step-card">
+        <span class="landing-step-num" data-l18n="step1_num">Step 1</span>
+        <h3 class="landing-step-title" data-l18n="step1_title">Create your store &amp; list products</h3>
+        <p class="landing-step-desc" data-l18n="step1_desc">
+          Sign up in Create Store (or click Try Demo Store to explore right away). Add your items with cost price, sell price, starting stock, and optional expiry date.
+        </p>
+        <span class="landing-step-where"><i class="bi bi-box-seam"></i> <span data-l18n="step1_where">Inventory Page</span></span>
+      </div>
+
+      <div class="landing-step-card">
+        <span class="landing-step-num" data-l18n="step2_num">Step 2</span>
+        <h3 class="landing-step-title" data-l18n="step2_title">Tap products every time you sell</h3>
+        <p class="landing-step-desc" data-l18n="step2_desc">
+          Open Record Sales, tap the items your customer buys, and tap Record Sale. Your stock deducts automatically and active promos apply on their own.
+        </p>
+        <span class="landing-step-where"><i class="bi bi-plus-circle"></i> <span data-l18n="step2_where">Record Sales POS</span></span>
+      </div>
+
+      <div class="landing-step-card">
+        <span class="landing-step-num" data-l18n="step3_num">Step 3</span>
+        <h3 class="landing-step-title" data-l18n="step3_title">Check what to buy next</h3>
+        <p class="landing-step-desc" data-l18n="step3_desc">
+          Visit Dashboard and Forecasts to see Critical restock items, capital needed, 7/14/30-day charts with plain-language trend reasons, and new seasonal product ideas.
+        </p>
+        <span class="landing-step-where"><i class="bi bi-graph-up-arrow"></i> <span data-l18n="step3_where">Dashboard &amp; Forecasts</span></span>
+      </div>
+
+      <div class="landing-step-card">
+        <span class="landing-step-num" data-l18n="step4_num">Step 4</span>
+        <h3 class="landing-step-title" data-l18n="step4_title">Recover tied-up cash &amp; ask AI</h3>
+        <p class="landing-step-desc" data-l18n="step4_desc">
+          Activate suggested safe discounts or Fast + Slow combos in one click, check Reports for profit/losses, or ask the AI Assistant any store question.
+        </p>
+        <span class="landing-step-where"><i class="bi bi-stars"></i> <span data-l18n="step4_where">Recovery Plan &amp; AI</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Why SariSense -->
+  <section id="why-sarisense" class="landing-section">
+    <div class="landing-sec-head">
+      <div>
+        <h2 class="landing-sec-title" data-l18n="sec_why_title">Why SariSense Stands Out</h2>
+        <p class="landing-sec-sub" data-l18n="sec_why_sub">
+          More than a passive POS or notebook — an active ML decision helper built for local retail.
+        </p>
+      </div>
+    </div>
+
+    <div class="landing-why-grid">
+      <div class="landing-why-card">
+        <strong data-l18n="why1_t">Self-Hosted ML Models</strong>
+        <span data-l18n="why1_d">Powered by Gradient Boosting, Isolation Forest, FSN analysis, and TF-IDF NLP — zero external LLM API fees.</span>
+      </div>
+      <div class="landing-why-card">
+        <strong data-l18n="why2_t">Zero Contradictory Advice</strong>
+        <span data-l18n="why2_d">Unified decision gate keeps restock priorities and pause-to-clear warnings 100% consistent.</span>
+      </div>
+      <div class="landing-why-card">
+        <strong data-l18n="why3_t">Live Store-Driven Numbers</strong>
+        <span data-l18n="why3_d">Zero hardcoded predictions: forecasts, top flavors, combos, and AI replies recompute from your real store data.</span>
+      </div>
+      <div class="landing-why-card">
+        <strong data-l18n="why4_t">100% Owner-Friendly UX</strong>
+        <span data-l18n="why4_d">Whole-number units, plain words, and technical ML details neatly tucked inside (i) info tooltips.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom CTA Banner -->
+  <section class="landing-cta-banner">
+    <div>
+      <h2 data-l18n="cta_title">Ready to manage your sari-sari store with less guesswork?</h2>
+      <p data-l18n="cta_sub">Start with your own store account or explore the live demo store right away.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a id="ctaStartBtn" href="login.html?tab=register" class="btn-x btn-light-x">
+        <i class="bi bi-shop-window"></i> <span data-l18n="btn_create">Create Free Store</span>
+      </a>
+      <a href="login.html?demo=1" class="btn-x btn-outline-light-x">
+        <i class="bi bi-play-circle"></i> <span data-l18n="btn_demo">Try Demo Store</span>
+      </a>
+    </div>
+  </section>
+
+  <footer class="app-footer" style="padding-right:56px">
     <div><strong>&copy; 2026 SariSense. All rights reserved.</strong></div>
-    <div>Developed by Greg Anderson M. Batestel &amp; Blands Germin R. Obeso · Cebu Technological University — CCICT, M J Cuenco Avenue, Cebu City, Philippines</div>
+    <div>Developed by Greg Anderson M. Batestel &amp; Blands Germin R. Obeso · Cebu Technological University — CCICT, Cebu City, Philippines</div>
     <div>
       Contact:
-      <a href="mailto:greganderson.batestel@ctu.edu.ph">greganderson.batestel@ctu.edu.ph</a> ·
-      <a href="mailto:blandsgermin.obeso@ctu.edu.ph">blandsgermin.obeso@ctu.edu.ph</a>
+      <a href="mailto:greganderson.batestel@ctu.edu.ph" style="color:var(--accent)">greganderson.batestel@ctu.edu.ph</a> ·
+      <a href="mailto:blandsgermin.obeso@ctu.edu.ph" style="color:var(--accent)">blandsgermin.obeso@ctu.edu.ph</a>
     </div>
   </footer>
-</div>
+</main>
 
-<script src="js/config.js"></script>
-<script src="js/api.js"></script>
-<script src="js/auth.js"></script>
+<script src="js/landing.js"></script>
 </body>
 </html>

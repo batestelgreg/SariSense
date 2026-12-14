@@ -183,4 +183,14 @@
     document.getElementById("loginEmail").value = "demo@sarisen.app";
     document.getElementById("loginPassword").value = "demo1234";
   });
+
+  const params = new URLSearchParams(location.search);
+  const initialTab = params.get("tab");
+  if (initialTab === "register" || initialTab === "forgot") {
+    showTab(initialTab);
+  } else if (params.get("demo") === "1") {
+    showTab("login");
+    document.getElementById("loginEmail").value = "demo@sarisen.app";
+    document.getElementById("loginPassword").value = "demo1234";
+  }
 })();
