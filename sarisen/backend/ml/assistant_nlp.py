@@ -199,8 +199,10 @@ def _load_nlp():
     texts = df["text"].astype(str).tolist()
     intents = df["intent"].astype(str).tolist()
 
-    word_vec = TfidfVectorizer(ngram_range=(1, 2), lowercase=True, sublinear_tf=True)
-    char_vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), lowercase=True, sublinear_tf=True)
+    word_vec = TfidfVectorizer(ngram_range=(
+        1, 2), lowercase=True, sublinear_tf=True)
+    char_vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(
+        3, 5), lowercase=True, sublinear_tf=True)
     X_word = word_vec.fit_transform(texts)
     X_char = char_vec.fit_transform(texts)
 
@@ -352,8 +354,10 @@ def classify_intent(question: str, matched_prods: list | None = None) -> tuple[s
     # 8. Historical sales / revenue queries with explicit timeframe (e.g. 90 days, all time)
     req_period = extract_sales_period(q)
     if req_period is not None:
-        has_sales_word = any(k in q for k in ("halin", "benta", "sales", "revenue", "profit", "ginansya", "kita", "income", "history"))
-        has_restock_word = any(k in q for k in ("restock", "paliton", "bilhin", "bibilhin", "order", "forecast", "predict"))
+        has_sales_word = any(k in q for k in (
+            "halin", "benta", "sales", "revenue", "profit", "ginansya", "kita", "income", "history"))
+        has_restock_word = any(k in q for k in (
+            "restock", "paliton", "bilhin", "bibilhin", "order", "forecast", "predict"))
         if has_sales_word and not has_restock_word:
             return "sales_summary", 0.97
 
@@ -369,14 +373,16 @@ def classify_intent(question: str, matched_prods: list | None = None) -> tuple[s
 
     # 10. Specific product lookup (price, stock, profit, 7d/30d forecast for named item)
     if matched_prods and len(matched_prods) <= 4:
-        is_store_aggregate = any(k in q for k in ("top sell", "best sell", "pinakakusog", "pinakamabenta", "alert", "anomal", "slow moving", "slow-moving"))
+        is_store_aggregate = any(k in q for k in ("top sell", "best sell", "pinakakusog",
+                                 "pinakamabenta", "alert", "anomal", "slow moving", "slow-moving"))
         if not is_store_aggregate:
             return "product_lookup", 0.96
 
     m = _load_nlp()
     q_w = m["word_vec"].transform([q])
     q_c = m["char_vec"].transform([q])
-    sim = 0.65 * cosine_similarity(q_w, m["X_word"]).ravel() + 0.35 * cosine_similarity(q_c, m["X_char"]).ravel()
+    sim = 0.65 * cosine_similarity(q_w, m["X_word"]).ravel() + \
+        0.35 * cosine_similarity(q_c, m["X_char"]).ravel()
 
     best_idx = int(np.argmax(sim))
     best_score = round(float(sim[best_idx]), 3)
@@ -390,7 +396,8 @@ def classify_intent(question: str, matched_prods: list | None = None) -> tuple[s
 def _match_products_in_query(question: str, items: list[dict]) -> list[dict]:
     """Find store products referenced by full name or exact whole-word tokens."""
     q_lower = (question or "").lower()
-    q_tokens = [t for t in re.findall(r"[a-z0-9]+", q_lower) if len(t) >= 3 and t not in _STOP_TOKENS]
+    q_tokens = [t for t in re.findall(
+        r"[a-z0-9]+", q_lower) if len(t) >= 3 and t not in _STOP_TOKENS]
     if not q_tokens:
         return []
 
@@ -398,7 +405,8 @@ def _match_products_in_query(question: str, items: list[dict]) -> list[dict]:
     for item in items:
         name_l = item["name"].lower()
         name_words = set(re.findall(r"[a-z0-9]+", name_l))
-        cat_words = set(re.findall(r"[a-z0-9]+", (item.get("category") or "").lower()))
+        cat_words = set(re.findall(
+            r"[a-z0-9]+", (item.get("category") or "").lower()))
         score = 0
         if re.search(rf"\b{re.escape(name_l)}\b", q_lower):
             score += 12
@@ -491,16 +499,20 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             # Dynamically group multi-variant families or top snack/beverage items in THIS store
             by_prefix: dict[str, list[dict]] = {}
             for it in items:
-                words = [w for w in re.findall(r"[a-z0-9]+", it["name"].lower()) if len(w) >= 3]
+                words = [w for w in re.findall(
+                    r"[a-z0-9]+", it["name"].lower()) if len(w) >= 3]
                 if words:
                     by_prefix.setdefault(words[0], []).append(it)
             variant_groups = [g for g in by_prefix.values() if len(g) >= 2]
             if variant_groups:
-                variant_groups.sort(key=lambda g: sum(x["units_30d"] for x in g), reverse=True)
+                variant_groups.sort(key=lambda g: sum(
+                    x["units_30d"] for x in g), reverse=True)
                 pool = variant_groups[0]
             else:
-                pool = [i for i in items if i["category"] in ("Snacks", "Beverages")] or list(items)
-        pool_sorted = sorted(pool, key=lambda x: (x["units_30d"], x["sell_through_pct"]), reverse=True)[:(req_count or 6)]
+                pool = [i for i in items if i["category"] in (
+                    "Snacks", "Beverages")] or list(items)
+        pool_sorted = sorted(pool, key=lambda x: (
+            x["units_30d"], x["sell_through_pct"]), reverse=True)[:(req_count or 6)]
         if not pool_sorted:
             ans = (
                 "Walay active nga flavors o variants sa imong inventory karon."
@@ -574,11 +586,13 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         rec_cash = float(prog.get("recovered_cash") or 0.0)
         tied = float(recovery.get("tied_up_capital") or 0.0)
         pause_list = recovery.get("pause_items") or []
-        is_fast_slow = recovery.get("combo_mode", "fast_plus_slow") == "fast_plus_slow"
+        is_fast_slow = recovery.get(
+            "combo_mode", "fast_plus_slow") == "fast_plus_slow"
 
         q_l = (question or "").lower()
         asks_active_only = (
-            any(k in q_l for k in ("active", "aktibo", "currently", "right now", "live"))
+            any(k in q_l for k in ("active", "aktibo",
+                "currently", "right now", "live"))
             and not any(k in q_l for k in ("suggest", "idea", "recover", "decline", "grow", "bawi", "makabawi"))
         )
         if asks_active_only:
@@ -596,7 +610,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 ]
             if active_promos:
                 for ap in active_promos[:8]:
-                    kind_lbl = "Combo" if ap.get("promo_type") == "combo" else "Discount"
+                    kind_lbl = "Combo" if ap.get(
+                        "promo_type") == "combo" else "Discount"
                     title = (
                         f"{ap.get('primary_name', '')} + {ap.get('secondary_name', '')}"
                         if ap.get("promo_type") == "combo"
@@ -646,7 +661,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 "\n**Currently Active Promos & Combos (Live in Record Sales):**"
             )
             for ap in active_promos[:6]:
-                kind_lbl = "Combo" if ap.get("promo_type") == "combo" else "Discount"
+                kind_lbl = "Combo" if ap.get(
+                    "promo_type") == "combo" else "Discount"
                 title = (
                     f"{ap.get('primary_name', '')} + {ap.get('secondary_name', '')}"
                     if ap.get("promo_type") == "combo"
@@ -711,20 +727,27 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                     )
 
         if pause_list:
-            names = ", ".join(f"{d['name']} ({d['stock']} stock)" for d in pause_list[:4])
+            names = ", ".join(
+                f"{d['name']} ({d['stock']} stock)" for d in pause_list[:4])
             if lang == "ceb":
-                lines.append(f"\n**3. Pagbahin sa Puhunan (Ayaw Una Palit):** Ayaw una pag-order og dugang sa sobra o hinay mahalin ({names}); ibalhin ang budget sa imong mga kusog mahalin.")
+                lines.append(
+                    f"\n**3. Pagbahin sa Puhunan (Ayaw Una Palit):** Ayaw una pag-order og dugang sa sobra o hinay mahalin ({names}); ibalhin ang budget sa imong mga kusog mahalin.")
             elif lang == "tl":
-                lines.append(f"\n**3. Paglipat ng Puhunan (Huwag Munang Bumili):** Huwag munang mag-order ng sobra o mabagal mabenta ({names}); ilaan ang budget sa mga pinakamabilis mabenta.")
+                lines.append(
+                    f"\n**3. Paglipat ng Puhunan (Huwag Munang Bumili):** Huwag munang mag-order ng sobra o mabagal mabenta ({names}); ilaan ang budget sa mga pinakamabilis mabenta.")
             else:
-                lines.append(f"\n**3. Pause Buying & Reallocate Capital:** Hold reordering slow, overstocked, or expiring items ({names}) and move budget to fast-moving staples.")
+                lines.append(
+                    f"\n**3. Pause Buying & Reallocate Capital:** Hold reordering slow, overstocked, or expiring items ({names}) and move budget to fast-moving staples.")
         else:
             if lang == "ceb":
-                lines.append("\n**3. Padayon nga Pag-atiman:** Ipokus ang puhunan sa mga fast-moving items nga hapit na mahurot.")
+                lines.append(
+                    "\n**3. Padayon nga Pag-atiman:** Ipokus ang puhunan sa mga fast-moving items nga hapit na mahurot.")
             elif lang == "tl":
-                lines.append("\n**3. Panatilihing Bago ang Paninda:** Ituon ang puhunan sa mga mabilis mabentang items na malapit nang maubos.")
+                lines.append(
+                    "\n**3. Panatilihing Bago ang Paninda:** Ituon ang puhunan sa mga mabilis mabentang items na malapit nang maubos.")
             else:
-                lines.append("\n**3. Keep Shelf Fresh:** Focus restock capital on fast-moving items running low.")
+                lines.append(
+                    "\n**3. Keep Shelf Fresh:** Focus restock capital on fast-moving items running low.")
 
         return {"answer": "\n".join(lines), "intent": "bundle_recovery", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
@@ -751,11 +774,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             return {"answer": msg, "intent": "new_suggestions", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
         if lang == "ceb":
-            lines = [f"**Mga Sugyot nga Bag-ong Produkto ({len(new_ideas)}) para sa {occ.get('month_name', 'Sunod Buwan')} ({occ.get('occasion_name', '')}) — Wala Pa sa Imong Store:**"]
+            lines = [
+                f"**Mga Sugyot nga Bag-ong Produkto ({len(new_ideas)}) para sa {occ.get('month_name', 'Sunod Buwan')} ({occ.get('occasion_name', '')}) — Wala Pa sa Imong Store:**"]
         elif lang == "tl":
-            lines = [f"**Mga Mungkahing Bagong Produkto ({len(new_ideas)}) para sa {occ.get('month_name', 'Susunod na Buwan')} ({occ.get('occasion_name', '')}) — Wala Pa sa Tindahan:**"]
+            lines = [
+                f"**Mga Mungkahing Bagong Produkto ({len(new_ideas)}) para sa {occ.get('month_name', 'Susunod na Buwan')} ({occ.get('occasion_name', '')}) — Wala Pa sa Tindahan:**"]
         else:
-            lines = [f"**Suggested New Products ({len(new_ideas)}) for {occ.get('month_name', 'Next Month')} ({occ.get('occasion_name', '')}) — Not Yet in Store:**"]
+            lines = [
+                f"**Suggested New Products ({len(new_ideas)}) for {occ.get('month_name', 'Next Month')} ({occ.get('occasion_name', '')}) — Not Yet in Store:**"]
 
         for idx, n in enumerate(new_ideas, 1):
             exp_n = int(round(float(n.get("expected_units") or 0)))
@@ -778,7 +804,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
     if intent == "seasonal_forecast":
         target_m = _extract_target_month(question)
         q_l = (question or "").lower()
-        wants_sugg_focus = bool(req_count) and any(k in q_l for k in ("suggest", "sugyot", "mungkahi", "hatagi", "tagai", "bigyan", "pagkaon", "food", "new", "bag-o", "bagong"))
+        wants_sugg_focus = bool(req_count) and any(k in q_l for k in (
+            "suggest", "sugyot", "mungkahi", "hatagi", "tagai", "bigyan", "pagkaon", "food", "new", "bag-o", "bagong"))
         need_limit = max(8, req_count or 8)
         sf = bundle.get("seasonal")
         if target_m or need_limit > 8 or not sf or (target_m and sf.get("target_month") != target_m):
@@ -789,15 +816,19 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 suggestion_limit=need_limit,
             )
         occ = (sf or {}).get("occasion") or {}
-        all_existing = [p for p in (sf or {}).get("products") or [] if p.get("in_inventory", True) and p["expected_units"] > 0]
+        all_existing = [p for p in (sf or {}).get("products") or [] if p.get(
+            "in_inventory", True) and p["expected_units"] > 0]
         all_new = (sf or {}).get("new_suggestions") or []
         sm = (sf or {}).get("summary") or {}
 
-        food_only = any(k in q_l for k in ("pagkaon", "food", "foods", "pagkain")) and not any(k in q_l for k in ("product", "products", "produkto", "paninda", "item", "items"))
+        food_only = any(k in q_l for k in ("pagkaon", "food", "foods", "pagkain")) and not any(
+            k in q_l for k in ("product", "products", "produkto", "paninda", "item", "items"))
         if food_only:
             food_cats = {"Snacks", "Beverages", "Staples", "Fresh", "Noodles"}
-            all_new = sorted(all_new, key=lambda x: (x.get("category") in food_cats, x.get("expected_units", 0)), reverse=True)
-            all_existing = sorted(all_existing, key=lambda x: (x.get("category") in food_cats, x.get("expected_units", 0)), reverse=True)
+            all_new = sorted(all_new, key=lambda x: (
+                x.get("category") in food_cats, x.get("expected_units", 0)), reverse=True)
+            all_existing = sorted(all_existing, key=lambda x: (
+                x.get("category") in food_cats, x.get("expected_units", 0)), reverse=True)
 
         if wants_sugg_focus and req_count:
             new_ideas = all_new[:req_count]
@@ -816,9 +847,11 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 f"Gilauman nga Halin sa Tindahan: **{tot_u:,} ka piraso** (Est. Sales **PHP {sm.get('total_expected_revenue', 0):,.2f}**, Puhunan sa Restock **PHP {sm.get('total_capital_needed', 0):,.2f}**)",
             ]
             if not (wants_sugg_focus and len(new_ideas) >= (req_count or 0)):
-                lines.append("\n**Mga Produkto sa Tindahan nga Unahon og Restock:**")
+                lines.append(
+                    "\n**Mga Produkto sa Tindahan nga Unahon og Restock:**")
             elif existing_prods:
-                top_str = ", ".join(f"{p['name']} ({int(round(p['expected_units']))} pcs)" for p in existing_prods[:3])
+                top_str = ", ".join(
+                    f"{p['name']} ({int(round(p['expected_units']))} pcs)" for p in existing_prods[:3])
                 lines.append(f"Top sa Imong Store Karon: {top_str}")
         elif lang == "tl":
             lines = [
@@ -826,9 +859,11 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 f"Inaasahang Benta ng Tindahan: **{tot_u:,} piraso** (Est. Benta **PHP {sm.get('total_expected_revenue', 0):,.2f}**, Puhunan **PHP {sm.get('total_capital_needed', 0):,.2f}**)",
             ]
             if not (wants_sugg_focus and len(new_ideas) >= (req_count or 0)):
-                lines.append("\n**Mga Kasalukuyang Produkto na Dapat I-restock:**")
+                lines.append(
+                    "\n**Mga Kasalukuyang Produkto na Dapat I-restock:**")
             elif existing_prods:
-                top_str = ", ".join(f"{p['name']} ({int(round(p['expected_units']))} pcs)" for p in existing_prods[:3])
+                top_str = ", ".join(
+                    f"{p['name']} ({int(round(p['expected_units']))} pcs)" for p in existing_prods[:3])
                 lines.append(f"Pangunahin sa Tindahan Mo: {top_str}")
         else:
             lines = [
@@ -838,7 +873,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             if not (wants_sugg_focus and len(new_ideas) >= (req_count or 0)):
                 lines.append("\n**Current Store Items to Restock:**")
             elif existing_prods:
-                top_str = ", ".join(f"{p['name']} ({int(round(p['expected_units']))} pcs)" for p in existing_prods[:3])
+                top_str = ", ".join(
+                    f"{p['name']} ({int(round(p['expected_units']))} pcs)" for p in existing_prods[:3])
                 lines.append(f"Top Current Store Restocks: {top_str}")
 
         if not (wants_sugg_focus and len(new_ideas) >= (req_count or 0)):
@@ -924,8 +960,10 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
     # 5. Slow-moving & non-moving product list
     if intent == "slow_moving":
         slow_list = sorted(
-            [i for i in items if i["fsn"] in ("slow", "non_moving") or i["is_declining"]],
-            key=lambda x: (0 if x["fsn"] == "non_moving" else 1, x["units_30d"]),
+            [i for i in items if i["fsn"] in (
+                "slow", "non_moving") or i["is_declining"]],
+            key=lambda x: (0 if x["fsn"] ==
+                           "non_moving" else 1, x["units_30d"]),
         )
         if not slow_list:
             msg = (
@@ -981,14 +1019,19 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         pot_prof = float(inv.get("potential_profit", 0))
         oos = inv.get("out_of_stock") or []
         low_s = inv.get("low_stock") or []
-        exp_n = len(inv.get("expired") or []) + len(inv.get("almost_expired") or [])
+        exp_n = len(inv.get("expired") or []) + \
+            len(inv.get("almost_expired") or [])
         cats = inv.get("categories") or []
 
         q_l = (question or "").lower()
-        asks_cat = any(k in q_l for k in ("category", "categories", "kategorya"))
-        asks_val = any(k in q_l for k in ("value", "worth", "valuation", "balor", "halaga", "capital cost", "retail value"))
-        asks_oos = any(k in q_l for k in ("out of stock", "nahutdan", "walay stock", "walang stock"))
-        asks_count = any(k in q_l for k in ("kabouk", "how many", "ilan", "total product", "total item", "pila tanan", "bilang"))
+        asks_cat = any(k in q_l for k in (
+            "category", "categories", "kategorya"))
+        asks_val = any(k in q_l for k in ("value", "worth", "valuation",
+                       "balor", "halaga", "capital cost", "retail value"))
+        asks_oos = any(k in q_l for k in (
+            "out of stock", "nahutdan", "walay stock", "walang stock"))
+        asks_count = any(k in q_l for k in ("kabouk", "how many", "ilan",
+                         "total product", "total item", "pila tanan", "bilang"))
 
         # Focused reply 1: Categories breakdown
         if asks_cat and not asks_val:
@@ -1000,16 +1043,20 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             for idx, c in enumerate(cats, 1):
                 sample = ", ".join((c.get("items") or [])[:5])
                 if lang == "ceb":
-                    lines.append(f"{idx}. **{c['name']}** — **{c['count']} ka produkto** ({int(c.get('units', 0)):,} pcs stock): {sample}")
+                    lines.append(
+                        f"{idx}. **{c['name']}** — **{c['count']} ka produkto** ({int(c.get('units', 0)):,} pcs stock): {sample}")
                 elif lang == "tl":
-                    lines.append(f"{idx}. **{c['name']}** — **{c['count']} produkto** ({int(c.get('units', 0)):,} pcs stock): {sample}")
+                    lines.append(
+                        f"{idx}. **{c['name']}** — **{c['count']} produkto** ({int(c.get('units', 0)):,} pcs stock): {sample}")
                 else:
-                    lines.append(f"{idx}. **{c['name']}** — **{c['count']} items** ({int(c.get('units', 0)):,} pcs on hand): {sample}")
+                    lines.append(
+                        f"{idx}. **{c['name']}** — **{c['count']} items** ({int(c.get('units', 0)):,} pcs on hand): {sample}")
             return {"answer": "\n".join(lines), "intent": "inventory_summary", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
         # Focused reply 2: Inventory valuation
         if asks_val and not asks_count:
-            top_cats = sorted(cats, key=lambda x: float(x.get("retail_value", 0)), reverse=True)[:4]
+            top_cats = sorted(cats, key=lambda x: float(
+                x.get("retail_value", 0)), reverse=True)[:4]
             if lang == "ceb":
                 lines = [
                     "**Kinatibuk-ang Balor sa Imbentaryo (Live Valuation):**",
@@ -1020,7 +1067,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 if top_cats:
                     lines.append("\n**Pinakadakong Balor Matag Kategorya:**")
                     for c in top_cats:
-                        lines.append(f"• **{c['name']}**: Puhunan PHP {float(c.get('cost_value', 0)):,.2f} · Baligya PHP {float(c.get('retail_value', 0)):,.2f} ({int(c.get('units', 0)):,} pcs)")
+                        lines.append(
+                            f"• **{c['name']}**: Puhunan PHP {float(c.get('cost_value', 0)):,.2f} · Baligya PHP {float(c.get('retail_value', 0)):,.2f} ({int(c.get('units', 0)):,} pcs)")
             elif lang == "tl":
                 lines = [
                     "**Kabuuang Halaga ng Imbentaryo (Live Valuation):**",
@@ -1029,9 +1077,11 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                     f"• **Potensyal na Kita:** **PHP {pot_prof:,.2f}** (mula sa {total_pcs:,} pcs na stock)",
                 ]
                 if top_cats:
-                    lines.append("\n**Pinakamalaking Halaga Bawat Kategorya:**")
+                    lines.append(
+                        "\n**Pinakamalaking Halaga Bawat Kategorya:**")
                     for c in top_cats:
-                        lines.append(f"• **{c['name']}**: Puhunan PHP {float(c.get('cost_value', 0)):,.2f} · Benta PHP {float(c.get('retail_value', 0)):,.2f} ({int(c.get('units', 0)):,} pcs)")
+                        lines.append(
+                            f"• **{c['name']}**: Puhunan PHP {float(c.get('cost_value', 0)):,.2f} · Benta PHP {float(c.get('retail_value', 0)):,.2f} ({int(c.get('units', 0)):,} pcs)")
             else:
                 lines = [
                     "**Total Store Inventory Valuation (Live):**",
@@ -1042,12 +1092,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 if top_cats:
                     lines.append("\n**Top Categories by Stock Value:**")
                     for c in top_cats:
-                        lines.append(f"• **{c['name']}**: Cost PHP {float(c.get('cost_value', 0)):,.2f} · Retail PHP {float(c.get('retail_value', 0)):,.2f} ({int(c.get('units', 0)):,} pcs)")
+                        lines.append(
+                            f"• **{c['name']}**: Cost PHP {float(c.get('cost_value', 0)):,.2f} · Retail PHP {float(c.get('retail_value', 0)):,.2f} ({int(c.get('units', 0)):,} pcs)")
             return {"answer": "\n".join(lines), "intent": "inventory_summary", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
         # Focused reply 3: Out-of-stock / Low-stock check
         if asks_oos:
-            low_txt = ", ".join(f"{x['name']} ({x['stock']})" for x in low_s[:6])
+            low_txt = ", ".join(
+                f"{x['name']} ({x['stock']})" for x in low_s[:6])
             if lang == "ceb":
                 lines = [
                     f"**Nahutdan o Ubos nga Stock:** **{len(oos)} walay stock**, **{len(low_s)} ubos (<=5 pcs)**.",
@@ -1097,8 +1149,10 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
 
     # 6. Specific Product Lookup (Aligned strictly to asked fields: Price, Stock, Sales/FSN, and/or Forecast)
     if intent == "product_lookup" or (matched_prods and intent not in ("restock_priority", "top_sellers", "anomalies", "expiration_discount", "flavor_preference")):
-        r7_map = {str(r["product_id"]): r for r in (restock7.get("items") or [])}
-        r30_map = {str(r["product_id"]): r for r in ((bundle.get("restock_30") or {}).get("items") or [])}
+        r7_map = {str(r["product_id"]): r for r in (
+            restock7.get("items") or [])}
+        r30_map = {str(r["product_id"]): r for r in (
+            (bundle.get("restock_30") or {}).get("items") or [])}
         promo_by_pid = {
             str(pr.get("primary_product_id")): pr
             for pr in (bundle.get("promotions") or [])
@@ -1106,10 +1160,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         }
 
         q_l = (question or "").lower()
-        asks_price = any(k in q_l for k in ("price", "presyo", "tagpila", "magkano", "how much", "cost", "puhunan", "profit", "kita", "ginansya"))
-        asks_stock = any(k in q_l for k in ("stock", "stocks", "left", "how many", "nahibilin", "natitira", "runway", "expire", "expiring", "ma-expire"))
-        asks_fc = any(k in q_l for k in ("forecast", "predict", "prediksyon", "demand", "buy", "order", "restock", "palit", "paliton", "bilhin", "next week", "sunod"))
-        asks_sales = any(k in q_l for k in ("sold", "halin", "benta", "sales", "fast", "slow", "fsn", "trend"))
+        asks_price = any(k in q_l for k in ("price", "presyo", "tagpila", "magkano",
+                         "how much", "cost", "puhunan", "profit", "kita", "ginansya"))
+        asks_stock = any(k in q_l for k in ("stock", "stocks", "left", "how many",
+                         "nahibilin", "natitira", "runway", "expire", "expiring", "ma-expire"))
+        asks_fc = any(k in q_l for k in ("forecast", "predict", "prediksyon", "demand",
+                      "buy", "order", "restock", "palit", "paliton", "bilhin", "next week", "sunod"))
+        asks_sales = any(k in q_l for k in (
+            "sold", "halin", "benta", "sales", "fast", "slow", "fsn", "trend"))
         show_all = not (asks_price or asks_stock or asks_fc or asks_sales)
 
         lines = [
@@ -1120,14 +1178,16 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         for p in matched_prods[:5]:
             pid = str(p["product_id"])
             fsn_lbl = _fsn_text(p["fsn"], lang)
-            margin_unit = max(0.0, float(p["sell_price"]) - float(p["cost_price"]))
+            margin_unit = max(0.0, float(
+                p["sell_price"]) - float(p["cost_price"]))
             r7_it = r7_map.get(pid) or {}
             r30_it = r30_map.get(pid) or {}
             p7_need = int(round(float(r7_it.get("predicted_demand") or 0)))
             p30_need = int(round(float(r30_it.get("predicted_demand") or 0)))
             buy7 = int(round(float(r7_it.get("suggested_quantity") or 0)))
             cap7 = float(r7_it.get("capital_needed") or 0)
-            days_left = _fmt_days(r7_it.get("days_until_stockout"), lang, stock=p.get("stock"))
+            days_left = _fmt_days(
+                r7_it.get("days_until_stockout"), lang, stock=p.get("stock"))
             ap = promo_by_pid.get(pid)
             promo_txt = f" (Active Promo: **PHP {float(ap['promo_price']):.2f}**)" if ap else ""
             exp_txt = (
@@ -1139,42 +1199,58 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             parts = []
             if show_all or asks_price:
                 if lang == "ceb":
-                    parts.append(f"Baligya **PHP {p['sell_price']:.2f}**{promo_txt} (Puhunan PHP {p['cost_price']:.2f}, ginansya **+PHP {margin_unit:.2f}/pc**)")
+                    parts.append(
+                        f"Baligya **PHP {p['sell_price']:.2f}**{promo_txt} (Puhunan PHP {p['cost_price']:.2f}, ginansya **+PHP {margin_unit:.2f}/pc**)")
                 elif lang == "tl":
-                    parts.append(f"Presyo **PHP {p['sell_price']:.2f}**{promo_txt} (Puhunan PHP {p['cost_price']:.2f}, kita **+PHP {margin_unit:.2f}/pc**)")
+                    parts.append(
+                        f"Presyo **PHP {p['sell_price']:.2f}**{promo_txt} (Puhunan PHP {p['cost_price']:.2f}, kita **+PHP {margin_unit:.2f}/pc**)")
                 else:
-                    parts.append(f"Sell **PHP {p['sell_price']:.2f}**{promo_txt} (Cost PHP {p['cost_price']:.2f}, profit **+PHP {margin_unit:.2f}/pc**)")
+                    parts.append(
+                        f"Sell **PHP {p['sell_price']:.2f}**{promo_txt} (Cost PHP {p['cost_price']:.2f}, profit **+PHP {margin_unit:.2f}/pc**)")
             if show_all or asks_stock:
                 st_qty = int(p['stock'])
                 if st_qty <= 0:
                     if lang == "ceb":
-                        parts.append(f"Nahibilin **0 pcs** (*hurot na*{exp_txt})")
+                        parts.append(
+                            f"Nahibilin **0 pcs** (*hurot na*{exp_txt})")
                     elif lang == "tl":
-                        parts.append(f"Natitira **0 pcs** (*ubos na*{exp_txt})")
+                        parts.append(
+                            f"Natitira **0 pcs** (*ubos na*{exp_txt})")
                     else:
-                        parts.append(f"On hand **0 pcs** (*out of stock*{exp_txt})")
+                        parts.append(
+                            f"On hand **0 pcs** (*out of stock*{exp_txt})")
                 elif lang == "ceb":
-                    parts.append(f"Nahibilin **{st_qty} pcs** (mahurot sa *{days_left}*{exp_txt})")
+                    parts.append(
+                        f"Nahibilin **{st_qty} pcs** (mahurot sa *{days_left}*{exp_txt})")
                 elif lang == "tl":
-                    parts.append(f"Natitira **{st_qty} pcs** (mauubos sa *{days_left}*{exp_txt})")
+                    parts.append(
+                        f"Natitira **{st_qty} pcs** (mauubos sa *{days_left}*{exp_txt})")
                 else:
-                    parts.append(f"On hand **{st_qty} pcs** (*{days_left}* left{exp_txt})")
+                    parts.append(
+                        f"On hand **{st_qty} pcs** (*{days_left}* left{exp_txt})")
             if show_all or asks_sales:
                 if lang == "ceb":
-                    parts.append(f"Nahalin 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
+                    parts.append(
+                        f"Nahalin 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
                 elif lang == "tl":
-                    parts.append(f"Nabenta 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
+                    parts.append(
+                        f"Nabenta 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
                 else:
-                    parts.append(f"Sold 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
+                    parts.append(
+                        f"Sold 30d: **{int(p['units_30d'])} pcs** (*{fsn_lbl}*, trend {p['trend_pct']:+.0f}%)")
             if (show_all or asks_fc) and r7_it:
                 if lang == "ceb":
-                    parts.append(f"Forecast sunod 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), palit: **{buy7}** (PHP {cap7:,.2f})")
+                    parts.append(
+                        f"Forecast sunod 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), palit: **{buy7}** (PHP {cap7:,.2f})")
                 elif lang == "tl":
-                    parts.append(f"Forecast susunod 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), bilhin: **{buy7}** (PHP {cap7:,.2f})")
+                    parts.append(
+                        f"Forecast susunod 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), bilhin: **{buy7}** (PHP {cap7:,.2f})")
                 else:
-                    parts.append(f"Forecast next 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), order **{buy7}** (PHP {cap7:,.2f})")
+                    parts.append(
+                        f"Forecast next 7d: **{p7_need} pcs** (30d: **{p30_need} pcs**), order **{buy7}** (PHP {cap7:,.2f})")
 
-            lines.append(f"• **{p['name']}** [{p['category']}]: " + " · ".join(parts))
+            lines.append(
+                f"• **{p['name']}** [{p['category']}]: " + " · ".join(parts))
         return {"answer": "\n".join(lines), "intent": "product_lookup", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 7. Expiration & Discount Status
@@ -1184,11 +1260,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         soon = inv.get("almost_expired") or []
         edits = (extra.get("movements") or {}).get("price_edits") or []
         if lang == "ceb":
-            lines = [f"**Kahimtang sa Expiration ug Discount ({len(expired)} expired, {len(soon)} hapit ma-expire sulod sa 14 ka adlaw):**"]
+            lines = [
+                f"**Kahimtang sa Expiration ug Discount ({len(expired)} expired, {len(soon)} hapit ma-expire sulod sa 14 ka adlaw):**"]
         elif lang == "tl":
-            lines = [f"**Lagay ng Expiration at Discount ({len(expired)} expired, {len(soon)} malapit ma-expire sa loob ng 14 araw):**"]
+            lines = [
+                f"**Lagay ng Expiration at Discount ({len(expired)} expired, {len(soon)} malapit ma-expire sa loob ng 14 araw):**"]
         else:
-            lines = [f"**Expiration & Discount Status ({len(expired)} expired, {len(soon)} expiring within 14 days):**"]
+            lines = [
+                f"**Expiration & Discount Status ({len(expired)} expired, {len(soon)} expiring within 14 days):**"]
 
         for e in expired[:5]:
             lines.append(
@@ -1197,11 +1276,14 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         for s in soon[:6]:
             d_left = _fmt_days(s.get("days_left"), lang)
             if lang == "ceb":
-                lines.append(f"• **Hapit Ma-expire — {s['name']}**: stock {int(s['stock'])}, PHP {s['sell_price']:.2f}, nahibilin **{d_left}** ({s['expiration_date']})")
+                lines.append(
+                    f"• **Hapit Ma-expire — {s['name']}**: stock {int(s['stock'])}, PHP {s['sell_price']:.2f}, nahibilin **{d_left}** ({s['expiration_date']})")
             elif lang == "tl":
-                lines.append(f"• **Malapit Ma-expire — {s['name']}**: stock {int(s['stock'])}, PHP {s['sell_price']:.2f}, natitira **{d_left}** ({s['expiration_date']})")
+                lines.append(
+                    f"• **Malapit Ma-expire — {s['name']}**: stock {int(s['stock'])}, PHP {s['sell_price']:.2f}, natitira **{d_left}** ({s['expiration_date']})")
             else:
-                lines.append(f"• **Expiring Soon — {s['name']}**: stock {int(s['stock'])}, PHP {s['sell_price']:.2f}, **{d_left}** left ({s['expiration_date']})")
+                lines.append(
+                    f"• **Expiring Soon — {s['name']}**: stock {int(s['stock'])}, PHP {s['sell_price']:.2f}, **{d_left}** left ({s['expiration_date']})")
         if edits:
             lines.append(
                 "\n**Bag-ong Gi-update nga Presyo / Discount:**" if lang == "ceb" else
@@ -1209,7 +1291,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 "\n**Recent Price / Discount Updates:**"
             )
             for ed in edits[:5]:
-                lines.append(f"• **{ed['product_name']}** ({ed['log_date']}): {ed['note']}")
+                lines.append(
+                    f"• **{ed['product_name']}** ({ed['log_date']}): {ed['note']}")
         if not expired and not soon and not edits:
             lines.append(
                 "• Walay expired o hapit ma-expire nga items karon (sulod sa 14 ka adlaw)." if lang == "ceb" else
@@ -1236,7 +1319,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         )
         lines = [hdr]
         for a in alerts[:6]:
-            lines.append(f"• **{a.get('product_name') or 'Product'}** ({a['alert_date']}, {_urg_text(a['severity'], lang)}): {a['message']}")
+            lines.append(
+                f"• **{a.get('product_name') or 'Product'}** ({a['alert_date']}, {_urg_text(a['severity'], lang)}): {a['message']}")
         return {"answer": "\n".join(lines), "intent": "anomalies", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 9. Top Sellers
@@ -1244,7 +1328,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         top_lim = req_count or 5
         top = snap.get("top_products") or []
         if top_lim > len(top) and items:
-            ranked_fsn = sorted([x for x in items if x.get("units_30d", 0) > 0], key=lambda x: x["units_30d"], reverse=True)
+            ranked_fsn = sorted([x for x in items if x.get(
+                "units_30d", 0) > 0], key=lambda x: x["units_30d"], reverse=True)
             top = [
                 {
                     "name": x["name"],
@@ -1266,8 +1351,10 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             "**Top Fast-Selling Products (Last 30 Days):**"
         ]
         for idx, t in enumerate(top[:top_lim], 1):
-            u_word = "nahalin" if lang == "ceb" else ("nabenta" if lang == "tl" else "sold")
-            lines.append(f"{idx}. **{t['name']}** — {int(t['units'])} {u_word} (PHP {float(t['revenue']):,.2f})")
+            u_word = "nahalin" if lang == "ceb" else (
+                "nabenta" if lang == "tl" else "sold")
+            lines.append(
+                f"{idx}. **{t['name']}** — {int(t['units'])} {u_word} (PHP {float(t['revenue']):,.2f})")
         return {"answer": "\n".join(lines), "intent": "top_sellers", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 10. Stock Losses / Shrinkage
@@ -1292,7 +1379,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 f"• Stock Removed: **{int(mov.get('stock_out_units', 0))} pcs** (est. loss: **PHP {mov.get('est_loss', 0):,.2f}**)",
             ]
         for r in (mov.get("loss_by_reason") or [])[:5]:
-            lines.append(f"  - {r['reason']}: {int(r['units'])} pcs (PHP {r['est_loss']:,.2f})")
+            lines.append(
+                f"  - {r['reason']}: {int(r['units'])} pcs (PHP {r['est_loss']:,.2f})")
         return {"answer": "\n".join(lines), "intent": "stock_losses", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 11. Sales & Profit Summary (supports dynamic requested period e.g. 90d, 60d, 14d, all-time)
@@ -1309,7 +1397,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
             margin = float(custom_p.get("margin_pct") or 0.0)
             sdate = custom_p.get("start_date") or ""
             edate = custom_p.get("end_date") or ""
-            date_span = f" ({sdate} – {edate})" if (sdate and edate and not is_all) else ""
+            date_span = f" ({sdate} – {edate})" if (
+                sdate and edate and not is_all) else ""
             top_items = custom_p.get("top_products") or []
 
             if lang == "ceb":
@@ -1323,7 +1412,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 if top_items:
                     lines.append("\n**Pinakakusog Nahalin Niining Panahona:**")
                     for idx, tp in enumerate(top_items[:3], 1):
-                        lines.append(f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
+                        lines.append(
+                            f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
             elif lang == "tl":
                 p_lbl = "Lahat ng Naitalang Benta (All Time)" if is_all else f"Nakaraang {days_n} araw{date_span}"
                 lines = [
@@ -1335,7 +1425,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 if top_items:
                     lines.append("\n**Pinakamabenta sa Panahong Ito:**")
                     for idx, tp in enumerate(top_items[:3], 1):
-                        lines.append(f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
+                        lines.append(
+                            f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
             else:
                 p_lbl = "All-Time Recorded Sales" if is_all else f"Last {days_n} Days{date_span}"
                 lines = [
@@ -1347,7 +1438,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
                 if top_items:
                     lines.append("\n**Top-Selling Items in This Period:**")
                     for idx, tp in enumerate(top_items[:3], 1):
-                        lines.append(f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
+                        lines.append(
+                            f"{idx}. **{tp['name']}** — **{int(tp['units']):,} pcs** (PHP {float(tp['revenue']):,.2f})")
             return {"answer": "\n".join(lines), "intent": "sales_summary", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
         prof = extra.get("profit") or {}
@@ -1411,7 +1503,8 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         return {"answer": "\n".join(lines), "intent": "help_capabilities", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
     # 13. Default: restock_priority (Strictly 100% localized!)
-    urgent = [i for i in restock7["items"] if i["urgency"] in ("critical", "high") or i["suggested_quantity"] > 0][:(req_count or 7)]
+    urgent = [i for i in restock7["items"] if i["urgency"] in (
+        "critical", "high") or i["suggested_quantity"] > 0][:(req_count or 7)]
     if not urgent:
         msg = (
             "Maayo ang imong stocks karon — walay urgent nga palitunon." if lang == "ceb" else
@@ -1423,14 +1516,18 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
     crit_n = int(restock7["summary"]["critical_count"])
     high_n = int(restock7["summary"]["high_count"])
     if lang == "ceb":
-        lines = [f"**Mga Unahon og Palit ({crit_n} kritikal, {high_n} taas ang prayoridad):**"]
+        lines = [
+            f"**Mga Unahon og Palit ({crit_n} kritikal, {high_n} taas ang prayoridad):**"]
     elif lang == "tl":
-        lines = [f"**Mga Unang Dapat Bilhin ({crit_n} kritikal, {high_n} mataas ang prayoridad):**"]
+        lines = [
+            f"**Mga Unang Dapat Bilhin ({crit_n} kritikal, {high_n} mataas ang prayoridad):**"]
     else:
-        lines = [f"**Priority Restock List ({crit_n} critical, {high_n} high priority):**"]
+        lines = [
+            f"**Priority Restock List ({crit_n} critical, {high_n} high priority):**"]
 
     for it in urgent:
-        days_t = _fmt_days(it["days_until_stockout"], lang, stock=it.get("stock"))
+        days_t = _fmt_days(it["days_until_stockout"],
+                           lang, stock=it.get("stock"))
         urg_t = _urg_text(it["urgency"], lang)
         st_qty = int(it["stock"])
         if lang == "ceb":
