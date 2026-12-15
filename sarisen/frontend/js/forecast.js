@@ -567,12 +567,14 @@
     const rBox = $("qaReasonBox");
     if (rBox) {
       const lang = storeLang();
-      const dsBasis = datasetBasisText(item, lang);
+      const highlight = datasetBasisText(item, lang);
       const wtb = whenToBuyText(item, lang);
+      const whyFull = highlight
+        ? `${highlight} · ${item.reason || "High seasonal demand"}`
+        : (item.reason || "High seasonal demand");
       rBox.innerHTML =
-        `<strong>Why suggested:</strong> ${escapeHtml(item.reason || "High seasonal demand")} ` +
+        `<strong>Why suggested:</strong> ${escapeHtml(whyFull)} ` +
         `(Est. <strong>${Number(item.expected_units || 0).toFixed(0)} pcs</strong> demand).` +
-        (dsBasis ? `<div style="margin-top:4px;color:#0f766e"><strong>Dataset Basis:</strong> ${escapeHtml(dsBasis)}</div>` : "") +
         (wtb ? `<div style="margin-top:3px"><strong>When to buy:</strong> ${escapeHtml(wtb)}</div>` : "") +
         `<div style="margin-top:3px;font-size:12px">You can edit any price or qty below.</div>`;
     }
@@ -1089,19 +1091,22 @@
     const mName = latestOverview?.seasonal?.occasion?.month_name || "NextMonth";
     downloadCsv(
       `seasonal_products_${mName.toLowerCase()}.csv`,
-      ["Product", "Category", "Status / Speed", "Stock On Hand", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "When to Buy", "Dataset Basis", "Occasion / Reason"],
-      items.map((x) => [
-        x.name,
-        x.category || "General",
-        x.fsn_label || x.fsn,
-        x.in_inventory === false ? "Not in store" : x.stock,
-        Math.round(Number(x.expected_units || 0)),
-        Number(x.expected_revenue || 0).toFixed(2),
-        Math.max(0, Math.round(Number(x.suggested_order || 0))),
-        whenToBuyText(x, lang),
-        datasetBasisText(x, lang),
-        x.reason || "",
-      ])
+      ["Product", "Category", "Status / Speed", "Stock On Hand", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "When to Buy", "Why Suggested"],
+      items.map((x) => {
+        const highlight = datasetBasisText(x, lang);
+        const why = highlight ? `${highlight} · ${x.reason || ""}` : (x.reason || "");
+        return [
+          x.name,
+          x.category || "General",
+          x.fsn_label || x.fsn,
+          x.in_inventory === false ? "Not in store" : x.stock,
+          Math.round(Number(x.expected_units || 0)),
+          Number(x.expected_revenue || 0).toFixed(2),
+          Math.max(0, Math.round(Number(x.suggested_order || 0))),
+          whenToBuyText(x, lang),
+          why,
+        ];
+      })
     );
   });
 
@@ -1131,7 +1136,7 @@
         { label: "Est. Revenue", align: "end" },
         { label: "Order Qty", align: "end" },
         { label: "When to Buy" },
-        { label: "Dataset Basis & Reason" },
+        { label: "Why Suggested" },
       ],
       rows: items.map((x) => {
         const dsB = datasetBasisText(x, lang);
