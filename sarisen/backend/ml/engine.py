@@ -4,7 +4,7 @@ Two non-generative machine-learning models live here:
 1. Demand forecasting using GradientBoostingRegressor (scikit-learn).
 2. Anomaly detection using IsolationForest (scikit-learn).
 
-The forecasting model is trained offline from ml/data/sarisari_sales_dataset.csv
+The forecasting model is trained offline from Supabase PostgreSQL (`ml_sales_dataset`)
 and saved to ml/forecast_model.pkl. The API loads it once at startup and scores
 live store records, keeping Render's 512 MB instance fast and stable.
 """

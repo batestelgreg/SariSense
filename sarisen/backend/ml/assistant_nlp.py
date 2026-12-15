@@ -2,26 +2,24 @@
 SariSense Non-Generative Conversational Analytics Assistant.
 
 Uses TF-IDF Vectorization + Cosine Similarity (scikit-learn) trained on
-`ml/data/assistant_intents.csv` plus live PostgreSQL store metrics,
-FSN classification, Co-Purchase Bundling, and Seasonal Forecasting.
+PostgreSQL `assistant_intents` plus live PostgreSQL store metrics,
+FSN classification, Co-Purchase Bundling, and Dataset-Backed Seasonal Forecasting.
 
 100% Non-Generative: never invents text or uses external LLMs.
 Strictly replies in the language of the prompt (Cebuano, Tagalog, or English),
 falling back to the store's language preference only when ambiguous.
 """
-import os
 import re
+import threading
 
 import numpy as np
-import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from db import db_cursor
 from ml.analytics import compute_seasonal_store_forecast
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-INTENTS_CSV = os.path.join(DATA_DIR, "assistant_intents.csv")
-
+_nlp_lock = threading.Lock()
 _nlp_model = None
 
 _LANG_WORDS = {
@@ -190,30 +188,48 @@ def detect_language(question: str, default_lang: str = "en") -> str:
 
 
 def _load_nlp():
-    """Train/fit dual Word + Char TF-IDF models from `assistant_intents.csv` once."""
+    """Train/fit dual Word + Char TF-IDF models from PostgreSQL `assistant_intents`."""
     global _nlp_model
-    if _nlp_model is not None:
+    with _nlp_lock:
+        if _nlp_model is not None:
+            return _nlp_model
+
+        with db_cursor() as cur:
+            cur.execute(
+                """
+                select intent, phrase
+                from assistant_intents
+                where is_active = true
+                order by id
+                """
+            )
+            rows = cur.fetchall()
+
+        if not rows:
+            raise RuntimeError(
+                "PostgreSQL table `assistant_intents` is empty. Run schema.sql and seed assistant_intents."
+            )
+
+        texts = [str(r["phrase"]) for r in rows]
+        intents = [str(r["intent"]) for r in rows]
+
+        word_vec = TfidfVectorizer(
+            ngram_range=(1, 2), lowercase=True, sublinear_tf=True
+        )
+        char_vec = TfidfVectorizer(
+            analyzer="char_wb", ngram_range=(3, 5), lowercase=True, sublinear_tf=True
+        )
+        X_word = word_vec.fit_transform(texts)
+        X_char = char_vec.fit_transform(texts)
+
+        _nlp_model = {
+            "word_vec": word_vec,
+            "char_vec": char_vec,
+            "X_word": X_word,
+            "X_char": X_char,
+            "intents": intents,
+        }
         return _nlp_model
-
-    df = pd.read_csv(INTENTS_CSV)
-    texts = df["text"].astype(str).tolist()
-    intents = df["intent"].astype(str).tolist()
-
-    word_vec = TfidfVectorizer(ngram_range=(
-        1, 2), lowercase=True, sublinear_tf=True)
-    char_vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(
-        3, 5), lowercase=True, sublinear_tf=True)
-    X_word = word_vec.fit_transform(texts)
-    X_char = char_vec.fit_transform(texts)
-
-    _nlp_model = {
-        "word_vec": word_vec,
-        "char_vec": char_vec,
-        "X_word": X_word,
-        "X_char": X_char,
-        "intents": intents,
-    }
-    return _nlp_model
 
 
 _FUTURE_PERIOD_RE = re.compile(
@@ -786,17 +802,34 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         for idx, n in enumerate(new_ideas, 1):
             exp_n = int(round(float(n.get("expected_units") or 0)))
             est_rev = float(n.get("expected_revenue") or 0)
+            wtb = (
+                n.get("when_to_buy_ceb") if lang == "ceb" else
+                n.get("when_to_buy_tl") if lang == "tl" else
+                n.get("when_to_buy")
+            ) or ""
+            ds_b = (
+                n.get("dataset_basis_ceb") if lang == "ceb" else
+                n.get("dataset_basis_tl") if lang == "tl" else
+                n.get("dataset_basis")
+            ) or ""
+            basis_txt = f"{ds_b} · {n['reason']}" if ds_b else n["reason"]
             if lang == "ceb":
                 lines.append(
-                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/buwan** (Est. Halin PHP {est_rev:,.2f}, Puhunan PHP {n['suggested_cost']:.2f} → Baligya PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/buwan** "
+                    f"(Est. Halin PHP {est_rev:,.2f}, Puhunan PHP {n['suggested_cost']:.2f} → Baligya PHP {n['suggested_price']:.2f}) · "
+                    f"Kanus-a paliton: **{wtb}** · *{basis_txt}*"
                 )
             elif lang == "tl":
                 lines.append(
-                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/buwan** (Est. Benta PHP {est_rev:,.2f}, Puhunan PHP {n['suggested_cost']:.2f} → Benta PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/buwan** "
+                    f"(Est. Benta PHP {est_rev:,.2f}, Puhunan PHP {n['suggested_cost']:.2f} → Benta PHP {n['suggested_price']:.2f}) · "
+                    f"Kailan bilhin: **{wtb}** · *{basis_txt}*"
                 )
             else:
                 lines.append(
-                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/mo** (Est. Sales PHP {est_rev:,.2f}, Buy PHP {n['suggested_cost']:.2f} → Sell PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                    f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs/mo** "
+                    f"(Est. Sales PHP {est_rev:,.2f}, Buy PHP {n['suggested_cost']:.2f} → Sell PHP {n['suggested_price']:.2f}) · "
+                    f"When to buy: **{wtb}** · *{basis_txt}*"
                 )
         return {"answer": "\n".join(lines), "intent": "new_suggestions", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 
@@ -880,44 +913,64 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
         if not (wants_sugg_focus and len(new_ideas) >= (req_count or 0)):
             for idx, p in enumerate(existing_prods, 1):
                 exp_u = int(round(float(p["expected_units"])))
+                wtb_p = (
+                    p.get("when_to_buy_ceb") if lang == "ceb" else
+                    p.get("when_to_buy_tl") if lang == "tl" else
+                    p.get("when_to_buy")
+                ) or ""
+                wtb_suffix = f" ({wtb_p})" if wtb_p else ""
                 if lang == "ceb":
                     lines.append(
                         f"{idx}. **{p['name']}** — gibanabana **{exp_u} pcs** (PHP {p['expected_revenue']:,.2f}), "
-                        f"nahibilin: {int(p['stock'])}, palita: **{int(p['suggested_order'])}**"
+                        f"nahibilin: {int(p['stock'])}, palita: **{int(p['suggested_order'])}**{wtb_suffix}"
                     )
                 elif lang == "tl":
                     lines.append(
                         f"{idx}. **{p['name']}** — tinatayang **{exp_u} pcs** (PHP {p['expected_revenue']:,.2f}), "
-                        f"natitira: {int(p['stock'])}, bilhin: **{int(p['suggested_order'])}**"
+                        f"natitira: {int(p['stock'])}, bilhin: **{int(p['suggested_order'])}**{wtb_suffix}"
                     )
                 else:
                     lines.append(
                         f"{idx}. **{p['name']}** — est. **{exp_u} pcs** (PHP {p['expected_revenue']:,.2f}), "
-                        f"on hand: {int(p['stock'])}, order **{int(p['suggested_order'])}**"
+                        f"on hand: {int(p['stock'])}, order **{int(p['suggested_order'])}**{wtb_suffix}"
                     )
 
         if new_ideas:
             lines.append(
-                f"\n**Sugyot nga Bag-ong Produkto ({len(new_ideas)} — Wala Pa sa Imong Inventory):**" if lang == "ceb" else
-                f"\n**Mungkahing Bagong Produkto ({len(new_ideas)} — Wala Pa sa Inventory Mo):**" if lang == "tl" else
-                f"\n**Suggested New Products to Add ({len(new_ideas)} — Not Yet in Store):**"
+                f"\n**Sugyot nga Bag-ong Produkto ({len(new_ideas)} — Gikan sa Dataset, Wala Pa sa Imong Inventory):**" if lang == "ceb" else
+                f"\n**Mungkahing Bagong Produkto ({len(new_ideas)} — Mula sa Dataset, Wala Pa sa Inventory Mo):**" if lang == "tl" else
+                f"\n**Suggested New Products to Add ({len(new_ideas)} — Dataset-Backed, Not Yet in Store):**"
             )
             for idx, n in enumerate(new_ideas, 1):
                 exp_n = int(round(float(n["expected_units"])))
+                wtb = (
+                    n.get("when_to_buy_ceb") if lang == "ceb" else
+                    n.get("when_to_buy_tl") if lang == "tl" else
+                    n.get("when_to_buy")
+                ) or ""
+                ds_b = (
+                    n.get("dataset_basis_ceb") if lang == "ceb" else
+                    n.get("dataset_basis_tl") if lang == "tl" else
+                    n.get("dataset_basis")
+                ) or ""
+                why_line = f"{ds_b} · {n['reason']}" if ds_b else n["reason"]
                 if lang == "ceb":
                     lines.append(
                         f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs** "
-                        f"(Puhunan PHP {n['suggested_cost']:.2f} → Baligya PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                        f"(Puhunan PHP {n['suggested_cost']:.2f} → Baligya PHP {n['suggested_price']:.2f}) · "
+                        f"Paliton: **{wtb}** · *{why_line}*"
                     )
                 elif lang == "tl":
                     lines.append(
                         f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs** "
-                        f"(Puhunan PHP {n['suggested_cost']:.2f} → Benta PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                        f"(Puhunan PHP {n['suggested_cost']:.2f} → Benta PHP {n['suggested_price']:.2f}) · "
+                        f"Bilhin: **{wtb}** · *{why_line}*"
                     )
                 else:
                     lines.append(
                         f"{idx}. **{n['name']}** [{n['category']}] — est. **{exp_n} pcs** "
-                        f"(Buy PHP {n['suggested_cost']:.2f} → Sell PHP {n['suggested_price']:.2f}) · *{n['reason']}*"
+                        f"(Buy PHP {n['suggested_cost']:.2f} → Sell PHP {n['suggested_price']:.2f}) · "
+                        f"When: **{wtb}** · *{why_line}*"
                     )
         return {"answer": "\n".join(lines), "intent": "seasonal_forecast", "confidence": confidence, "suggestions": _default_suggestions(lang)}
 

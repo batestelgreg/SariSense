@@ -6,28 +6,27 @@ Provides:
    Sell-Through Rate (STR%), Days of Inventory on Hand (DOH), and median velocity.
 2. Sales Decline Detection (period-over-period % change) and Data-Driven Recovery
    Actions (Fast+Slow Combo Bundling, Margin-Safe Clearance, Capital Reallocation).
-3. Next-Month & Philippine Occasion Store-Wide Product Forecast backed by
-   `ml/data/ph_seasonal_events.csv`.
+3. Next-Month & Philippine Occasion Store-Wide Product Forecast backed strictly by
+   PostgreSQL tables (`seasonal_events`, `seasonal_catalog`, `ml_sales_dataset`).
 """
-import csv
 import math
-import os
 import re
+import threading
+import time
 from datetime import date, timedelta
 
 import numpy as np
-import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from db import db_cursor
 from ml.engine import today_ph
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-SEASONAL_CSV = os.path.join(DATA_DIR, "ph_seasonal_events.csv")
-SEASONAL_CATALOG_CSV = os.path.join(DATA_DIR, "ph_seasonal_catalog.csv")
-
-_seasonal_df_cache = None
-_catalog_cache = None
+_DB_DATASET_TTL = 300.0
+_cache_lock = threading.Lock()
+_events_cache: tuple[float, list[dict]] | None = None
+_catalog_cache: tuple[float, list[dict]] | None = None
+_dataset_stats_cache: tuple[float, dict] | None = None
 
 FSN_LABELS = {
     "fast": "Fast-Moving",
@@ -97,51 +96,305 @@ def rolling_window_dates(today: date | None = None, days: int = 30) -> dict:
     }
 
 
+_MONTH_ABBR = {
+    1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "May", 6: "Jun",
+    7: "Jul", 8: "Aug", 9: "Sep", 10: "Oct", 11: "Nov", 12: "Dec",
+}
+
+
+def invalidate_dataset_caches() -> None:
+    """Clear in-memory DB dataset caches so freshly updated tables reload immediately."""
+    global _events_cache, _catalog_cache, _dataset_stats_cache
+    with _cache_lock:
+        _events_cache = None
+        _catalog_cache = None
+        _dataset_stats_cache = None
+
+
 def load_seasonal_events() -> list[dict]:
-    """Load the 12-month Philippine retail occasion multipliers from CSV."""
-    global _seasonal_df_cache
-    if _seasonal_df_cache is None:
-        df = pd.read_csv(SEASONAL_CSV)
-        _seasonal_df_cache = df.to_dict(orient="records")
-    return _seasonal_df_cache
+    """Load the 12-month Philippine retail occasion multipliers from PostgreSQL."""
+    global _events_cache
+    now = time.time()
+    with _cache_lock:
+        if _events_cache and (now - _events_cache[0]) < _DB_DATASET_TTL:
+            return _events_cache[1]
+
+    rows: list[dict] = []
+    try:
+        with db_cursor() as cur:
+            cur.execute(
+                """
+                select month, month_name, occasion_name, occasion_tag,
+                       summary_en, summary_tl, summary_ceb,
+                       beverages_mult, snacks_mult, noodles_mult, staples_mult,
+                       household_mult, fresh_mult, general_mult, prep_days_before
+                from seasonal_events
+                order by month
+                """
+            )
+            for r in cur.fetchall():
+                rows.append({
+                    "month": int(r["month"]),
+                    "month_name": r["month_name"],
+                    "occasion_name": r["occasion_name"],
+                    "occasion_tag": r["occasion_tag"],
+                    "summary_en": r["summary_en"],
+                    "summary_tl": r["summary_tl"],
+                    "summary_ceb": r["summary_ceb"],
+                    "Beverages": float(r["beverages_mult"]),
+                    "Snacks": float(r["snacks_mult"]),
+                    "Noodles": float(r["noodles_mult"]),
+                    "Staples": float(r["staples_mult"]),
+                    "Household": float(r["household_mult"]),
+                    "Fresh": float(r["fresh_mult"]),
+                    "General": float(r["general_mult"]),
+                    "prep_days_before": int(r.get("prep_days_before") or 7),
+                })
+    except Exception:
+        return []
+
+    if rows:
+        with _cache_lock:
+            _events_cache = (now, rows)
+    return rows
 
 
 def load_seasonal_catalog() -> list[dict]:
-    """Load the Philippine sari-sari seasonal assortment catalog from CSV."""
+    """Load the unified Philippine sari-sari seasonal catalog from PostgreSQL."""
     global _catalog_cache
-    if _catalog_cache is None:
-        rows = []
-        if os.path.exists(SEASONAL_CATALOG_CSV):
-            with open(SEASONAL_CATALOG_CSV, "r", encoding="utf-8") as fh:
-                for raw in csv.DictReader(fh):
-                    months = {
-                        int(m.strip())
-                        for m in str(raw.get("months") or "").split("|")
-                        if m.strip().isdigit()
-                    }
-                    keywords = tuple(
-                        k.strip().lower()
-                        for k in str(raw.get("keywords") or "").split("|")
-                        if k.strip()
-                    )
-                    pair_with = tuple(
-                        p.strip().lower()
-                        for p in str(raw.get("pair_with") or "").split("|")
-                        if p.strip()
-                    )
-                    rows.append({
-                        "months": months,
-                        "product_name": (raw.get("product_name") or "").strip(),
-                        "category": (raw.get("category") or "General").strip() or "General",
-                        "suggested_cost": round(float(raw.get("suggested_cost") or 0), 2),
-                        "suggested_price": round(float(raw.get("suggested_price") or 0), 2),
-                        "base_monthly_units": float(raw.get("base_monthly_units") or 20),
-                        "keywords": keywords,
-                        "pair_with": pair_with,
-                        "occasion_reason": (raw.get("occasion_reason") or "").strip(),
-                    })
-        _catalog_cache = rows
-    return _catalog_cache
+    now = time.time()
+    with _cache_lock:
+        if _catalog_cache and (now - _catalog_cache[0]) < _DB_DATASET_TTL:
+            return _catalog_cache[1]
+
+    rows: list[dict] = []
+    try:
+        with db_cursor() as cur:
+            cur.execute(
+                """
+                select product_code, product_name, category,
+                       suggested_cost, suggested_price, baseline_daily,
+                       peak_months, keywords, pair_with, occasion_reason, lead_prep_days
+                from seasonal_catalog
+                order by product_code
+                """
+            )
+            for raw in cur.fetchall():
+                rows.append({
+                    "product_code": raw["product_code"],
+                    "product_name": (raw.get("product_name") or "").strip(),
+                    "category": (raw.get("category") or "General").strip() or "General",
+                    "suggested_cost": round(float(raw.get("suggested_cost") or 0), 2),
+                    "suggested_price": round(float(raw.get("suggested_price") or 0), 2),
+                    "baseline_daily": float(raw.get("baseline_daily") or 0),
+                    "months": {int(m) for m in (raw.get("peak_months") or []) if 1 <= int(m) <= 12},
+                    "keywords": tuple(str(k).strip().lower() for k in (raw.get("keywords") or []) if str(k).strip()),
+                    "pair_with": tuple(str(p).strip().lower() for p in (raw.get("pair_with") or []) if str(p).strip()),
+                    "occasion_reason": (raw.get("occasion_reason") or "").strip(),
+                    "lead_prep_days": int(raw.get("lead_prep_days") or 7),
+                })
+    except Exception:
+        return []
+
+    if rows:
+        with _cache_lock:
+            _catalog_cache = (now, rows)
+    return rows
+
+
+def load_dataset_monthly_stats() -> dict:
+    """
+    Load monthly empirical sales statistics per product from PostgreSQL (`v_ml_dataset_monthly`),
+    so every seasonal projection and product suggestion is backed by actual dataset records.
+    """
+    global _dataset_stats_cache
+    now = time.time()
+    with _cache_lock:
+        if _dataset_stats_cache and (now - _dataset_stats_cache[0]) < _DB_DATASET_TTL:
+            return _dataset_stats_cache[1]
+
+    by_code: dict[str, dict] = {}
+    by_name: dict[str, str] = {}
+    try:
+        with db_cursor() as cur:
+            cur.execute(
+                """
+                select product_code, product_name, category, month,
+                       days_observed, total_units, avg_daily_units, est_monthly_units
+                from v_ml_dataset_monthly
+                """
+            )
+            for r in cur.fetchall():
+                code = str(r["product_code"])
+                name = str(r["product_name"] or "").strip()
+                m = int(r["month"])
+                entry = by_code.setdefault(code, {
+                    "product_code": code,
+                    "product_name": name,
+                    "category": r.get("category") or "General",
+                    "months": {},
+                    "total_units_all": 0,
+                    "total_days": 0,
+                })
+                by_name[name.lower()] = code
+                days_obs = int(r.get("days_observed") or 0)
+                tot_u = int(r.get("total_units") or 0)
+                entry["months"][m] = {
+                    "days": days_obs,
+                    "total_units": tot_u,
+                    "avg_daily": float(r.get("avg_daily_units") or 0.0),
+                    "est_monthly": float(r.get("est_monthly_units") or 0.0),
+                }
+                entry["total_units_all"] += tot_u
+                entry["total_days"] += days_obs
+    except Exception:
+        return {"by_code": {}, "by_name": {}}
+
+    for entry in by_code.values():
+        months_map = entry["months"]
+        entry["overall_avg_daily"] = (
+            entry["total_units_all"] / entry["total_days"] if entry["total_days"] > 0 else 0.0
+        )
+        entry["overall_avg_monthly"] = (
+            sum(v["est_monthly"] for v in months_map.values()) / len(months_map)
+            if months_map else 0.0
+        )
+
+    out = {"by_code": by_code, "by_name": by_name}
+    if by_code:
+        with _cache_lock:
+            _dataset_stats_cache = (now, out)
+    return out
+
+
+def _dataset_month_metrics(ds_entry: dict | None, target_month: int, peak_months: set[int] | None = None) -> tuple[float, int, int]:
+    """Return (target_est_monthly_units, seasonal_lift_vs_baseline_pct, observed_days) from DB dataset."""
+    if not ds_entry:
+        return 0.0, 0, 0
+    m_map = ds_entry.get("months") or {}
+    m_stat = m_map.get(int(target_month))
+    if not m_stat or m_stat.get("days", 0) <= 0:
+        return 0.0, 0, 0
+
+    target_mo = float(m_stat["est_monthly"])
+    # Compare target month against non-peak / overall average from the actual sales dataset
+    off_vals = [
+        float(v["est_monthly"])
+        for m_k, v in m_map.items()
+        if m_k != int(target_month) and (not peak_months or m_k not in peak_months)
+    ]
+    baseline = (sum(off_vals) / len(off_vals)) if off_vals else float(ds_entry.get("overall_avg_monthly") or 0.0)
+    lift_pct = int(round(((target_mo - baseline) / baseline) * 100.0)) if baseline > 0 else 0
+    return round(target_mo, 1), lift_pct, int(ds_entry.get("total_days") or 0)
+
+
+def _target_month_start(today: date, target_month: int) -> date:
+    """Resolve the next calendar occurrence of `target_month` on or after `today`'s month."""
+    target_year = today.year if target_month >= today.month else (today.year + 1)
+    return date(target_year, target_month, 1)
+
+
+def _buy_timing_for_existing(
+    today: date,
+    target_start: date,
+    prep_days: int,
+    stock: int,
+    lead: int,
+    buffer_daily: float,
+    expected_h: int,
+    suggested_order: int,
+) -> dict:
+    """Compute actionable 'When to Buy' deadline and urgency for an existing store product."""
+    runway = max(0, int(round(stock / buffer_daily))) if buffer_daily > 0.01 and stock > 0 else (0 if stock <= 0 else None)
+    if expected_h <= 0:
+        return {
+            "buy_urgency": "hold",
+            "buy_by_date": None,
+            "when_to_buy": "Hold — sell existing stock first",
+            "when_to_buy_tl": "Huwag muna — ubusin ang stock",
+            "when_to_buy_ceb": "Ayaw una — hutda sa ang stock",
+        }
+    if stock <= 0:
+        return {
+            "buy_urgency": "now",
+            "buy_by_date": today.isoformat(),
+            "when_to_buy": "Order now (Out of stock)",
+            "when_to_buy_tl": "Mag-order na (Ubos na)",
+            "when_to_buy_ceb": "Palit na karon (Hurot na)",
+        }
+    if runway is not None and runway <= max(1, lead):
+        return {
+            "buy_urgency": "now",
+            "buy_by_date": today.isoformat(),
+            "when_to_buy": f"Order today ({runway}d stock left)",
+            "when_to_buy_tl": f"Mag-order ngayon ({runway}d na lang)",
+            "when_to_buy_ceb": f"Palit na karon ({runway}d na lang)",
+        }
+    if suggested_order > 0:
+        runway_buy = today + timedelta(days=max(1, (runway or 7) - lead))
+        season_buy = max(today, target_start - timedelta(days=prep_days)) if target_start > today else today
+        buy_dt = min(runway_buy, season_buy) if target_start > today else runway_buy
+        days_until = (buy_dt - today).days
+        d_txt = buy_dt.strftime("%b %d")
+        urgency = "now" if days_until <= 2 else "soon"
+        if days_until <= 0:
+            return {
+                "buy_urgency": "now",
+                "buy_by_date": today.isoformat(),
+                "when_to_buy": f"Buy today (prepare for {target_start.strftime('%b')})",
+                "when_to_buy_tl": f"Bilhin ngayon (handa para sa {target_start.strftime('%b')})",
+                "when_to_buy_ceb": f"Palit karon (andam sa {target_start.strftime('%b')})",
+            }
+        return {
+            "buy_urgency": urgency,
+            "buy_by_date": buy_dt.isoformat(),
+            "when_to_buy": f"Buy by {d_txt} ({runway}d left)" if runway is not None else f"Buy by {d_txt}",
+            "when_to_buy_tl": f"Bilhin bago {d_txt} ({runway}d natitira)" if runway is not None else f"Bilhin bago {d_txt}",
+            "when_to_buy_ceb": f"Palit sa dili pa {d_txt} ({runway}d nabilin)" if runway is not None else f"Palit sa dili pa {d_txt}",
+        }
+    return {
+        "buy_urgency": "ok",
+        "buy_by_date": None,
+        "when_to_buy": f"Stock OK (~{runway}d left)" if runway is not None else "Stock OK",
+        "when_to_buy_tl": f"Sapat ang stock (~{runway}d)" if runway is not None else "Sapat ang stock",
+        "when_to_buy_ceb": f"Sakto pa ang stock (~{runway}d)" if runway is not None else "Sakto pa ang stock",
+    }
+
+
+def _buy_timing_for_suggestion(today: date, target_start: date, target_month: int, prep_days: int) -> dict:
+    """Compute actionable 'When to Buy' stocking deadline for a dataset-backed new product idea."""
+    m_short = _MONTH_ABBR.get(int(target_month), "Month")
+    if today.year == target_start.year and today.month == target_start.month:
+        return {
+            "buy_urgency": "now",
+            "buy_by_date": today.isoformat(),
+            "when_to_buy": f"Buy now ({m_short} peak active)",
+            "when_to_buy_tl": f"Bilhin na (aktibo ang {m_short})",
+            "when_to_buy_ceb": f"Palit na karon (ting-kusog sa {m_short})",
+        }
+
+    buy_dt = target_start - timedelta(days=max(3, int(prep_days)))
+    if buy_dt <= today:
+        buy_dt = max(today, target_start - timedelta(days=1))
+        d_txt = buy_dt.strftime("%b %d")
+        return {
+            "buy_urgency": "now",
+            "buy_by_date": buy_dt.isoformat(),
+            "when_to_buy": f"Buy now — stock by {d_txt} (before {m_short} 1)",
+            "when_to_buy_tl": f"Bilhin na bago {d_txt} (bago mag-{m_short} 1)",
+            "when_to_buy_ceb": f"Palit na sa dili pa {d_txt} (una mag-{m_short} 1)",
+        }
+
+    days_until = (buy_dt - today).days
+    d_txt = buy_dt.strftime("%b %d")
+    urgency = "now" if days_until <= 3 else ("soon" if days_until <= 21 else "later")
+    return {
+        "buy_urgency": urgency,
+        "buy_by_date": buy_dt.isoformat(),
+        "when_to_buy": f"Buy by {d_txt} ({prep_days}d before {m_short})",
+        "when_to_buy_tl": f"Bilhin bago {d_txt} ({prep_days}d bago {m_short})",
+        "when_to_buy_ceb": f"Palit sa dili pa {d_txt} ({prep_days}d una {m_short})",
+    }
 
 
 def _norm_tokens(text: str) -> set[str]:
@@ -165,26 +418,28 @@ def recommend_seasonal_catalog_gaps(
     occ: dict,
     horizon: int = 30,
     limit: int = 8,
+    today: date | None = None,
 ) -> list[dict]:
     """
-    100% Non-Generative Dynamic Assortment Gap Engine:
-    Uses TF-IDF character/word cosine similarity + token matching against the store's
-    existing catalog, then dynamically ranks missing seasonal products by:
-      1. Occasion month match (exact vs. adjacent preparation month)
-      2. Complementary pairing (`pair_with`) with items the store already sells well
-      3. Store category demand share from the past 30 days
-      4. Gross profit margin & store-scale velocity
+    100% Non-Generative Dataset-Backed Dynamic Assortment Gap Engine:
+    Pulls candidate items from `seasonal_catalog` + `ml_sales_dataset` (`v_ml_dataset_monthly`)
+    in PostgreSQL, skips items already in inventory (TF-IDF + token similarity), and ONLY
+    suggests products backed by empirical monthly sales volume in `ml_sales_dataset`.
     """
     catalog = load_seasonal_catalog()
-    if not catalog:
+    ds_bundle = load_dataset_monthly_stats()
+    ds_by_code = ds_bundle.get("by_code") or {}
+    if not catalog or not ds_by_code:
         return []
+
+    ref_today = today or today_ph()
+    target_start = _target_month_start(ref_today, target_month)
+    m_short = _MONTH_ABBR.get(int(target_month), "Mo")
 
     fsn_items = fsn_data.get("items") or []
     inv_names = [str(p.get("name") or "").strip() for p in products if str(p.get("name") or "").strip()]
     inv_token_sets = [_norm_tokens(n) for n in inv_names]
 
-    # Build word-level TF-IDF index on core product-type names (brands/sizes stripped)
-    # so "Spaghetti Pasta" and "Spaghetti Sauce" stay distinct complementary items.
     tfidf_mat_inv = None
     vec = None
     inv_core_strings = [" ".join(sorted(ts)) for ts in inv_token_sets]
@@ -195,7 +450,6 @@ def recommend_seasonal_catalog_gaps(
         except ValueError:
             tfidf_mat_inv = None
 
-    # Compute store's 30-day category sales share & total velocity for dynamic scaling
     cat_units: dict[str, int] = {}
     total_units_30d = 0
     total_daily = 0.0
@@ -206,18 +460,31 @@ def recommend_seasonal_catalog_gaps(
         total_units_30d += u
         total_daily += float(item.get("avg_daily") or 0.0)
 
-    # Dynamic scale adapts estimates to this specific store's customer traffic
-    store_scale = min(2.8, max(0.40, total_daily / 30.0)) if total_daily > 0 else 0.50
+    store_scale = min(2.4, max(0.45, total_daily / 45.0)) if total_daily > 0 else 0.55
     next_m = (target_month % 12) + 1
-    prev_m = ((target_month - 2) % 12) + 1
 
     candidates = []
     for entry in catalog:
+        code = entry["product_code"]
+        ds_entry = ds_by_code.get(code)
+        # Strictly require empirical records in ml_sales_dataset for this product & month
+        if not ds_entry:
+            continue
+
         months = entry["months"]
+        ds_monthly, ds_lift_pct, obs_days = _dataset_month_metrics(ds_entry, target_month, months)
+        if ds_monthly <= 0 or obs_days <= 0:
+            continue
+
+        # Only suggest products relevant to the selected month/occasion in the dataset:
+        # either target_month is one of its peak_months, next month prep, or steady year-round dataset demand.
+        is_year_round = len(months) >= 10
         if target_month in months:
-            month_weight = 1.0
-        elif next_m in months or prev_m in months:
-            month_weight = 0.45
+            month_weight = 1.15
+        elif next_m in months and ds_lift_pct >= 0:
+            month_weight = 0.55
+        elif is_year_round or ds_lift_pct >= 8:
+            month_weight = 0.65
         else:
             continue
 
@@ -225,7 +492,6 @@ def recommend_seasonal_catalog_gaps(
         cand_tokens = _norm_tokens(cand_name)
         cand_core = " ".join(sorted(cand_tokens))
 
-        # Skip if the store already sells this item (word TF-IDF similarity OR core token subset)
         already_in_store = False
         if vec is not None and tfidf_mat_inv is not None and cand_core:
             cand_vec = vec.transform([cand_core])
@@ -246,7 +512,7 @@ def recommend_seasonal_catalog_gaps(
         if already_in_store:
             continue
 
-        # Dynamic complementary pairing boost from existing store catalog
+        # Complementary pairing boost against store's live best-sellers
         paired_store_item = ""
         pair_score = 0.0
         if entry["pair_with"] and fsn_items:
@@ -262,40 +528,48 @@ def recommend_seasonal_catalog_gaps(
             if paired_store_item:
                 pair_score = 0.55 if best_u > 0 else 0.25
 
-        # Store category demand affinity + seasonal occasion specificity
         cat = entry["category"]
         cat_share = (cat_units.get(cat, 0) / total_units_30d) if total_units_30d > 0 else 0.15
         cat_mult = float(occ.get(cat, occ.get("General", 1.0)))
-        lift_pct = int(round((cat_mult - 1.0) * 100.0))
-        occ_specificity = 0.35 if len(months) <= 2 else (0.15 if len(months) <= 4 else 0.0)
+        occ_specificity = 0.40 if len(months) <= 2 else (0.18 if len(months) <= 4 else 0.0)
 
         margin_ratio = (
             (entry["suggested_price"] - entry["suggested_cost"]) / entry["suggested_price"]
             if entry["suggested_price"] > 0 else 0.2
         )
+        # Score incorporates empirical dataset seasonal lift + target volume + store pairing fit
+        dataset_lift_boost = max(-0.2, min(0.65, ds_lift_pct / 100.0))
         relevance = round(
-            month_weight + occ_specificity + pair_score + (cat_share * 0.55) + (cat_mult * 0.25) + (margin_ratio * 0.3),
+            month_weight + occ_specificity + dataset_lift_boost + pair_score + (cat_share * 0.50) + (margin_ratio * 0.30),
             3,
         )
 
-        seasonal_factor = 1.0 + max(0.0, cat_mult - 1.0) * 0.5
-        expected_units = max(1, int(round(entry["base_monthly_units"] * store_scale * (horizon / 30.0) * seasonal_factor)))
+        expected_units = max(1, int(round(ds_monthly * store_scale * (horizon / 30.0))))
         expected_rev = round(expected_units * entry["suggested_price"], 2)
         expected_prof = round(expected_units * max(0.0, entry["suggested_price"] - entry["suggested_cost"]), 2)
         starter_order = max(4, min(48, math.ceil(expected_units * 0.65)))
         cap_needed = round(starter_order * entry["suggested_cost"], 2)
 
+        lift_tag = f"{ds_lift_pct:+d}% vs off-season" if ds_lift_pct != 0 else "steady year-round"
+        dataset_basis = f"Dataset ({code}): ~{ds_monthly:.0f} pcs/mo in {m_short} ({lift_tag})"
+        dataset_basis_tl = f"Dataset ({code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({lift_tag})"
+        dataset_basis_ceb = f"Dataset ({code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({lift_tag})"
+
         why_parts = []
         if paired_store_item:
-            why_parts.append(f"Pairs well with your {paired_store_item}")
+            why_parts.append(f"Pairs with your {paired_store_item}")
         elif cat_share >= 0.20:
             why_parts.append(f"Fits your strong {cat} demand")
         if entry["occasion_reason"]:
             why_parts.append(entry["occasion_reason"])
         reason_txt = " · ".join(why_parts) if why_parts else f"Popular for {occ.get('occasion_name', 'this season')}"
 
+        prep_days = int(entry.get("lead_prep_days") or occ.get("prep_days_before") or 7)
+        timing = _buy_timing_for_suggestion(ref_today, target_start, target_month, prep_days)
+
         candidates.append({
             "product_id": None,
+            "product_code": code,
             "name": cand_name,
             "category": cat,
             "stock": 0,
@@ -304,8 +578,14 @@ def recommend_seasonal_catalog_gaps(
             "fsn": "new_suggestion",
             "fsn_label": "Suggested New",
             "base_30d_units": 0,
+            "dataset_avg_monthly": ds_monthly,
+            "dataset_lift_pct": ds_lift_pct,
+            "dataset_days": obs_days,
+            "dataset_basis": dataset_basis,
+            "dataset_basis_tl": dataset_basis_tl,
+            "dataset_basis_ceb": dataset_basis_ceb,
             "seasonal_multiplier": round(cat_mult, 2),
-            "seasonal_lift_pct": lift_pct,
+            "seasonal_lift_pct": ds_lift_pct if ds_lift_pct != 0 else int(round((cat_mult - 1.0) * 100.0)),
             "expected_units": expected_units,
             "expected_revenue": expected_rev,
             "expected_profit": expected_prof,
@@ -317,9 +597,10 @@ def recommend_seasonal_catalog_gaps(
             "relevance_score": relevance,
             "paired_with": paired_store_item,
             "reason": reason_txt,
+            **timing,
         })
 
-    candidates.sort(key=lambda r: (r["relevance_score"], r["expected_units"]), reverse=True)
+    candidates.sort(key=lambda r: (r["relevance_score"], r["dataset_lift_pct"], r["expected_units"]), reverse=True)
     return candidates[:limit]
 
 
@@ -755,13 +1036,22 @@ def compute_seasonal_store_forecast(
     """
     Generate a store-wide & product-ranked forecast for next month or a
     chosen Philippine retail occasion (Halloween/Undas, Christmas, Summer, etc.),
-    combining existing inventory forecasts with dynamic non-generative new product
-    suggestions from `ph_seasonal_catalog.csv` that the store does not yet carry.
+    combining existing inventory forecasts with dataset-backed non-generative new
+    product suggestions from PostgreSQL (`seasonal_catalog` + `ml_sales_dataset`).
     """
     today = today_ph()
     default_next_month = (today.month % 12) + 1
     m = int(target_month) if target_month in range(1, 13) else default_next_month
     occ = get_occasion_for_month(m)
+    target_start = _target_month_start(today, m)
+    prep_days = int(occ.get("prep_days_before") or 7)
+    m_short = _MONTH_ABBR.get(m, "Mo")
+
+    catalog = load_seasonal_catalog()
+    cat_by_name = {c["product_name"].lower(): c for c in catalog}
+    ds_bundle = load_dataset_monthly_stats()
+    ds_by_code = ds_bundle.get("by_code") or {}
+    ds_by_name = ds_bundle.get("by_name") or {}
 
     by_id = fsn_data.get("by_id") or {}
     ranked = []
@@ -779,9 +1069,19 @@ def compute_seasonal_store_forecast(
         lead = 3 if p.get("lead_time_days") is None else int(p["lead_time_days"])
         cost = float(p.get("cost_price") or 0)
         sell = float(p.get("sell_price") or 0)
+        pname_l = str(p["name"] or "").strip().lower()
 
         base_daily = float(meta.get("avg_daily") or 0.0)
+        u30 = int(meta.get("units_30d", 0))
         cat_mult = float(occ.get(cat, occ.get("General", 1.0)))
+
+        # Look up matching benchmark product in PostgreSQL ml_sales_dataset if present
+        c_match = cat_by_name.get(pname_l)
+        d_code = (c_match["product_code"] if c_match else ds_by_name.get(pname_l))
+        ds_entry = ds_by_code.get(d_code) if d_code else None
+        ds_monthly, ds_lift_pct, obs_days = _dataset_month_metrics(
+            ds_entry, m, c_match["months"] if c_match else None
+        )
 
         # Store-wide seasonal forecast + lead-time safety order
         expected_h = int(round(base_daily * float(horizon) * cat_mult))
@@ -792,6 +1092,27 @@ def compute_seasonal_store_forecast(
         cap_needed = round(suggested_order * cost, 2)
         lift_pct = round((cat_mult - 1.0) * 100.0, 0)
 
+        timing = _buy_timing_for_existing(
+            today=today,
+            target_start=target_start,
+            prep_days=prep_days,
+            stock=stock,
+            lead=lead,
+            buffer_daily=buffer_daily,
+            expected_h=expected_h,
+            suggested_order=suggested_order,
+        )
+
+        if ds_entry and ds_monthly > 0:
+            ds_tag = f"{ds_lift_pct:+d}% vs off-season" if ds_lift_pct != 0 else "steady"
+            dataset_basis = f"Dataset ({d_code}): ~{ds_monthly:.0f} pcs/mo in {m_short} ({ds_tag}) · Store: {u30} pcs/30d"
+            dataset_basis_tl = f"Dataset ({d_code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({ds_tag}) · Tindahan: {u30} pcs/30d"
+            dataset_basis_ceb = f"Dataset ({d_code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({ds_tag}) · Store: {u30} pcs/30d"
+        else:
+            dataset_basis = f"Store history: {u30} pcs/30d × {cat_mult:.2f}x {cat} index"
+            dataset_basis_tl = f"Benta ng tindahan: {u30} pcs/30d × {cat_mult:.2f}x {cat} index"
+            dataset_basis_ceb = f"Halin sa tindahan: {u30} pcs/30d × {cat_mult:.2f}x {cat} index"
+
         total_units += expected_h
         total_revenue += est_rev
         total_profit += est_prof
@@ -800,6 +1121,7 @@ def compute_seasonal_store_forecast(
 
         ranked.append({
             "product_id": pid,
+            "product_code": d_code,
             "name": p["name"],
             "category": cat,
             "stock": stock,
@@ -807,7 +1129,13 @@ def compute_seasonal_store_forecast(
             "is_new_suggestion": False,
             "fsn": meta.get("fsn", "non_moving"),
             "fsn_label": meta.get("fsn_label", "Non-Moving"),
-            "base_30d_units": int(meta.get("units_30d", 0)),
+            "base_30d_units": u30,
+            "dataset_avg_monthly": ds_monthly,
+            "dataset_lift_pct": ds_lift_pct,
+            "dataset_days": obs_days,
+            "dataset_basis": dataset_basis,
+            "dataset_basis_tl": dataset_basis_tl,
+            "dataset_basis_ceb": dataset_basis_ceb,
             "seasonal_multiplier": round(cat_mult, 2),
             "seasonal_lift_pct": int(lift_pct),
             "expected_units": expected_h,
@@ -816,11 +1144,12 @@ def compute_seasonal_store_forecast(
             "suggested_order": suggested_order,
             "capital_needed": cap_needed,
             "reason": f"{occ['occasion_name']} (+{int(lift_pct)}% {cat} demand)" if lift_pct > 0 else f"Steady {cat} demand",
+            **timing,
         })
 
     safe_limit = max(1, min(int(suggestion_limit or 8), 30))
     new_suggestions = recommend_seasonal_catalog_gaps(
-        products, fsn_data, target_month=m, occ=occ, horizon=horizon, limit=safe_limit
+        products, fsn_data, target_month=m, occ=occ, horizon=horizon, limit=safe_limit, today=today
     )
 
     combined = ranked + new_suggestions

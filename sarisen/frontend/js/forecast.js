@@ -460,6 +460,30 @@
     return items;
   }
 
+  function whenToBuyText(item, lang) {
+    if (lang === "ceb" && item.when_to_buy_ceb) return item.when_to_buy_ceb;
+    if (lang === "tl" && item.when_to_buy_tl) return item.when_to_buy_tl;
+    return item.when_to_buy || "";
+  }
+
+  function datasetBasisText(item, lang) {
+    if (lang === "ceb" && item.dataset_basis_ceb) return item.dataset_basis_ceb;
+    if (lang === "tl" && item.dataset_basis_tl) return item.dataset_basis_tl;
+    return item.dataset_basis || "";
+  }
+
+  function whenToBuyBadgeHtml(item, lang) {
+    const txt = whenToBuyText(item, lang);
+    if (!txt) return "—";
+    const urg = String(item.buy_urgency || "soon").toLowerCase();
+    const cls =
+      urg === "now" ? "bg-high" :
+      urg === "soon" ? "bg-medium" :
+      urg === "ok" ? "bg-low" : "";
+    const style = cls ? "" : ' style="background:#f1f5f9;color:#475569"';
+    return `<span class="badge-x ${cls}"${style}>${escapeHtml(txt)}</span>`;
+  }
+
   function renderSeasonalTable(items) {
     const body = $("seasonalBody");
     if (!body) return;
@@ -469,7 +493,7 @@
         seasonalFilter === "suggested"
           ? "You already carry all top seasonal items for this month!"
           : "No products to show for this occasion filter.";
-      body.innerHTML = `<tr><td colspan="9"><div class="empty">${escapeHtml(emptyMsg)}</div></td></tr>`;
+      body.innerHTML = `<tr><td colspan="10"><div class="empty">${escapeHtml(emptyMsg)}</div></td></tr>`;
       return;
     }
 
@@ -488,6 +512,10 @@
           : item.suggested_order > 0
             ? `<span class="badge-x bg-high">+${fmtWhole(item.suggested_order)}</span>`
             : `<span class="badge-x bg-low">${escapeHtml(t("enough_stock"))}</span>`;
+        const dsBasis = datasetBasisText(item, lang);
+        const basisHtml = dsBasis
+          ? `<div style="font-size:11.5px;font-weight:600;color:#0f766e;margin-bottom:2px">${escapeHtml(dsBasis)}</div>`
+          : "";
         const actionCell = isNew
           ? `<button type="button" class="btn-x btn-accent-x btn-xs-x" data-sugg-idx="${idx}" title="${escapeHtml(t("fc_add_btn"))}"><i class="bi bi-plus-lg"></i> ${escapeHtml(t("fc_add_btn"))}</button>`
           : `<button type="button" class="btn-x btn-ghost-x btn-xs-x" data-view-pid="${escapeHtml(item.product_id)}">${escapeHtml(t("fc_inspect_btn"))}</button>`;
@@ -504,7 +532,8 @@
           <td class="num text-end"><strong>${Math.round(Number(item.expected_units || 0))}</strong></td>
           <td class="num text-end">${peso(item.expected_revenue || 0)}</td>
           <td class="num text-end">${orderCell}</td>
-          <td style="font-size:12.5px;color:var(--muted)">${escapeHtml(item.reason || "")}</td>
+          <td style="white-space:nowrap">${whenToBuyBadgeHtml(item, lang)}</td>
+          <td style="font-size:12.5px;color:var(--muted);min-width:210px">${basisHtml}${escapeHtml(item.reason || "")}</td>
           <td class="text-end" style="white-space:nowrap">${actionCell}</td>
         </tr>`;
       })
@@ -537,9 +566,15 @@
 
     const rBox = $("qaReasonBox");
     if (rBox) {
+      const lang = storeLang();
+      const dsBasis = datasetBasisText(item, lang);
+      const wtb = whenToBuyText(item, lang);
       rBox.innerHTML =
         `<strong>Why suggested:</strong> ${escapeHtml(item.reason || "High seasonal demand")} ` +
-        `(Est. <strong>${Number(item.expected_units || 0).toFixed(0)} pcs</strong> demand). You can edit any price or qty below.`;
+        `(Est. <strong>${Number(item.expected_units || 0).toFixed(0)} pcs</strong> demand).` +
+        (dsBasis ? `<div style="margin-top:4px;color:#0f766e"><strong>Dataset Basis:</strong> ${escapeHtml(dsBasis)}</div>` : "") +
+        (wtb ? `<div style="margin-top:3px"><strong>When to buy:</strong> ${escapeHtml(wtb)}</div>` : "") +
+        `<div style="margin-top:3px;font-size:12px">You can edit any price or qty below.</div>`;
     }
 
     if (quickAddModal) quickAddModal.show();
@@ -1050,10 +1085,11 @@
   $("seasonalCsvBtn")?.addEventListener("click", () => {
     const items = getFilteredSeasonalItems();
     if (!items.length) return toast("No seasonal products to export.");
+    const lang = storeLang();
     const mName = latestOverview?.seasonal?.occasion?.month_name || "NextMonth";
     downloadCsv(
       `seasonal_products_${mName.toLowerCase()}.csv`,
-      ["Product", "Category", "Status / Speed", "Stock On Hand", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "Occasion / Reason"],
+      ["Product", "Category", "Status / Speed", "Stock On Hand", "Expected Units", "Est. Revenue (PHP)", "Suggested Order", "When to Buy", "Dataset Basis", "Occasion / Reason"],
       items.map((x) => [
         x.name,
         x.category || "General",
@@ -1062,6 +1098,8 @@
         Math.round(Number(x.expected_units || 0)),
         Number(x.expected_revenue || 0).toFixed(2),
         Math.max(0, Math.round(Number(x.suggested_order || 0))),
+        whenToBuyText(x, lang),
+        datasetBasisText(x, lang),
         x.reason || "",
       ])
     );
@@ -1070,6 +1108,7 @@
   $("seasonalPrintBtn")?.addEventListener("click", () => {
     const items = getFilteredSeasonalItems();
     if (!items.length) return toast("No seasonal products to print.");
+    const lang = storeLang();
     const occ = latestOverview?.seasonal?.occasion || {};
     const sum = latestOverview?.seasonal?.summary || {};
     const chartImg = overviewChart?.toBase64Image ? overviewChart.toBase64Image("image/png", 1.0) : "";
@@ -1091,18 +1130,24 @@
         { label: "Exp. Units", align: "end" },
         { label: "Est. Revenue", align: "end" },
         { label: "Order Qty", align: "end" },
-        { label: "Reason" },
+        { label: "When to Buy" },
+        { label: "Dataset Basis & Reason" },
       ],
-      rows: items.map((x) => [
-        x.name,
-        x.category || "General",
-        x.fsn_label || x.fsn,
-        x.in_inventory === false ? "New" : Math.round(x.stock),
-        Math.round(Number(x.expected_units || 0)),
-        peso(x.expected_revenue || 0),
-        x.suggested_order > 0 ? `+${Math.round(x.suggested_order)}` : "Enough stock",
-        x.reason || "",
-      ]),
+      rows: items.map((x) => {
+        const dsB = datasetBasisText(x, lang);
+        const why = dsB ? `${dsB} — ${x.reason || ""}` : (x.reason || "");
+        return [
+          x.name,
+          x.category || "General",
+          x.fsn_label || x.fsn,
+          x.in_inventory === false ? "New" : Math.round(x.stock),
+          Math.round(Number(x.expected_units || 0)),
+          peso(x.expected_revenue || 0),
+          x.suggested_order > 0 ? `+${Math.round(x.suggested_order)}` : "Enough stock",
+          whenToBuyText(x, lang),
+          why,
+        ];
+      }),
     });
   });
 
