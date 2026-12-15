@@ -937,9 +937,9 @@ def answer_question(bundle: dict, question: str, preferred_lang: str = "en") -> 
 
         if new_ideas:
             lines.append(
-                f"\n**Sugyot nga Bag-ong Produkto ({len(new_ideas)} — Gikan sa Dataset, Wala Pa sa Imong Inventory):**" if lang == "ceb" else
-                f"\n**Mungkahing Bagong Produkto ({len(new_ideas)} — Mula sa Dataset, Wala Pa sa Inventory Mo):**" if lang == "tl" else
-                f"\n**Suggested New Products to Add ({len(new_ideas)} — Dataset-Backed, Not Yet in Store):**"
+                f"\n**Sugyot nga Bag-ong Produkto ({len(new_ideas)} — Wala Pa sa Imong Inventory):**" if lang == "ceb" else
+                f"\n**Mungkahing Bagong Produkto ({len(new_ideas)} — Wala Pa sa Inventory Mo):**" if lang == "tl" else
+                f"\n**Suggested New Products to Add ({len(new_ideas)} — Not Yet in Store):**"
             )
             for idx, n in enumerate(new_ideas, 1):
                 exp_n = int(round(float(n["expected_units"])))

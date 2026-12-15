@@ -550,10 +550,18 @@ def recommend_seasonal_catalog_gaps(
         starter_order = max(4, min(48, math.ceil(expected_units * 0.65)))
         cap_needed = round(starter_order * entry["suggested_cost"], 2)
 
-        lift_tag = f"{ds_lift_pct:+d}% vs off-season" if ds_lift_pct != 0 else "steady year-round"
-        dataset_basis = f"Dataset ({code}): ~{ds_monthly:.0f} pcs/mo in {m_short} ({lift_tag})"
-        dataset_basis_tl = f"Dataset ({code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({lift_tag})"
-        dataset_basis_ceb = f"Dataset ({code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({lift_tag})"
+        if ds_lift_pct >= 10:
+            dataset_basis = f"High demand in {m_short} (+{ds_lift_pct}%)"
+            dataset_basis_tl = f"Malakas ang benta sa {m_short} (+{ds_lift_pct}%)"
+            dataset_basis_ceb = f"Kusog mahalin sa {m_short} (+{ds_lift_pct}%)"
+        elif ds_lift_pct > 0:
+            dataset_basis = f"Higher demand in {m_short} (+{ds_lift_pct}%)"
+            dataset_basis_tl = f"Mas malakas ang benta sa {m_short} (+{ds_lift_pct}%)"
+            dataset_basis_ceb = f"Mas kusog ang halin sa {m_short} (+{ds_lift_pct}%)"
+        else:
+            dataset_basis = f"Steady everyday seller in {m_short}"
+            dataset_basis_tl = f"Araw-araw mabenta sa {m_short}"
+            dataset_basis_ceb = f"Halinon kada adlaw sa {m_short}"
 
         why_parts = []
         if paired_store_item:
@@ -1103,15 +1111,14 @@ def compute_seasonal_store_forecast(
             suggested_order=suggested_order,
         )
 
-        if ds_entry and ds_monthly > 0:
-            ds_tag = f"{ds_lift_pct:+d}% vs off-season" if ds_lift_pct != 0 else "steady"
-            dataset_basis = f"Dataset ({d_code}): ~{ds_monthly:.0f} pcs/mo in {m_short} ({ds_tag}) · Store: {u30} pcs/30d"
-            dataset_basis_tl = f"Dataset ({d_code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({ds_tag}) · Tindahan: {u30} pcs/30d"
-            dataset_basis_ceb = f"Dataset ({d_code}): ~{ds_monthly:.0f} pcs/buwan sa {m_short} ({ds_tag}) · Store: {u30} pcs/30d"
+        if u30 > 0:
+            dataset_basis = f"Sold {u30} pcs in last 30d"
+            dataset_basis_tl = f"{u30} pcs nabenta sa nakaraang 30d"
+            dataset_basis_ceb = f"{u30} pcs nahalin sa miaging 30d"
         else:
-            dataset_basis = f"Store history: {u30} pcs/30d × {cat_mult:.2f}x {cat} index"
-            dataset_basis_tl = f"Benta ng tindahan: {u30} pcs/30d × {cat_mult:.2f}x {cat} index"
-            dataset_basis_ceb = f"Halin sa tindahan: {u30} pcs/30d × {cat_mult:.2f}x {cat} index"
+            dataset_basis = "No sales in last 30d"
+            dataset_basis_tl = "Walang benta sa nakaraang 30d"
+            dataset_basis_ceb = "Walay halin sa miaging 30d"
 
         total_units += expected_h
         total_revenue += est_rev
