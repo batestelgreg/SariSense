@@ -16,9 +16,11 @@ const Store = {
   set(s) { localStorage.setItem("sarisen_store", JSON.stringify(s)); },
 };
 
-/** Fetch wrapper: adds the Bearer token, parses JSON, throws readable errors. */
+/** Fetch wrapper: adds the Bearer token, client date sync, parses JSON, throws readable errors. */
 async function api(path, { method = "GET", body = null } = {}) {
   const headers = { "Content-Type": "application/json" };
+  const clientDate = typeof phIsoToday === "function" ? phIsoToday() : "";
+  if (clientDate) headers["X-Client-Date"] = clientDate;
   const token = Token.get();
   if (token) headers.Authorization = `Bearer ${token}`;
 

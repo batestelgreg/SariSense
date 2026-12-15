@@ -64,6 +64,8 @@ from ml.engine import (
     detect_anomalies,
     forecast_product,
     model_info,
+    reset_client_date_override,
+    set_client_date_override,
     today_ph,
 )
 
@@ -74,12 +76,22 @@ app.config["JSON_SORT_KEYS"] = False
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024      # 1 MB request cap
 
 _is_prod = bool(os.environ.get("RENDER")) or os.environ.get("SARISENSE_ENV") == "production"
+_allow_client_date_sync = os.environ.get("ALLOW_CLIENT_DATE_SYNC", "true").strip().lower() in ("1", "true", "yes", "on")
 _raw_origins = os.environ.get("ALLOWED_ORIGINS")
 if _raw_origins is None:
     _origins = [] if _is_prod else ["*"]
 else:
     _origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
-CORS(app, resources={r"/api/*": {"origins": _origins}}, max_age=600)
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": _origins,
+            "allow_headers": ["Content-Type", "Authorization", "X-Client-Date"],
+        }
+    },
+    max_age=600,
+)
 
 limiter = Limiter(
     key_func=get_remote_address,
@@ -87,6 +99,46 @@ limiter = Limiter(
     default_limits=[],
     storage_uri="memory://",
 )
+
+_CLIENT_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_CLIENT_DATE_MIN = date(2020, 1, 1)
+_CLIENT_DATE_MAX = date(2035, 12, 31)
+
+
+def _parse_client_date(raw: str | None) -> date | None:
+    """Validate X-Client-Date against YYYY-MM-DD and safe demo bounds."""
+    if not raw:
+        return None
+    val = raw.strip()
+    if not _CLIENT_DATE_RE.match(val):
+        return None
+    try:
+        parsed = date.fromisoformat(val)
+    except ValueError:
+        return None
+    if parsed < _CLIENT_DATE_MIN or parsed > _CLIENT_DATE_MAX:
+        return None
+    return parsed
+
+
+@app.before_request
+def _apply_client_date_header():
+    """Bind a validated client PH calendar date for this request when enabled."""
+    g._client_date_token = None
+    if not _allow_client_date_sync:
+        return
+    parsed = _parse_client_date(request.headers.get("X-Client-Date"))
+    if parsed is not None:
+        g._client_date_token = set_client_date_override(parsed)
+
+
+@app.teardown_request
+def _clear_client_date_header(_exc=None):
+    """Reset the request-scoped client date override after request handling."""
+    token = getattr(g, "_client_date_token", None)
+    if token is not None:
+        reset_client_date_override(token)
+        g._client_date_token = None
 
 
 @app.after_request
@@ -403,16 +455,17 @@ def _parse_int(raw, label: str, min_val: int = 0, max_val: int = 1_000_000) -> i
 
 
 def _product_series(store_id: str, product_id: str, days: int = 120):
+    today = today_ph()
     with db_cursor() as cur:
         cur.execute(
             """
             select sold_at, sum(quantity)::int as quantity
             from sales
-            where store_id = %s and product_id = %s and sold_at >= %s
+            where store_id = %s and product_id = %s and sold_at >= %s and sold_at <= %s
             group by sold_at
             order by sold_at
             """,
-            (store_id, product_id, today_ph() - timedelta(days=days)),
+            (store_id, product_id, today - timedelta(days=days), today),
         )
         rows = cur.fetchall()
     return build_series(rows, days=days)
@@ -1982,10 +2035,10 @@ def _compute_restock(store_id: str, horizon: int = 7):
             """
             select product_id, sold_at, sum(quantity)::int as quantity
             from sales
-            where store_id = %s and sold_at >= %s
+            where store_id = %s and sold_at >= %s and sold_at <= %s
             group by product_id, sold_at
             """,
-            (store_id, today_ph() - timedelta(days=120)),
+            (store_id, today_ph() - timedelta(days=120), today_ph()),
         )
         sales_rows = cur.fetchall()
 
@@ -2034,7 +2087,7 @@ def _compute_restock(store_id: str, horizon: int = 7):
 
 
 def _restock_cached(store_id: str, horizon: int = 7):
-    key = (str(store_id), horizon)
+    key = (str(store_id), horizon, today_ph().isoformat())
     cached = _restock_cache.get(key)
     if cached and (time.time() - cached[0]) < RESTOCK_TTL:
         return cached[1]
@@ -2075,10 +2128,10 @@ def _compute_fsn_bundle(store_id: str) -> dict:
                    coalesce(sum(case when s.sold_at >= %s and s.sold_at < %s then s.quantity else 0 end), 0)::int as prior_14d
             from sales s
             join products p on p.id = s.product_id
-            where s.store_id = %s and s.sold_at >= %s
+            where s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s
             group by s.product_id
             """,
-            (day14, day28, day14, store_id, day30),
+            (day14, day28, day14, store_id, day30, today_ph()),
         )
         agg_rows = cur.fetchall()
 
@@ -2088,11 +2141,11 @@ def _compute_fsn_bundle(store_id: str) -> dict:
                    coalesce(sum(quantity), 0)::int as units,
                    coalesce(sum(quantity * unit_price), 0) as revenue
             from sales
-            where store_id = %s and sold_at >= %s
+            where store_id = %s and sold_at >= %s and sold_at <= %s
             group by sold_at
             order by sold_at
             """,
-            (store_id, day14),
+            (store_id, day14, today_ph()),
         )
         daily_rows = cur.fetchall()
 
@@ -2133,7 +2186,7 @@ def _compute_fsn_bundle(store_id: str) -> dict:
 
 
 def _fsn_cached(store_id: str) -> dict:
-    key = (str(store_id), "fsn")
+    key = (str(store_id), "fsn", today_ph().isoformat())
     cached = _analytics_cache.get(key)
     if cached and (time.time() - cached[0]) < RESTOCK_TTL:
         return cached[1]
@@ -2516,11 +2569,11 @@ def forecast_overview():
                    coalesce(sum(s.quantity), 0)::int as units,
                    coalesce(round(sum(s.quantity * s.unit_price), 2), 0) as revenue
             from sales s
-            where s.store_id = %s and s.sold_at >= %s
+            where s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s
             group by s.sold_at
             order by s.sold_at
             """,
-            (g.store_id, today - timedelta(days=119)),
+            (g.store_id, today - timedelta(days=119), today),
         )
         store_rows = cur.fetchall()
 
@@ -2528,10 +2581,10 @@ def forecast_overview():
             """
             select product_id, sold_at, sum(quantity)::int as quantity
             from sales
-            where store_id = %s and sold_at >= %s
+            where store_id = %s and sold_at >= %s and sold_at <= %s
             group by product_id, sold_at
             """,
-            (g.store_id, today - timedelta(days=119)),
+            (g.store_id, today - timedelta(days=119), today),
         )
         prod_rows = cur.fetchall()
 
@@ -2604,7 +2657,7 @@ def forecast(product_id):
         horizon = 7
     horizon = 7 if horizon not in (7, 14, 30) else horizon
 
-    key = (str(g.store_id), product_id, horizon)
+    key = (str(g.store_id), product_id, horizon, today_ph().isoformat())
     cached = _forecast_cache.get(key)
     if cached and (time.time() - cached[0]) < RESTOCK_TTL:
         return ok(cached[1])
@@ -2683,9 +2736,9 @@ def _store_snapshot(store_id: str) -> dict:
             select coalesce(sum(quantity * unit_price), 0) as revenue,
                    coalesce(sum(quantity), 0)          as units
             from sales
-            where store_id = %s and sold_at >= %s
+            where store_id = %s and sold_at >= %s and sold_at <= %s
             """,
-            (store_id, week_start),
+            (store_id, week_start, today_ph()),
         )
         week_stats = cur.fetchone()
 
@@ -2695,12 +2748,12 @@ def _store_snapshot(store_id: str) -> dict:
                    sum(s.quantity * s.unit_price)     as revenue
             from sales s
             join products p on p.id = s.product_id
-            where s.store_id = %s and s.sold_at >= %s and p.is_active = true
+            where s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s and p.is_active = true
             group by p.id, p.name
             order by units desc
             limit 5
             """,
-            (store_id, month_start),
+            (store_id, month_start, today_ph()),
         )
         top_products = cur.fetchall()
 
@@ -2773,11 +2826,11 @@ def dashboard():
                    sum(quantity)::int                as units,
                    sum(quantity * unit_price)        as revenue
             from sales
-            where store_id = %s and sold_at >= %s
+            where store_id = %s and sold_at >= %s and sold_at <= %s
             group by sold_at
             order by sold_at
             """,
-            (g.store_id, today - timedelta(days=13)),
+            (g.store_id, today - timedelta(days=13), today),
         )
         trend_rows = cur.fetchall()
 
@@ -2916,11 +2969,11 @@ def alerts():
             """
             select product_id, sold_at, sum(quantity)::int as quantity
             from sales
-            where store_id = %s and sold_at >= %s
+            where store_id = %s and sold_at >= %s and sold_at <= %s
             group by product_id, sold_at
             order by sold_at
             """,
-            (g.store_id, today - timedelta(days=120)),
+            (g.store_id, today - timedelta(days=120), today),
         )
         sales_rows = cur.fetchall()
 
@@ -3118,9 +3171,9 @@ def _assistant_extra_metrics(store_id: str) -> dict:
                 coalesce(sum(s.quantity), 0)::int as month_units
             from sales s
             join products p on p.id = s.product_id
-            where s.store_id = %s and s.sold_at >= %s
+            where s.store_id = %s and s.sold_at >= %s and s.sold_at <= %s
             """,
-            (today, store_id, month_start),
+            (today, store_id, month_start, today),
         )
         profit_row = cur.fetchone() or {}
 

@@ -8,6 +8,7 @@ The forecasting model is trained offline from ml/data/sarisari_sales_dataset.csv
 and saved to ml/forecast_model.pkl. The API loads it once at startup and scores
 live store records, keeping Render's 512 MB instance fast and stable.
 """
+from contextvars import ContextVar, Token
 import os
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -26,9 +27,25 @@ except ZoneInfoNotFoundError:
     # Philippines observes UTC+8 year-round with no daylight saving time.
     PH_TZ = timezone(timedelta(hours=8))
 
+# Request-scoped date override used only when ALLOW_CLIENT_DATE_SYNC is enabled.
+_CLIENT_DATE_OVERRIDE: ContextVar[date | None] = ContextVar("client_date_override", default=None)
+
+
+def set_client_date_override(value: date | None) -> Token:
+    """Bind a per-request PH calendar date override for today_ph()."""
+    return _CLIENT_DATE_OVERRIDE.set(value)
+
+
+def reset_client_date_override(token: Token) -> None:
+    """Restore the per-request PH calendar date override after request handling."""
+    _CLIENT_DATE_OVERRIDE.reset(token)
+
 
 def today_ph() -> date:
     """Return today's calendar date in Philippine Time (UTC+8)."""
+    override = _CLIENT_DATE_OVERRIDE.get()
+    if override is not None:
+        return override
     return datetime.now(PH_TZ).date()
 
 
