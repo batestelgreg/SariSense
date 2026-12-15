@@ -537,10 +537,11 @@ def recommend_seasonal_catalog_gaps(
             (entry["suggested_price"] - entry["suggested_cost"]) / entry["suggested_price"]
             if entry["suggested_price"] > 0 else 0.2
         )
-        # Score incorporates empirical dataset seasonal lift + target volume + store pairing fit
+        # Score incorporates empirical dataset seasonal lift + monthly volume + store pairing fit
         dataset_lift_boost = max(-0.2, min(0.65, ds_lift_pct / 100.0))
+        vol_boost = min(0.45, ds_monthly / 250.0)
         relevance = round(
-            month_weight + occ_specificity + dataset_lift_boost + pair_score + (cat_share * 0.50) + (margin_ratio * 0.30),
+            month_weight + occ_specificity + dataset_lift_boost + vol_boost + pair_score + (cat_share * 0.50) + (margin_ratio * 0.30),
             3,
         )
 
@@ -583,6 +584,7 @@ def recommend_seasonal_catalog_gaps(
             "stock": 0,
             "in_inventory": False,
             "is_new_suggestion": True,
+            "is_everyday": is_year_round,
             "fsn": "new_suggestion",
             "fsn_label": "Suggested New",
             "base_30d_units": 0,
@@ -608,8 +610,36 @@ def recommend_seasonal_catalog_gaps(
             **timing,
         })
 
-    candidates.sort(key=lambda r: (r["relevance_score"], r["dataset_lift_pct"], r["expected_units"]), reverse=True)
-    return candidates[:limit]
+    seasonal_cands = sorted(
+        [c for c in candidates if not c["is_everyday"]],
+        key=lambda r: (r["relevance_score"], r["dataset_lift_pct"], r["expected_units"]),
+        reverse=True,
+    )
+    everyday_cands = sorted(
+        [c for c in candidates if c["is_everyday"]],
+        key=lambda r: (r["expected_units"], r["relevance_score"]),
+        reverse=True,
+    )
+
+    if limit >= 4 and everyday_cands:
+        everyday_slots = min(len(everyday_cands), max(1, limit // 4))
+        seasonal_slots = max(0, limit - everyday_slots)
+        picked = seasonal_cands[:seasonal_slots] + everyday_cands[:everyday_slots]
+        # Top up with leftover candidates if either bucket had fewer than its allocation
+        if len(picked) < limit:
+            used_codes = {p["product_code"] for p in picked}
+            leftovers = [c for c in (seasonal_cands + everyday_cands) if c["product_code"] not in used_codes]
+            leftovers.sort(key=lambda r: (r["relevance_score"], r["expected_units"]), reverse=True)
+            picked.extend(leftovers[: limit - len(picked)])
+    else:
+        picked = sorted(
+            candidates,
+            key=lambda r: (r["relevance_score"], r["dataset_lift_pct"], r["expected_units"]),
+            reverse=True,
+        )[:limit]
+
+    picked.sort(key=lambda r: (r["relevance_score"], r["expected_units"]), reverse=True)
+    return picked
 
 
 def get_occasion_for_month(month: int) -> dict:
