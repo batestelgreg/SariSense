@@ -178,6 +178,97 @@ alter table chat_sessions  enable row level security;
 alter table chat_messages  enable row level security;
 alter table inventory_logs enable row level security;
 
+-- 9. SEASONAL_EVENTS  (12-month Philippine retail occasion multipliers)
+create table if not exists seasonal_events (
+    month             smallint      primary key check (month between 1 and 12),
+    month_name        text          not null,
+    occasion_name     text          not null,
+    occasion_tag      text          not null,
+    summary_en        text          not null,
+    summary_tl        text          not null,
+    summary_ceb       text          not null,
+    beverages_mult    numeric(4,2)  not null default 1.00 check (beverages_mult > 0),
+    snacks_mult       numeric(4,2)  not null default 1.00 check (snacks_mult > 0),
+    noodles_mult      numeric(4,2)  not null default 1.00 check (noodles_mult > 0),
+    staples_mult      numeric(4,2)  not null default 1.00 check (staples_mult > 0),
+    household_mult    numeric(4,2)  not null default 1.00 check (household_mult > 0),
+    fresh_mult        numeric(4,2)  not null default 1.00 check (fresh_mult > 0),
+    general_mult      numeric(4,2)  not null default 1.00 check (general_mult > 0),
+    prep_days_before  smallint      not null default 7 check (prep_days_before between 1 and 45)
+);
+
+-- 10. SEASONAL_CATALOG  (unified Philippine sari-sari catalog linked to ml_sales_dataset)
+create table if not exists seasonal_catalog (
+    product_code     text           primary key,
+    product_name     text           not null unique check (length(trim(product_name)) > 0),
+    category         text           not null default 'General',
+    suggested_cost   numeric(10,2)  not null check (suggested_cost >= 0),
+    suggested_price  numeric(10,2)  not null check (suggested_price >= 0),
+    baseline_daily   numeric(8,2)   not null default 1.00 check (baseline_daily >= 0),
+    peak_months      smallint[]     not null default '{}',
+    keywords         text[]         not null default '{}',
+    pair_with        text[]         not null default '{}',
+    occasion_reason  text           not null default '',
+    lead_prep_days   smallint       not null default 7 check (lead_prep_days between 1 and 45),
+    created_at       timestamptz    not null default now()
+);
+
+-- 11. ML_SALES_DATASET  (benchmark daily sales dataset stored in PostgreSQL for ML training & seasonal proof)
+create table if not exists ml_sales_dataset (
+    id            bigserial  primary key,
+    sale_date     date       not null,
+    product_code  text       not null references seasonal_catalog(product_code) on delete cascade,
+    product_name  text       not null,
+    category      text       not null,
+    dow           smallint   not null check (dow between 0 and 6),
+    dom           smallint   not null check (dom between 1 and 31),
+    month         smallint   not null check (month between 1 and 12),
+    is_weekend    boolean    not null default false,
+    is_payday     boolean    not null default false,
+    occasion      text       not null default '',
+    units_sold    integer    not null check (units_sold >= 0),
+    constraint uq_ml_sales_dataset_date_prod unique (sale_date, product_code)
+);
+
+create index if not exists idx_ml_sales_dataset_prod_date
+    on ml_sales_dataset (product_code, sale_date);
+
+create index if not exists idx_ml_sales_dataset_month_prod
+    on ml_sales_dataset (month, product_code);
+
+create or replace view v_ml_dataset_monthly as
+select
+    product_code,
+    product_name,
+    category,
+    month,
+    count(*)::int as days_observed,
+    sum(units_sold)::int as total_units,
+    round(avg(units_sold)::numeric, 2) as avg_daily_units,
+    round((avg(units_sold) * 30.0)::numeric, 1) as est_monthly_units
+from ml_sales_dataset
+group by product_code, product_name, category, month;
+
+-- 12. ASSISTANT_INTENTS  (NLP TF-IDF intent training phrases stored in PostgreSQL)
+create table if not exists assistant_intents (
+    id         bigserial    primary key,
+    intent     text         not null,
+    language   text         not null check (language in ('en', 'tl', 'ceb')),
+    phrase     text         not null,
+    is_active  boolean      not null default true,
+    created_at timestamptz  not null default now(),
+    constraint uq_assistant_intents_phrase unique (intent, language, phrase)
+);
+
+create index if not exists idx_assistant_intents_active
+    on assistant_intents (is_active)
+    where is_active;
+
+alter table seasonal_events   enable row level security;
+alter table seasonal_catalog  enable row level security;
+alter table ml_sales_dataset  enable row level security;
+alter table assistant_intents enable row level security;
+
 do $$
 begin
     if exists (select 1 from pg_roles where rolname = 'anon') then

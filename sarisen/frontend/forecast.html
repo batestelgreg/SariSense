@@ -106,7 +106,7 @@
       <div class="card-x mb-4">
         <h2 class="flex-wrap gap-2">
           <span><span data-i18n="fc_needed_for">Products Needed for</span> <span id="seasonalTableMonth">Next Month</span></span>
-          <span class="hint ms-auto" id="seasonalTableHint" data-i18n="fc_needed_hint">Includes your store items + dynamic new product suggestions</span>
+          <span class="hint ms-auto" id="seasonalTableHint" data-i18n="fc_needed_hint">Your store items + database dataset seasonal suggestions with buy timing</span>
           <button type="button" id="seasonalPrintBtn" class="btn-x btn-ghost-x btn-xs-x">
             <i class="bi bi-printer"></i> <span data-i18n="print_pdf">Print / PDF</span>
           </button>
@@ -133,12 +133,13 @@
                 <th class="text-end" data-i18n="dash_th_expected">Expected Need</th>
                 <th class="text-end" data-i18n="fc_th_est_sales">Est. Sales (₱)</th>
                 <th class="text-end" data-i18n="dash_th_buy_qty">Buy Qty</th>
-                <th data-i18n="fc_th_reason">Occasion / Reason</th>
+                <th data-i18n="fc_th_when_buy">When to Buy</th>
+                <th data-i18n="fc_th_reason">Why Suggested (Dataset Basis)</th>
                 <th class="text-end" data-i18n="fc_th_action">Action</th>
               </tr>
             </thead>
             <tbody id="seasonalBody">
-              <tr><td colspan="9"><div class="empty">Loading seasonal product list…</div></td></tr>
+              <tr><td colspan="10"><div class="empty">Loading seasonal product list…</div></td></tr>
             </tbody>
           </table>
         </div>

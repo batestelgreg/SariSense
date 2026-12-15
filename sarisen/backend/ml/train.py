@@ -1,21 +1,23 @@
 """
-Train the SariSense demand-forecasting model from CSV datasets.
+Train the SariSense demand-forecasting model directly from Supabase PostgreSQL.
 
 Run from the backend folder:
 
     python -m ml.train
 
-Reads:
-    ml/data/ph_seasonal_events.csv
-    ml/data/sarisari_sales_dataset.csv  (generated automatically if absent)
-    ml/data/assistant_intents.csv       (validated for the non-generative NLP model)
+Reads from PostgreSQL:
+    - `ml_sales_dataset`   (unified daily sari-sari product sales dataset)
+    - `assistant_intents`  (validated for the non-generative NLP model)
 
 Produces:
     ml/forecast_model.pkl
 """
-import argparse
 import os
-from datetime import date, datetime
+from datetime import datetime
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 import joblib
 import numpy as np
@@ -23,124 +25,58 @@ import pandas as pd
 from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error
 
+from db import db_cursor
 from ml.engine import FEATURES, make_training_matrix
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
-SALES_CSV = os.path.join(DATA_DIR, "sarisari_sales_dataset.csv")
-SEASONAL_CSV = os.path.join(DATA_DIR, "ph_seasonal_events.csv")
-INTENTS_CSV = os.path.join(DATA_DIR, "assistant_intents.csv")
 MODEL_FILE = os.path.join(BASE_DIR, "forecast_model.pkl")
 
-DAYS = 400
 
-CATALOG_PRODUCTS = [
-    ("P01", "Coca-Cola 1.5L", "Beverages", 6.5),
-    ("P02", "Sprite 1.5L", "Beverages", 4.5),
-    ("P03", "Kopiko 3-in-1", "Beverages", 18.0),
-    ("P04", "Bear Brand 320ml", "Beverages", 5.5),
-    ("P05", "Red Horse 500ml", "Beverages", 4.0),
-    ("P06", "Piattos Cheese", "Snacks", 7.0),
-    ("P07", "Piattos BBQ", "Snacks", 4.2),
-    ("P08", "Piattos Sour n Cream", "Snacks", 3.5),
-    ("P09", "Skyflakes Crackers", "Snacks", 8.0),
-    ("P10", "Chippy BBQ", "Snacks", 6.0),
-    ("P11", "Lucky Me Pancit Canton", "Noodles", 14.0),
-    ("P12", "Lucky Me Chicken Noodle", "Noodles", 8.5),
-    ("P13", "Payless Xtra Big", "Noodles", 5.0),
-    ("P14", "Rice 1kg", "Staples", 9.5),
-    ("P15", "Cooking Oil 250ml", "Staples", 2.8),
-    ("P16", "Argentina Corned Beef", "Staples", 3.6),
-    ("P17", "Safeguard Soap", "Household", 3.2),
-    ("P18", "Tide Bar 380g", "Household", 2.7),
-    ("P19", "Egg (per piece)", "Fresh", 22.0),
-    ("P20", "Knorr Sinigang Mix", "General", 4.8),
-]
+def load_training_dataset_from_db() -> tuple[pd.DataFrame, int, int]:
+    """Load `ml_sales_dataset` and verify `assistant_intents` directly from PostgreSQL."""
+    with db_cursor() as cur:
+        cur.execute(
+            """
+            select sale_date as date, product_code as product_id, product_name,
+                   category, units_sold
+            from ml_sales_dataset
+            order by product_code, sale_date
+            """
+        )
+        rows = cur.fetchall()
+        cur.execute(
+            """
+            select count(*)::int as phrases, count(distinct intent)::int as intents
+            from assistant_intents
+            where is_active = true
+            """
+        )
+        intent_stat = cur.fetchone() or {}
 
+    if not rows:
+        raise RuntimeError(
+            "PostgreSQL table `ml_sales_dataset` is empty. Run schema.sql and seed the database datasets first."
+        )
 
-def _load_seasonal_map() -> dict:
-    """Return {month_int: {occasion_name, category_multipliers}} from CSV."""
-    if not os.path.exists(SEASONAL_CSV):
-        return {}
-    df = pd.read_csv(SEASONAL_CSV)
-    out = {}
-    for _, row in df.iterrows():
-        m = int(row["month"])
-        out[m] = {
-            "occasion": str(row["occasion_name"]),
-            "Beverages": float(row["Beverages"]),
-            "Snacks": float(row["Snacks"]),
-            "Noodles": float(row["Noodles"]),
-            "Staples": float(row["Staples"]),
-            "Household": float(row["Household"]),
-            "Fresh": float(row["Fresh"]),
-            "General": float(row["General"]),
-        }
-    return out
+    df = pd.DataFrame([dict(r) for r in rows])
+    return df, int(intent_stat.get("phrases") or 0), int(intent_stat.get("intents") or 0)
 
 
-def generate_sales_csv(path: str = SALES_CSV) -> pd.DataFrame:
-    """Create the inspectable multi-product sari-sari daily sales CSV dataset."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    seasonal_map = _load_seasonal_map()
-    index = pd.date_range(end=date.today(), periods=DAYS, freq="D")
-
-    rows = []
-    for idx, (pid, name, category, base_demand) in enumerate(CATALOG_PRODUCTS):
-        rng = np.random.default_rng(100 + idx)
-        for d in index:
-            s_info = seasonal_map.get(d.month, {})
-            cat_mult = float(s_info.get(category, 1.0))
-            occasion = str(s_info.get("occasion", "Regular"))
-            is_weekend = int(d.dayofweek >= 5)
-            is_payday = int(d.day in (15, 30, 31))
-
-            v = base_demand * cat_mult
-            v *= 1.28 if is_weekend else 1.0
-            v *= 1.45 if is_payday else 1.0
-            v *= 1.0 + 0.08 * np.sin(2 * np.pi * d.dayofyear / 365)
-            v += rng.normal(0, max(0.4, base_demand * 0.18))
-            qty = int(max(0, round(v)))
-
-            rows.append({
-                "date": d.strftime("%Y-%m-%d"),
-                "product_id": pid,
-                "product_name": name,
-                "category": category,
-                "dow": int(d.dayofweek),
-                "dom": int(d.day),
-                "month": int(d.month),
-                "is_weekend": is_weekend,
-                "is_payday": is_payday,
-                "occasion": occasion,
-                "units_sold": qty,
-            })
-
-    df = pd.DataFrame(rows)
-    df.to_csv(path, index=False)
-    print(f"Generated CSV dataset -> {path} ({len(df):,} rows)")
-    return df
-
-
-def load_training_dataset(regen_csv: bool = False) -> pd.DataFrame:
-    """Load `sarisari_sales_dataset.csv`, generating it first if missing."""
-    if regen_csv or not os.path.exists(SALES_CSV):
-        return generate_sales_csv(SALES_CSV)
-    return pd.read_csv(SALES_CSV)
-
-
-def main(regen_csv: bool = False) -> None:
-    df = load_training_dataset(regen_csv=regen_csv)
+def main() -> None:
+    df, intent_phrases, intent_count = load_training_dataset_from_db()
     df["date"] = pd.to_datetime(df["date"])
 
-    if os.path.exists(INTENTS_CSV):
-        intents_df = pd.read_csv(INTENTS_CSV)
-        print(f"Verified NLP intents CSV: {len(intents_df)} phrases across {intents_df['intent'].nunique()} intents")
+    print(
+        f"Loaded PostgreSQL ml_sales_dataset: {len(df):,} rows across {df['product_id'].nunique()} products"
+    )
+    print(f"Verified PostgreSQL assistant_intents: {intent_phrases} phrases across {intent_count} intents")
 
     X_all, y_all = [], []
     n_products = df["product_id"].nunique()
     for _, grp in df.groupby("product_id", sort=False):
         s = grp.set_index("date")["units_sold"].sort_index().astype(float)
+        if len(s) <= 14:
+            continue
         X, y = make_training_matrix(s, min_history=14)
         X_all.append(X)
         y_all.append(y)
@@ -161,7 +97,7 @@ def main(regen_csv: bool = False) -> None:
         subsample=0.9,
         random_state=42,
     )
-    print("Training GradientBoostingRegressor from CSV dataset ...")
+    print("Training GradientBoostingRegressor from Supabase PostgreSQL dataset ...")
     model.fit(X_tr, y_tr)
 
     pred = np.clip(model.predict(X_te), 0, None)
@@ -183,7 +119,7 @@ def main(regen_csv: bool = False) -> None:
         "trained_at": datetime.now().isoformat(timespec="seconds"),
         "n_products": int(n_products),
         "training_rows": int(len(y_all)),
-        "dataset": os.path.basename(SALES_CSV),
+        "dataset": "supabase:ml_sales_dataset",
         "features": list(FEATURES),
     }
     joblib.dump(bundle, MODEL_FILE, compress=3)
@@ -191,7 +127,4 @@ def main(regen_csv: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--regen-csv", action="store_true", help="Regenerate synthetic sales CSV before training.")
-    args = parser.parse_args()
-    main(regen_csv=args.regen_csv)
+    main()
